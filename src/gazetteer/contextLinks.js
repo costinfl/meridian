@@ -44,10 +44,12 @@ export async function migrateContextPlaces(library, settings = {}) {
 export async function resolvedFromLinks(library, settings = {}) {
   const out = {};
   const today = new Date().toISOString().slice(0, 10);
-  for (const [key, id] of Object.entries(settings.placeLinks ?? {})) {
+  for (let [key, id] of Object.entries(settings.placeLinks ?? {})) {   // eslint-disable-line prefer-const
     if (id === "none") { out[key] = "none"; continue; }
-    const place = await library.places.getPlace(id);
-    if (!place) continue;                                                  // merged away or deleted: looked up again
+    let place = await library.places.getPlace(id);
+    while (place?.mergedInto) place = await library.places.getPlace(place.mergedInto);   // merged: the place kept
+    if (!place) continue;                                                  // gone: looked up again
+    id = place.id;
     const names = await library.places.namesOf(id);
     const label = ((await library.places.nameAt(id, today, { language: "ro" })) ?? (await library.places.nameAt(id, today)) ?? names[0])?.name ?? key;
     const up = await library.places.ancestorsAt(id, today).catch(() => []);

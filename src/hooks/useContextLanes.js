@@ -28,7 +28,11 @@ export function useContextLanes({ project, people, storage, library = null, upda
   const gazetteer = () => (gaz.current ??= gazetteerFor(library, storage));
   const placeLinks = project?.settings?.placeLinks, placeLinkAuto = project?.settings?.placeLinkAuto, oldPlaces = project?.settings?.contextPlaces;
   const [gazVersion, setGazVersion] = useState(0);              // bumped when a linked place changes in the gazetteer
-  const [resolved, setResolved] = useState(null);               // null until read from the gazetteer: no lookups before
+  // read from the gazetteer for the links of the moment; no lookups until it matches them (else a place just linked
+  // would look unlinked for a moment and be searched again)
+  const [read, setRead] = useState(null);
+  const resolved = read && read.links === placeLinks && read.auto === placeLinkAuto ? read.map : null;
+  const shown = read?.map ?? null;                                // what the lanes draw meanwhile
   // the old per-project matches move into the gazetteer once
   useEffect(() => {
     if (!oldPlaces) return undefined;
@@ -51,8 +55,8 @@ export function useContextLanes({ project, people, storage, library = null, upda
     (async () => {
       const g = await gazetteer();
       const r = g ? await g.resolvedFromLinks(g.library, { placeLinks, placeLinkAuto }) : {};
-      if (alive) setResolved(r);
-    })().catch(() => { if (alive) setResolved({}); });
+      if (alive) setRead({ links: placeLinks, auto: placeLinkAuto, map: r });
+    })().catch(() => { if (alive) setRead({ links: placeLinks, auto: placeLinkAuto, map: {} }); });
     return () => { alive = false; };
   }, [placeLinks, placeLinkAuto, gazVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const [histories, setHistories] = useState({});
@@ -145,7 +149,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
   };
 
   const lanes = useMemo(() => buildLanes({
-    people: board, resolved: resolved ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople,
-  }), [boardKey, resolved, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { lanes, source, resolved: resolved ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
+    people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople,
+  }), [boardKey, shown, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { lanes, source, resolved: shown ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
 }

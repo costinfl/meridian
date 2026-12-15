@@ -105,7 +105,7 @@ describe("Context lanes looked up from the board (B3)", () => {
     expect(settings).toEqual({ placeLinks: { cluj: places[0].id }, placeLinkAuto: { cluj: true } });
     fireEvent.click(screen.getByRole("button", { name: "confirm cluj" }));
     await waitFor(() => expect(JSON.parse(screen.getByTestId("settings").textContent).placeLinkAuto).toEqual({}));
-    expect(JSON.parse(screen.getByTestId("resolved").textContent).cluj.auto).toBe(false);
+    await waitFor(() => expect(JSON.parse(screen.getByTestId("resolved").textContent).cluj.auto).toBe(false));
     cleanup();
     // an older project: its matches become links (no network); "none" stays none; the same item is one place
     const wd2 = fakeWikidata();

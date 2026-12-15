@@ -66,3 +66,12 @@ export function createGeoNames({ username, fetchImpl = (...a) => fetch(...a), ca
     }),
   };
 }
+
+// The GeoNames user name lives on this device only (device settings), like the Transkribus user name.
+export const GEONAMES_SETTING = "geonamesUsername";
+export const getGeoNamesUsername = async (storage) => { try { return String((await storage?.getSetting?.(GEONAMES_SETTING)) ?? ""); } catch { return ""; } };
+export const saveGeoNamesUsername = async (storage, name) => {
+  const v = String(name ?? "").trim();
+  if (v) await storage.putSetting(GEONAMES_SETTING, v); else await storage.deleteSetting?.(GEONAMES_SETTING);
+  return v;
+};

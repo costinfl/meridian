@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** gazetteer G4 (the Places section on the Evidence page; GeoNames user name in Settings & tools).
-- **Last updated:** 2026-12-15 (gazetteer G3)
+- **Next action:** gazetteer bookkeeping (ADR-0007, evidence model, user guide, README), browser check, PR.
+- **Last updated:** 2026-12-15 (gazetteer G4)
 
 ## Phase overview
 

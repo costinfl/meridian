@@ -26,8 +26,8 @@ export function kindOfTypes(types = []) {
   return "other";
 }
 
-export const placeByWikidataId = async (library, qid) => (await library.places.listPlaces()).find((p) => p.wikidataId === qid) ?? null;
-export const placeByGeonamesId = async (library, id) => (await library.places.listPlaces()).find((p) => String(p.geonamesId ?? "") === String(id)) ?? null;
+export const placeByWikidataId = async (library, qid) => (await library.places.listPlaces()).find((p) => !p.mergedInto && p.wikidataId === qid) ?? null;
+export const placeByGeonamesId = async (library, id) => (await library.places.listPlaces()).find((p) => !p.mergedInto && String(p.geonamesId ?? "") === String(id)) ?? null;
 
 async function addMissingNames(library, placeId, names) {
   const have = await library.places.namesOf(placeId);

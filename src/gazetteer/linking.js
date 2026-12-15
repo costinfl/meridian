@@ -70,7 +70,7 @@ export async function suggestPlaces(library, group, { linkedBySource = new Map()
   const whens = group.occurrences.map((o) => o.when ?? (o.year ? `${o.year}-07-01` : null)).filter(Boolean).sort();
   const when = whens[Math.floor(whens.length / 2)] ?? null;
   const atTime = when ? new Set((await library.places.findByName(name, when)).map((p) => p.id)) : new Set();
-  const ever = await library.places.findByName(name);
+  const ever = (await library.places.findByName(name)).filter((p) => !p.mergedInto);
   const sources = new Set(group.occurrences.map((o) => o.sourceId).filter(Boolean));
   const near = new Set();
   for (const s of sources) for (const id of linkedBySource.get(s) ?? []) {
@@ -165,4 +165,24 @@ export async function placeAncestorMap(library) {
     out.set(id, seen);
   }
   return out;
+}
+
+/** Gazetteer places whose names contain the text (any time), merged places left out; "" lists them all. */
+export async function searchGazetteer(library, text = "") {
+  const q = searchKey(text);
+  const out = [];
+  for (const p of await library.places.listPlaces()) {
+    if (p.mergedInto) continue;
+    const names = await library.places.namesOf(p.id);
+    if (!q || names.some((n) => n.nameKey.includes(q))) out.push({ ...p, names });
+  }
+  const first = (p) => p.names.find((n) => n.language === "ro")?.name ?? p.names[0]?.name ?? "";
+  return out.sort((a, b) => first(a).localeCompare(first(b), "ro"));
+}
+
+/** What is linked to a place: { records: [occurrence], tree: [key] } (from collectPlaceTexts groups). */
+export function placeUsage(groups, project, placeId) {
+  const records = groups.flatMap((g) => g.occurrences.filter((o) => o.kind === "record" && o.placeId === placeId));
+  const tree = Object.entries(project?.settings?.placeLinks ?? {}).filter(([, v]) => v === placeId).map(([k]) => k);
+  return { records, tree };
 }

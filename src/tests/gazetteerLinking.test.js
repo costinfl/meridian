@@ -5,6 +5,10 @@ import { collectPlaceTexts, suggestPlaces, linkPlaceGroup, linkRecordPlace, link
 import { linkedPlaceId } from "../evidence/index.js";
 import { comparePlaces } from "../resolve/compare.js";
 import { placesCompatible } from "../resolve/blocking.js";
+import { mergePlaces, livePlace } from "../gazetteer/merge.js";
+import { resolvedFromLinks } from "../gazetteer/contextLinks.js";
+import { getGeoNamesUsername, saveGeoNamesUsername } from "../gazetteer/geonames.js";
+import { freshStorage } from "./evidenceHelpers.js";
 
 async function setup() {
   const ctx = await searchLibrary();
@@ -100,5 +104,55 @@ describe("Gazetteer linking (G2)", () => {
     expect(comparePlaces({ places: ["Craiova"] }, { places: ["Craiova, Dolj"] }, up)).toBe(1);          // unlinked: words as before
     expect(placesCompatible({ placeIds: ["town"] }, { placeIds: ["town2"] }, up)).toBe(true);           // same county: kept as a pair
     expect(placesCompatible({ placeIds: ["town"] }, { placeIds: ["far"] }, up)).toBe(false);
+  });
+
+  it("merge: record links, tree links, names and the places below move to the place kept; nothing is deleted", async () => {
+    const { library, craiova, dolj } = await setup();
+    const P = library.places;
+    // a second "Craiova" made by hand, with a German name, a village under it, a record and a tree text linked to it
+    const dup = await P.createPlace({ kind: "settlement", wikidataId: "Q999" }); await P.addName({ placeId: dup.id, name: "Krajowa", language: "de" });
+    const village = await P.createPlace({ kind: "settlement" }); await P.addName({ placeId: village.id, name: "Bariera Vâlcii" });
+    await P.addParent({ childId: village.id, parentId: dup.id });
+    const g = collectPlaceTexts(await library.searchIndex.snapshot(), null).find((x) => x.key === "craiova");
+    await linkRecordPlace({ library, assertionId: g.occurrences[0].assertionId, placeId: dup.id });
+    const project = { people: [], settings: { placeLinks: { krajowa: dup.id, other: craiova.id } } };
+    const { project: next, moved } = await mergePlaces({ library, project, fromId: dup.id, intoId: craiova.id });
+    expect(moved).toEqual({ records: 1, tree: 1, names: 1, children: 1 });
+    expect(next.settings.placeLinks).toEqual({ krajowa: craiova.id, other: craiova.id });
+    expect((await P.namesOf(craiova.id)).map((n) => n.name).sort()).toEqual(["Craiova", "Krajowa"]);
+    expect((await P.getPlace(dup.id))).toMatchObject({ mergedInto: craiova.id, wikidataId: null });
+    expect((await P.getPlace(craiova.id)).wikidataId).toBe("Q999");                  // it had none: it takes the other's
+    expect((await livePlace(library, dup.id)).id).toBe(craiova.id);
+    expect((await P.ancestorsAt(village.id, "1900-01-01")).map((p) => p.id)).toEqual([craiova.id, dolj.id]);
+    const snap = await library.searchIndex.snapshot();
+    expect(collectPlaceTexts(snap, null).find((x) => x.key === "craiova").occurrences.filter((o) => o.placeId === craiova.id)).toHaveLength(1);
+    // a link to the merged place still reaches the kept one; merged places are no longer suggested
+    expect((await resolvedFromLinks(library, { placeLinks: { k: dup.id } })).k.placeId).toBe(craiova.id);
+    expect((await suggestPlaces(library, { text: "Krajowa", occurrences: [] })).map((s) => s.placeId)).toEqual([craiova.id]);
+    await expect(mergePlaces({ library, project, fromId: craiova.id, intoId: craiova.id })).rejects.toThrow(/two different/);
+  });
+
+  it("parent edges can be changed (same checks: no overlap, no cycle) and removed", async () => {
+    const { library, craiova, dolj, other } = await setup();
+    const P = library.places;
+    const [edge] = await P.parentEdgesOf(craiova.id);
+    await expect(P.updateParent(edge.id, { parentId: craiova.id })).rejects.toThrow(/own parent/);
+    const up = await P.addParent({ childId: dolj.id, parentId: other.id });
+    await expect(P.updateParent(up.id, { parentId: craiova.id })).rejects.toThrow(/cycle/);      // Dolj under its own town
+    await expect(P.addParent({ childId: other.id, parentId: craiova.id })).rejects.toThrow(/cycle/);
+    const moved = await P.updateParent(edge.id, { validFrom: "1900", validTo: null });
+    expect(moved.validFrom).toBe("1900");
+    expect(await P.parentAt(craiova.id, "1890-01-01")).toBeNull();
+    await P.removeParent(edge.id);
+    expect(await P.parentEdgesOf(craiova.id)).toEqual([]);
+  });
+
+  it("the GeoNames user name stays in this device's settings", async () => {
+    const storage = freshStorage();
+    expect(await getGeoNamesUsername(storage)).toBe("");
+    expect(await saveGeoNamesUsername(storage, "  ana_pop ")).toBe("ana_pop");
+    expect(await getGeoNamesUsername(storage)).toBe("ana_pop");
+    await saveGeoNamesUsername(storage, "");
+    expect(await getGeoNamesUsername(storage)).toBe("");
   });
 });
