@@ -239,13 +239,13 @@ export function setMatchingWeights(project, choice) {
  * goes back to waiting. Either way, the record person's candidates that were rejected only because this link was
  * accepted go back to waiting. Returns { project, reopened } (the number of candidates restored).
  */
-export function unlinkMatch(project, linkId, { decidedBy, wrong = true } = {}) {
+export function unlinkMatch(project, linkId, { decidedBy, wrong = true, rationale = null } = {}) {
   need(decidedBy);
   const link = currentLinks(project).find((l) => l.id === linkId);
   if (!link || link.status !== "accepted") throw new Error(`No accepted link ${linkId}`);
   let next = wrong
-    ? decideLink(project, linkId, "rejected", { decidedBy, rationale: "Unlinked: not this person" }).project
-    : reopenLink(project, linkId, { decidedBy, rationale: "Back to waiting" }).project;
+    ? decideLink(project, linkId, "rejected", { decidedBy, rationale: rationale ?? "Unlinked: not this person" }).project
+    : reopenLink(project, linkId, { decidedBy, rationale: rationale ?? "Back to waiting" }).project;
   let reopened = 0;
   for (const l of currentLinks(next).filter((x) => x.personaId === link.personaId && x.status === "rejected" && x.rationale === ANOTHER_ACCEPTED && (x.decidedAt ?? "") >= (link.decidedAt ?? ""))) {
     next = reopenLink(next, l.id, { decidedBy, rationale: "Reopened: the accepted link was undone" }).project;

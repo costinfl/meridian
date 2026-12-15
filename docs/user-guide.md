@@ -69,6 +69,7 @@ Zoom and position are remembered per project.
 - Each comparison lane has **⌖ focus** (make this person the focus; the previous focus moves to Compare) and **×** (remove the lane; the person stays in the project).
 
 - Click a person's **name** in their lane to open their **family**: change the name and sex, set or change the **father** and **mother**, add or remove **spouses**, and add **children**. Each list lets you pick someone already in the project or type a **new person**. Click a relative's name to open their family. A person cannot become their own ancestor, and you confirm before a parent is replaced. Kinship labels and Matches follow at once; GEDCOM export writes the new families.
+- **Delete person…** at the bottom of the family panel removes someone from the tree. It first says what goes: their facts, their links to parents, spouses and children (children keep their other parent), their record links, and the evidence attached to their facts. Click **Delete** to confirm. The people in the records that were linked to them go back to waiting in **Matches**, and Meridian rechecks Matches at once (on your device, no cost), so they are proposed for other people of your tree; the notice says how many were proposed. The documents and everything read in them are kept. A notice offers **Undo** until you change something else (moving or zooming the board does not count) or close it with **×**; after that, only an earlier bundle brings the person back. The last person of a project cannot be deleted.
 - **+ relative** also has **Add new person**: type a name; the person is added to the board and their family opens.
 
 ## Reading a lane
@@ -443,7 +444,6 @@ With the evidence layer on, the editor of a birth, death, event, role or group s
 
 ## Limits you should know about
 
-- **No way to delete a person.** People can be added (+ relative → Add new person, the family panel, Matches) but not deleted.
 - **Roles, groups and eras have years only.** Births, deaths and events with a day or month sit at their date; with a year alone, at the start of the year.
 - **Wikidata knows little about small places.** The Local lane of a village may show only what you add yourself and notable things founded nearby.
 - **One browser, one device.** There is no sync. Move data with bundles.

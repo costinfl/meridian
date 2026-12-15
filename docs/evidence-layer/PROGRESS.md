@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** day-and-month-dates PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (day and month dates, review follow-up)
+- **Next action:** delete-a-person PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (delete a person, review follow-up)
 
 ## Phase overview
 
@@ -272,6 +272,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
+| 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
 | 2026-12-15 | Day and month dates review | Reviewer answers on PR #23: (a) a GEDCOM date without a calendar marker is guessed as in the editor (Julian before the 1919 switch); export marks Julian dates and pre-1919 Gregorian ones so files read back unchanged; (b) a fact with a day or month sits at its moment within the year (from its Gregorian equal), a year alone at the start of the year; the crosshair age counts from the birth day | Reviewer answers on PR #23 | Plain dates as Gregorian (the GEDCOM default); facts at the start of their year |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -343,6 +345,17 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Delete a person report
+- **Built:** **Delete person…** in the family panel, with a confirmation that says what goes and **Undo** for 10 s.
+  - *D1* `src/conclusions/deletePerson.js`: `deletionSummary` (facts, parents, spouses, children, record links, evidence attachments, last person) and `deletePerson` (user action, needs `decidedBy`). Families lose the person (empty shells dropped, people re-derived); accepted persona links go through `unlinkMatch` (new optional `rationale`) and candidates through `decideLink`, both *Person deleted*; conclusionEvidence, relationships, proof-note subjects, lane brackets, focus and Compare, note skips and the matching print are cleaned. The last person cannot be deleted.
+  - *D2* `PersonPanel` (`describeDeletion`, confirm / cancel) and `App` (`removePerson`, `undoRemovePerson`: the project from before, keeping the current board view).
+- **IndexedDB:** no change.
+- **Docs:** user guide (family panel; the Limits entry removed), README, evidence model.
+- **Tests:** 670 → **676** (`deletePerson.test.js`: summary, families, links superseded and reopened, evidence and board, guards; `deletePersonUi.test.jsx`: confirm, cancel, delete, Undo in the app).
+- **Limitations:** Undo is kept in memory, in this tab only.
+- **Questions for the reviewer:** **Answered 2026-12-15:** (a) the notice should stay; (b) yes, recheck.
+- **Review follow-up:** the notice stays until the project changes in anything but the board view (`sameButView`, `src/conclusions/deletePerson.js`), with **×** to close it. After a deletion that freed record links, `App.removePerson` runs `runMatching(full)` at once; the notice shows *Rechecking Matches…* then *Matches rechecked: N proposed*; the result is applied unless the deletion was undone, and does not close the notice. The after-state is taken in an effect (React StrictMode runs updaters twice, so a ref set in an updater can name a project that was not kept). In the browser: a baptism person wrongly accepted for Gheorghe was proposed again (2 proposed) after deleting him; the notice stayed through a zoom and the Evidence page. Tests 676 → **678**.
 
 ### Day and month dates report
 - **Built:** births, deaths and events keep an optional day and month in the calendar they were written in; both calendars are shown for a Julian date; a record's precise date can be put on a fact with one click.
@@ -934,3 +947,6 @@ Template for each phase:
 | 2026-12-15 | Doubtful words review follow-up | see git log | Doubtful word counts in Documents and Search (650 tests). |
 | 2026-12-15 | Day and month dates D1-D4 | see git log | Day, month and calendar on births, deaths and events; both calendars shown; Use the record's date; GEDCOM dates (664 tests); PR opened. |
 | 2026-12-15 | Day and month dates review follow-up | see git log | Unmarked GEDCOM dates guessed Julian before 1919; facts placed within the year; age from the birth day (668 tests). |
+| 2026-12-15 | Flaky test teardown | see git log | Deploy failures of #21/#22 traced to late React updates after jsdom teardown; tests wait, narrow onUnhandledError filter (670 tests). |
+| 2026-12-15 | Delete a person D1-D2 | see git log | Delete person… with confirmation and Undo; record links back to waiting (676 tests); PR opened. |
+| 2026-12-15 | Delete a person review follow-up | see git log | Undo notice stays until another change; Matches rechecked after a deletion (678 tests). |
