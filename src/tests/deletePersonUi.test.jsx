@@ -36,4 +36,31 @@ describe("Delete person… in the family panel, with Undo (reviewer decision, 20
     await openFamily();
     expect(within(await screen.findByTestId("person-panel")).getByTestId("panel-father").textContent).toMatch(/Dumitru D\. Hariton/);   // with his family
   });
+
+  it("the notice stays until something else changes, or until it is closed", async () => {
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    const del = async (name) => {
+      fireEvent.click(await screen.findByRole("button", { name: `Family of ${name}` }, { timeout: 5000 }));
+      const panel = await screen.findByTestId("person-panel");
+      fireEvent.click(within(panel).getByRole("button", { name: "Delete person…" }));
+      fireEvent.click(within(panel).getByRole("button", { name: "Delete" }));
+      await waitFor(() => expect(screen.queryByTestId("person-panel")).toBeNull());
+    };
+    await del("Gheorghe D. Hariton");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.getByTestId("undo-delete")).toBeInTheDocument();                           // no time limit
+    // another change (a name saved in a family panel) closes it
+    fireEvent.click(screen.getByRole("button", { name: "Family of Dumitru D. Hariton" }));
+    const panel = await screen.findByTestId("person-panel");
+    fireEvent.change(within(panel).getByLabelText("Name"), { target: { value: "Dumitru D. Hariton Jr" } });
+    fireEvent.click(within(panel).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByTestId("undo-delete")).toBeNull());
+    fireEvent.mouseDown(document.querySelector('[data-testid="person-panel"]').closest("div[style*='position: fixed']"));
+    await waitFor(() => expect(screen.queryByTestId("person-panel")).toBeNull());
+    // × closes it
+    await del("Dumitru S. Hariton");
+    fireEvent.click(within(screen.getByTestId("undo-delete")).getByRole("button", { name: "Close" }));
+    expect(screen.queryByTestId("undo-delete")).toBeNull();
+  });
 });

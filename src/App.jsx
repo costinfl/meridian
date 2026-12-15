@@ -9,7 +9,7 @@ import { createEvent, createPeriod, createGroup, createAnnotation, createEra, cr
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
 import { formatFactDate, boardYearOf, ageAt } from "./models/factDate.js";
 import PersonPanel from "./components/PersonPanel.jsx";
-import { deletePerson } from "./conclusions/deletePerson.js";
+import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
 import { createPerson } from "./models/personEdit.js";
 import { exportProjectZip, importProjectBundle } from "./share.js";
 import { storage } from "./storage/StorageService.js";
@@ -335,8 +335,12 @@ export default function App() {
   const [personPanelId, setPersonPanelId] = useState(null);   // the family panel of a person (Phase 9 review)
   const [newPersonName, setNewPersonName] = useState("");
   const [toast, setToast] = useState(null);
-  const [undoDelete, setUndoDelete] = useState(null);   // { name, before } for 10 s after a person is deleted
-  const undoTimer = useRef(null);
+  // after a person is deleted: { token, name, before, recheck: "running" | { added } | "failed" | null }. The notice
+  // stays until something else changes in the project (a pan or zoom does not count) or it is closed (PR #25 review, a)
+  const [undoDelete, setUndoDelete] = useState(null);
+  const afterDelete = useRef(null);   // the project as the deletion (and its recheck) left it
+  const recheckFor = useRef(null);    // the deletion whose recheck may still be applied (not after its Undo)
+  const takeAfter = useRef(false);    // the next project rendered is the one the deletion (or its recheck) made
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // the Evidence page is its own page beside the timeline, mirrored in the URL hash (#evidence) so reload and Back work
@@ -353,6 +357,8 @@ export default function App() {
     setPage(next);
   };
   const evidenceOn = isEvidenceEnabled(project);
+  const latestProject = useRef(project);
+  latestProject.current = project;
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
   // once per device: stored name keys learn Romanian Cyrillic and the transitional alphabet (src/evidence/maintenance.js)
   useEffect(() => {
@@ -579,24 +585,47 @@ export default function App() {
     setItemModal(null);
   };
 
-  /* delete a person (a user action): the project before is kept for Undo, shown for 10 s */
+  /* delete a person (a user action): the project before is kept for Undo. When record links were freed, Matches is
+     rechecked in full at once (local, no cost), so those record people are proposed for others (PR #25 review, b). */
   const removePerson = (personId) => {
-    const { summary } = deletePerson(project, personId, { decidedBy: "user" });   // throws for the last person: shown in the panel
+    const { summary, project: after } = deletePerson(project, personId, { decidedBy: "user" });   // throws for the last person: shown in the panel
     const before = project;
-    updateProject((prev) => deletePerson(prev, personId, { decidedBy: "user" }).project);
+    const token = crypto.randomUUID();
+    const recheck = evidenceOn && summary.linked + summary.proposed > 0;
+    updateProject((prev) => (prev === project ? after : deletePerson(prev, personId, { decidedBy: "user" }).project));
+    takeAfter.current = true;
     setPersonPanelId(null);
-    clearTimeout(undoTimer.current);
-    setUndoDelete({ name: summary.name, before });
-    undoTimer.current = setTimeout(() => setUndoDelete(null), 10000);
+    recheckFor.current = token;
+    setUndoDelete({ token, name: summary.name, before, recheck: recheck ? "running" : null });
+    if (recheck) recheckMatches(token, after);
+  };
+  const recheckMatches = async (token, after) => {
+    try {
+      const [{ createEvidenceLibrary }, { runMatching }] = await Promise.all([import("./evidence/index.js"), import("./workers/resolveClient.js")]);
+      const { apply } = await runMatching({ library: createEvidenceLibrary(storage), project: after, full: true });
+      if (recheckFor.current !== token) return;                    // undone meanwhile: not applied
+      const untouched = afterDelete.current && sameButView(latestProject.current, afterDelete.current);
+      updateProject((latest) => apply(latest).project);
+      if (untouched) takeAfter.current = true;                     // the recheck does not close the notice
+      setUndoDelete((u) => (u?.token === token ? { ...u, recheck: { added: apply(after).added } } : u));
+    } catch (err) {
+      console.error("Meridian: could not recheck Matches after a deletion", err);
+      setUndoDelete((u) => (u?.token === token ? { ...u, recheck: "failed" } : u));
+    }
   };
   const undoRemovePerson = () => {
     if (!undoDelete) return;
     const { before } = undoDelete;
     // the project as it was, keeping where the board is now (a pan or zoom since is not undone)
     updateProject((prev) => ({ ...before, settings: { ...before.settings, view: prev.settings?.view ?? before.settings?.view } }));
-    clearTimeout(undoTimer.current);
+    recheckFor.current = null;
     setUndoDelete(null);
   };
+  // the notice goes once something else changes in the project
+  useEffect(() => {
+    if (takeAfter.current) { afterDelete.current = project; takeAfter.current = false; return; }
+    if (undoDelete && afterDelete.current && !sameButView(project, afterDelete.current)) setUndoDelete(null);
+  }, [project]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const deleteItem = ({ kind, id, laneId }) => {
     if (kind === "ctxEvent" || kind === "ctxPeriod") updateProject((p) => ({ ...p, contextEvents: (p.contextEvents ?? []).filter((x) => x.id !== id) }));
@@ -1133,8 +1162,9 @@ export default function App() {
       )}
       {undoDelete && (
         <div data-testid="undo-delete" role="status" style={{ position: "fixed", bottom: toast ? 86 : 46, left: 14, zIndex: 300, background: C.ink, color: C.paperHi, font: "600 12px Archivo, sans-serif", padding: "6px 8px 6px 12px", borderRadius: 3, boxShadow: "0 6px 18px rgba(20,28,24,.35)", display: "flex", gap: 10, alignItems: "center" }}>
-          Deleted {undoDelete.name}.
+          <span>Deleted {undoDelete.name}.{undoDelete.recheck === "running" ? " Rechecking Matches…" : undoDelete.recheck === "failed" ? " Matches could not be rechecked; use Recheck everything." : undoDelete.recheck ? ` Matches rechecked: ${undoDelete.recheck.added} proposed.` : ""}</span>
           <button onClick={undoRemovePerson} style={{ font: "700 12px Archivo, sans-serif", color: C.ink, background: C.paperHi, border: "none", borderRadius: 2, padding: "3px 10px", cursor: "pointer" }}>Undo</button>
+          <button onClick={() => setUndoDelete(null)} aria-label="Close" title="Close" style={{ font: "700 13px Archivo, sans-serif", color: C.paperHi, background: "none", border: "none", cursor: "pointer", padding: "0 2px" }}>×</button>
         </div>
       )}
     </div>

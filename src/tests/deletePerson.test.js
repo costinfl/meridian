@@ -4,7 +4,7 @@ import { setParent, addSpouse } from "../models/personEdit.js";
 import { addLink, currentLinks, currentLinkFor } from "../conclusions/personaLinks.js";
 import { acceptMatch } from "../conclusions/matching.js";
 import { addConclusionEvidence, addProofNote, addRelationship } from "../conclusions/conclusions.js";
-import { deletePerson, deletionSummary, PERSON_DELETED } from "../conclusions/deletePerson.js";
+import { deletePerson, deletionSummary, PERSON_DELETED, sameButView } from "../conclusions/deletePerson.js";
 import { describeDeletion } from "../components/PersonPanel.jsx";
 
 const byId = (p) => Object.fromEntries(p.people.map((x) => [x.id, x]));
@@ -87,5 +87,17 @@ describe("deleting a person (reviewer decision, 2026-12-15)", () => {
     const one = normalizeProject({ ...createProject("T"), people: [{ id: "x", name: "Solo" }], families: [] });
     expect(deletionSummary(one, "x").last).toBe(true);
     expect(() => deletePerson(one, "x", { decidedBy: "user" })).toThrow("A project needs at least one person");
+  });
+});
+
+describe("the Undo notice stays until something else changes (PR #25 review, a)", () => {
+  it("a pan, a zoom or a save time is not a change; anything else is", () => {
+    const { p } = tree();
+    expect(sameButView(p, p)).toBe(true);
+    expect(sameButView(p, { ...p, updatedAt: "2027-01-01T00:00:00Z", settings: { ...p.settings, view: { start: 1800, ppy: 9 } } })).toBe(true);
+    expect(sameButView(p, { ...p, settings: { ...p.settings, focusPersonId: "d" } })).toBe(false);
+    expect(sameButView(p, { ...p, people: [...p.people] })).toBe(false);
+    expect(sameButView(p, { ...p, extra: 1 })).toBe(false);
+    expect(sameButView(p, null)).toBe(false);
   });
 });

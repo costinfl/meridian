@@ -88,3 +88,21 @@ export function deletePerson(project, personId, { decidedBy } = {}) {
   };
   return { project: next, summary };
 }
+
+/**
+ * True when two versions of a project differ only in where the board is (settings.view) or when they were saved
+ * (updatedAt). The Undo notice of a deletion stays until something else changes (PR #25 review, a).
+ */
+export function sameButView(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const k of keys) {
+    if (k === "updatedAt") continue;
+    if (k === "settings") {
+      const sa = a.settings ?? {}, sb = b.settings ?? {};
+      for (const s of new Set([...Object.keys(sa), ...Object.keys(sb)])) if (s !== "view" && sa[s] !== sb[s]) return false;
+    } else if (a[k] !== b[k]) return false;
+  }
+  return true;
+}
