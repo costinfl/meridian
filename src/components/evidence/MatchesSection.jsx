@@ -36,6 +36,7 @@ function Signals({ signals, detail }) {
   const rel = (signals?.relativesMatched ?? detail?.relatives ?? []).map((m) => `${m.relation} ${m.a} ↔ ${m.b}`);
   return (
     <div data-testid="match-signals" style={mono}>
+      {signals?.note && <span data-testid="note-reason" style={{ color: C.ink }}>note on the entry of {signals.entryName}<LatinHint text={signals.entryName} />{parts.length ? " · " : ""}</span>}
       {parts.join(" · ")}{rel.length ? ` · ${rel.join("; ")}` : ""}
       {signals?.usesProposed && <span style={{ color: C.rel[1] }}> · based on proposed values</span>}
     </div>

@@ -81,7 +81,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString() : "");
 /**
  * @param {{ library, copy, loadImage: (page) => Promise<{bytes, mimeType}|null>, onClose: () => void }} props
  */
-export default function TextReview({ library, copy, loadImage, onClose, runExtraction, describeExtraction, runReading, runTranskribus = null, initialPageId = null, initialTab = "reading", initialRegionId = null, inline = false }) {
+export default function TextReview({ library, copy, loadImage, onClose, runExtraction, describeExtraction, runReading, runTranskribus = null, initialPageId = null, initialTab = "reading", initialRegionId = null, inline = false, onNoteLinked = null }) {
   const [pages, setPages] = useState([]);
   const [idx, setIdx] = useState(0);
   const [data, setData] = useState(null);        // { region, transcription, transcriptionRun, reading, history }
@@ -360,7 +360,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
             {confirmPanel}
             {!data ? <div style={small}>Loading…</div> : !data.region ? <div style={small}>This page has no text region yet. Read the document first.</div> : tab === "records" ? (
               <PageRecords library={library} page={page} regions={regions} selectedRegionId={selectedRegionId} onSelectRegion={setSelectedRegionId}
-                drawing={drawing} onDrawing={setDrawing} imageUrl={image.state === "ready" ? image.url : null}
+                drawing={drawing} onDrawing={setDrawing} imageUrl={image.state === "ready" ? image.url : null} onNoteLinked={onNoteLinked}
                 extra={runExtraction ? ({ target, reload, setMessage: say }) => {
                   const boxed = target && target.kind !== "page";
                   const extract = () => askAi({

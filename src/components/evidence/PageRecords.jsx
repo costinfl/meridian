@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
-import { recordsOfPage } from "../../evidence/index.js";
+import { recordsOfPage, noteLinks } from "../../evidence/index.js";
+import NoteLink from "./NoteLink.jsx";
 import ManualRecordForm from "./ManualRecordForm.jsx";
 import RecordsTab from "./RecordsTab.jsx";
 import { ReviewActions, ConfirmAll, RecordCrop } from "./AssertionReview.jsx";
@@ -12,10 +13,11 @@ const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
 const toggle = (on) => ({ ...btnStyle(on), padding: "2px 8px", fontSize: 11 });
 
 /**
- * @param {{ library, page, regions, selectedRegionId, onSelectRegion, drawing, onDrawing, imageUrl, extra?: (ctx) => React.ReactNode, version?: number }} props
+ * @param {{ library, page, regions, selectedRegionId, onSelectRegion, drawing, onDrawing, imageUrl, extra?: (ctx) => React.ReactNode, version?: number, onNoteLinked?: () => void }} props
  */
-export default function PageRecords({ library, page, regions, selectedRegionId, onSelectRegion, drawing, onDrawing, imageUrl, version = 0, extra }) {
+export default function PageRecords({ library, page, regions, selectedRegionId, onSelectRegion, drawing, onDrawing, imageUrl, version = 0, extra, onNoteLinked }) {
   const [items, setItems] = useState([]);
+  const [links, setLinks] = useState({ entryOf: new Map(), notesOf: new Map(), subjectOf: new Map() });
   const [entering, setEntering] = useState(false);
   const [message, setMessage] = useState("");
   const whole = regions.find((r) => r.kind === "page") ?? null;
@@ -23,7 +25,11 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
   const target = selected ?? whole;
   const targetLabel = selected ? (selected.label || "the selected region") : "the whole page";
 
-  const load = useCallback(async () => { if (page) setItems(await recordsOfPage(library, page.id)); }, [library, page]);
+  const load = useCallback(async () => {
+    if (!page) return;
+    const [its, l] = await Promise.all([recordsOfPage(library, page.id), noteLinks(library)]);
+    setItems(its); setLinks(l);
+  }, [library, page]);
   useEffect(() => { load().catch((e) => setMessage(`Failed: ${e.message}`)); }, [load, version]);
   useEffect(() => { setEntering(false); }, [page]);
 
@@ -55,7 +61,9 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
         <RecordsTab items={items} selectedRegionId={selectedRegionId} onSelectRegion={onSelectRegion}
           renderActions={(a) => <ReviewActions library={library} assertion={a} onDone={reviewed} />}
           renderRecordActions={(item) => <ConfirmAll library={library} item={item} onDone={reviewed} />}
-          renderCrop={(item) => <RecordCrop imageUrl={imageUrl} item={item} page={page} />} />
+          renderCrop={(item) => <RecordCrop imageUrl={imageUrl} item={item} page={page} />}
+          renderNote={(item) => <NoteLink library={library} page={page} item={item} items={items} links={links} onSelectRegion={onSelectRegion}
+            onDone={async (msg, o) => { await reviewed(msg); if (o?.linked) onNoteLinked?.(); }} />} />
       </div>
     </div>
   );

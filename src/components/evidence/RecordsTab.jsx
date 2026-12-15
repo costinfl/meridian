@@ -2,6 +2,9 @@ import React from "react";
 import { C, btnStyle } from "../../theme.js";
 import { otherCalendarNote } from "../../evidence/domain/calendar.js";
 import LatinHint from "./LatinHint.jsx";
+import { NOTE_PROPERTIES } from "../../evidence/index.js";
+
+const shownRow = (a) => !NOTE_PROPERTIES.includes(a.property);   // note links show in their own strip
 
 // Records on this page (P6.T2 listing, P6.T4 review): one card per record with its people and every claim.
 
@@ -25,9 +28,9 @@ export function valueOf(a, personaNames) {
 }
 
 /**
- * @param {{ items: object[], selectedRegionId?: string, onSelectRegion: (id) => void, renderActions?: (assertion, item) => React.ReactNode, renderRecordActions?: (item) => React.ReactNode, renderCrop?: (item) => React.ReactNode }} props
+ * @param {{ items: object[], selectedRegionId?: string, onSelectRegion: (id) => void, renderActions?: (assertion, item) => React.ReactNode, renderRecordActions?: (item) => React.ReactNode, renderCrop?: (item) => React.ReactNode, renderNote?: (item) => React.ReactNode }} props
  */
-export default function RecordsTab({ items, selectedRegionId, onSelectRegion, renderActions, renderRecordActions, renderCrop }) {
+export default function RecordsTab({ items, selectedRegionId, onSelectRegion, renderActions, renderRecordActions, renderCrop, renderNote }) {
   if (!items.length) return <div style={small}>No records on this page yet.</div>;
   return (
     <div data-testid="records-list" style={{ display: "grid", gap: 8 }}>
@@ -56,11 +59,12 @@ export default function RecordsTab({ items, selectedRegionId, onSelectRegion, re
               </span>
             </div>
             {renderCrop?.(item)}
-            {item.recordAssertions.length > 0 && <ul style={{ listStyle: "none", margin: "4px 0", padding: 0 }}>{item.recordAssertions.map(row)}</ul>}
+            {renderNote?.(item)}
+            {item.recordAssertions.some(shownRow) && <ul style={{ listStyle: "none", margin: "4px 0", padding: 0 }}>{item.recordAssertions.filter(shownRow).map(row)}</ul>}
             {item.personas.map(({ persona, assertions }) => (
               <div key={persona.id} style={{ marginTop: 4, paddingTop: 4, borderTop: `1px solid ${C.ruleFaint}` }}>
                 <div style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>{persona.nameAsWritten}<LatinHint text={persona.nameAsWritten} /> <span style={mono}>{persona.role}</span></div>
-                <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{assertions.filter((a) => a.property !== "name" || a.originalValue !== persona.nameAsWritten || a.status !== "confirmed").map(row)}</ul>
+                <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{assertions.filter(shownRow).filter((a) => a.property !== "name" || a.originalValue !== persona.nameAsWritten || a.status !== "confirmed").map(row)}</ul>
               </div>
             ))}
           </div>
