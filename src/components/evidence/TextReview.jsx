@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { C, btnStyle } from "../../theme.js";
 import { uncertainSpans, activeAnnotations } from "../../evidence/domain/reading.js";
 import { hasOldScript, toLatin } from "../../evidence/domain/transliterate.js";
-import { needsReview, orientationSuggestionOf } from "../../ingest/pipeline.js";
+import { needsReview, orientationSuggestionOf, setAsideOrientation } from "../../ingest/pipeline.js";
 import { currentRegionsOf } from "../../evidence/index.js";
 import RegionOverlay from "./RegionOverlay.jsx";
 import { ANNOTATION_LABEL } from "../../extract/extractor.js";
@@ -192,7 +192,6 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
 
   // Page orientation: page.rotation only says how to turn the page to read it; boxes stay on the unrotated page (I4)
   const rotation = page?.rotation ?? 0;
-  const [notNow, setNotNow] = useState(() => new Set());   // suggestions put aside in this view
   const [ocrBusy, setOcrBusy] = useState(null);           // AbortController while OCR reads pages again
   const reloadPages = async () => { const ps = await library.pages.listPages(copy.id); setPages(ps); return ps; };
   const turnTo = async (r) => {
@@ -220,7 +219,9 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
     try { for (const p of still) await library.pages.updatePage(p.id, { rotation: r }); } catch (e) { setMessage(`Not saved: ${e.message}`); return; }
     await readAgain(still.map((p) => p.id), `Reading ${still.length} pages turned ${r}°`);
   };
-  const suggestion = data?.orientation && rotation === 0 && !notNow.has(page?.id) ? data.orientation : null;
+  const suggestion = data?.orientation && rotation === 0 ? data.orientation : null;
+  // Not now is remembered (review answer a): the page no longer counts as looking turned
+  const notNow = () => act(() => setAsideOrientation({ library, page }), "Suggestion put aside. You can still turn the page with ⟲ ⟳.");
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
@@ -310,7 +311,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
       const est = await runTranskribus({ copy, pageIds: [page.id], dryRun: true });
       setConfirmAi({
         title: "Read this page with Transkribus?",
-        text: `The page image (${est.kb} kB) will be sent to Transkribus${est.user ? ` as ${est.user}` : ""}, with text recognition model ${est.model || "(not chosen)"}. It uses credits from your Transkribus plan.`,
+        text: `The page image (${est.kb} kB${est.turned ? `, turned ${est.turned}° as shown` : ""}) will be sent to Transkribus${est.user ? ` as ${est.user}` : ""}, with text recognition model ${est.model || "(not chosen)"}. It uses credits from your Transkribus plan.`,
         missing: est.missing ?? "", charge: "",
         send: async () => {
           const ctl = new AbortController(); setTkReading(ctl); setMessage("Sending the page image to Transkribus…");
@@ -400,7 +401,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                 <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
                   {runOcr && <button style={primary} disabled={!!ocrBusy} onClick={() => turnAndRead(suggestion.suggested)}>Turn and read again</button>}
                   {runOcr && pages.filter((p) => (p.rotation ?? 0) === 0).length > 1 && <button style={mini} disabled={!!ocrBusy} onClick={() => turnAll(suggestion.suggested)}>Turn all pages of this document</button>}
-                  <button style={mini} onClick={() => setNotNow((n) => new Set(n).add(page.id))}>Not now</button>
+                  <button style={mini} disabled={busy} onClick={notNow}>Not now</button>
                 </div>
               </div>
             )}

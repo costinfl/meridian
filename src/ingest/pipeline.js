@@ -220,18 +220,36 @@ export async function textStatusOf({ library, copyIds }) {
 // processors whose items give a page its text (the router and AI extraction do not)
 const TEXT_PROCESSORS = new Set(["tesseract", "pdf-text", "docx-text", "transkribus", "llm-reading"]);
 
-/**
- * The orientation suggestion of a page: { suggested, preview, scores } when the page's latest reading (a succeeded
- * text run item) was OCR that read poorly and found a better turn, and the page has not been turned since. Else null.
- */
-export async function orientationSuggestionOf({ library, page }) {
-  if (!page || (page.rotation ?? 0) !== 0) return null;
-  const items = (await library.runs.itemsForPage(page.id)).filter((i) => i.status === "succeeded")
+/** The run item that gave a page its current text: the newest succeeded item of a text processor (with its run). */
+async function latestTextItem(library, pageId) {
+  const items = (await library.runs.itemsForPage(pageId)).filter((i) => i.status === "succeeded")
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
   for (const item of items) {
     const run = await library.runs.getRun(item.runId);
-    if (!TEXT_PROCESSORS.has(run?.processor)) continue;
-    return run.processor === "tesseract" && item.result?.orientation?.suggested ? item.result.orientation : null;
+    if (TEXT_PROCESSORS.has(run?.processor)) return { item, run };
   }
   return null;
+}
+
+/**
+ * The orientation suggestion of a page: { suggested, preview, scores } when the page's latest reading (a succeeded
+ * text run item) was OCR that read poorly and found a better turn, the page has not been turned since, and the
+ * researcher has not set the suggestion aside (Not now). Else null.
+ */
+export async function orientationSuggestionOf({ library, page }) {
+  if (!page || (page.rotation ?? 0) !== 0) return null;
+  const latest = await latestTextItem(library, page.id);
+  const o = latest?.run.processor === "tesseract" ? latest.item.result?.orientation : null;
+  return o?.suggested && !o.setAside ? o : null;
+}
+
+/**
+ * Not now (review answer a): remember that the researcher put this page's suggestion aside. Stored on the suggestion
+ * (the OCR run item's result), a display preference, not evidence. A later OCR reading can suggest again.
+ * Returns the updated item, or null when the page has no suggestion.
+ */
+export async function setAsideOrientation({ library, page }) {
+  if (!(await orientationSuggestionOf({ library, page }))) return null;
+  const { item } = await latestTextItem(library, page.id);
+  return library.runs.updateItem(item.id, { result: { ...item.result, orientation: { ...item.result.orientation, setAside: true, setAsideAt: new Date().toISOString() } } });
 }

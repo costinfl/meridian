@@ -288,7 +288,7 @@ A document already read is not read again unless you click **Read again**. **Can
 
 - **Turn and read again** turns the page and reads it again that way. The new text is added; the earlier one stays in the history.
 - **Turn all pages of this document** does the same for every page not turned yet (a register scanned sideways is usually sideways throughout).
-- **Not now** leaves it.
+- **Not now** puts the suggestion aside for good: the page no longer counts as looking turned, even after you close Meridian. Only a later OCR reading of the page that still reads poorly can suggest a turn again.
 
 You can also turn any page yourself with **⟲**, **⟳** and **180°** above the image, then click **Read again**. Turning only changes how the page is shown and read: boxes you drew, records and citations stay exactly where they are on the page. Meridian gives up looking for a better turn after three pages in a row where none reads better (handwriting, for example), so a handwritten register costs little extra time.
 
@@ -383,6 +383,8 @@ Instead of exporting from Transkribus, Meridian can send a page to Transkribus a
 1. In **Settings & tools → Transkribus account**, type your Transkribus user name and the **text recognition model id** (find models on [transkribus.org/models](https://www.transkribus.org/models); for example a model trained on Romanian Cyrillic or Latin handwriting of the period). Tick **use the model's language model** if the model has one.
 2. Type your password and **Sign in**. The password is never stored; the sign-in lasts until you close the browser tab.
 3. Open a page (Documents → **Review text**) and click **Read with Transkribus**. You see what will be sent (the page image, the model) and confirm; Transkribus counts it against your plan's credits.
+
+A page you turned in Review text (**⟲** / **⟳** / **180°**) is sent turned, as you see it, and its lines are turned back onto the page.
 
 The text arrives as a new **Transkribus** transcription with positioned lines, exactly as with an imported export. Your account must include the Transkribus processing API (Scholar plan or above). Meridian talks to Transkribus directly from your browser; nothing goes through another server.
 

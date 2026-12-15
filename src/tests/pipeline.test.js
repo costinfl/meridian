@@ -10,7 +10,7 @@ import { openDocument } from "../ingest/documents.js";
 import { scanEntries } from "../ingest/scanner.js";
 import { walkFolder } from "../ingest/folder.js";
 import { assessText, isPlausibleToken } from "../ingest/quality.js";
-import { processCopy, listRunsWithItems, rerunTargetOf } from "../ingest/pipeline.js";
+import { processCopy, listRunsWithItems, rerunTargetOf, orientationSuggestionOf, setAsideOrientation, textStatusOf } from "../ingest/pipeline.js";
 import { VERSIONS } from "../ingest/versions.js";
 
 let engines, storage, library;
@@ -327,6 +327,21 @@ describe("page orientation (sideways and upside-down scans)", () => {
     expect(s.pages).toHaveLength(5);
     expect(turns).toHaveLength(9);                                                                       // 3 pages × 3 turns, then no more
     expect(s.pages.every((p) => !p.orientation)).toBe(true);
+  });
+
+  it("Not now is remembered on the suggestion; a later poor reading suggests again", async () => {
+    const { copy, doc } = await scanned();
+    const ocr = turnedOcr(90), rotateImage = fakeRotate();
+    await processCopy({ library, copy, doc, ocr, rotateImage });
+    const [page] = await library.pages.listPages(copy.id);
+    expect((await textStatusOf({ library, copyIds: [copy.id] }))[copy.id]).toMatchObject({ looksTurned: 1, firstTurnedPageId: page.id });
+    const item = await setAsideOrientation({ library, page });
+    expect(item.result.orientation).toMatchObject({ suggested: 90, setAside: true, preview: expect.stringContaining("Ștefan") });
+    expect(await orientationSuggestionOf({ library, page })).toBeNull();
+    expect((await textStatusOf({ library, copyIds: [copy.id] }))[copy.id]).toMatchObject({ looksTurned: 0, firstTurnedPageId: null });
+    expect(await setAsideOrientation({ library, page })).toBeNull();                                     // nothing left to put aside
+    await processCopy({ library, copy, doc, ocr, rotateImage, force: true, processor: "tesseract" });
+    expect(await orientationSuggestionOf({ library, page })).toMatchObject({ suggested: 90 });          // a new reading suggests again
   });
 
   it("no check for a page that reads well, or without a way to turn images", async () => {

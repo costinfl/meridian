@@ -111,6 +111,34 @@ describe("Read pages with Transkribus", () => {
     expect(r2.failed[0].error).toMatch(/ended failed/);
   });
 
+  it("a page turned in Review text is sent turned, and its lines are turned back onto the page (I4)", async () => {
+    const f = fakeTranskribus();
+    const client = createTranskribusClient({ fetchImpl: f.fetchImpl, now: f.now, sleep: f.sleep });
+    await client.signIn("ana", "secret");
+    const sent = [];
+    const submit = client.submit.bind(client);
+    client.submit = (a) => { sent.push(a.bytes); return submit(a); };
+    const settings = { ...(await getTranskribusSettings(storage)), htrId: "579509" };
+    const rotateImage = async (img, r) => ({ bytes: new Uint8Array([r / 10]), mimeType: "image/jpeg", width: img.height, height: img.width });
+    // stored sideways (2320 x 1475) and turned 90° by the researcher: Transkribus gets the upright 1475 x 2320 image
+    const lib = createEvidenceLibrary(freshStorage());
+    const c = (await lib.copies.registerFile(new TextEncoder().encode("png"), { fileName: "sideways.png", storage: { mode: "blob", blobKey: "a" } })).copy;
+    const { page: p, wholePageRegion: w } = await lib.pages.addPage({ copyId: c.id, pageIndex: 0, width: 2320, height: 1475 });
+    await lib.pages.updatePage(p.id, { rotation: 90 });
+    const turned = await lib.pages.getPage(p.id);
+    const sideImage = async () => ({ bytes: new Uint8Array([1, 2, 3]), mimeType: "image/png", width: 2320, height: 1475 });
+    const r = await recognizePages({ library: lib, client, settings, pages: [{ page: turned, copy: c }], loadImage: sideImage, rotateImage });
+    expect(r.imported).toBe(1);
+    expect([...sent[0]]).toEqual([9]);                                                            // the turned image
+    const box = (await lib.textLayers.current(w.id)).words[1].box;                                 // (0.088136,0.150862)-(0.942373,0.172414) as sent
+    expect(box.x0).toBeCloseTo(0.150862, 5); expect(box.y0).toBeCloseTo(0.057627, 5);
+    expect(box.x1).toBeCloseTo(0.172414, 5); expect(box.y1).toBeCloseTo(0.911864, 5);
+    expect((await lib.runs.listItems(r.runId))[0].result.turned).toBe(90);
+    // an upright page is sent as it is
+    await recognizePages({ library, client, settings, pages: [{ page, copy }], loadImage, rotateImage });
+    expect([...sent[1]]).toEqual([1, 2, 3]);
+  });
+
   it("settings: kept on the device without the password; the panel signs in for the session", async () => {
     await saveTranskribusSettings(storage, { username: "ana", htrId: "579509", password: "secret" });
     expect(await getTranskribusSettings(storage)).toMatchObject({ username: "ana", htrId: "579509" });

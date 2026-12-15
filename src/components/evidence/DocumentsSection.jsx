@@ -202,12 +202,14 @@ export default function DocumentsSection({ storage, library, services = defaultS
     const client = tk.sessionClient(settings.baseUrl);
     const missing = tk.transkribusMissing(settings, client);
     const pages = (await library.pages.listPages(copy.id)).filter((p) => pageIds.includes(p.id)).map((page) => ({ page, copy }));
+    // a page turned in Review text is sent turned (review answer b); its lines are turned back onto the page
+    const rotateImage = (await getServices()).engines?.rotateImage ?? null;
     if (dryRun) {
-      const imgs = await Promise.all(pages.map(({ page }) => loadImage(page)));
-      return { missing, pages: pages.length, kb: Math.round(imgs.reduce((n, i) => n + i.bytes.length, 0) / 1024), model: settings.htrId, user: client.signedIn?.username ?? "" };
+      const imgs = await Promise.all(pages.map(async ({ page }) => { const img = await loadImage(page); return rotateImage && page.rotation ? rotateImage(img, page.rotation) : img; }));
+      return { missing, pages: pages.length, kb: Math.round(imgs.reduce((n, i) => n + i.bytes.length, 0) / 1024), model: settings.htrId, user: client.signedIn?.username ?? "", turned: rotateImage ? pages[0]?.page.rotation ?? 0 : 0 };
     }
     if (missing) throw new Error(missing);
-    const r = await tk.recognizePages({ library, client, settings, pages, loadImage, signal, onProgress });
+    const r = await tk.recognizePages({ library, client, settings, pages, loadImage, rotateImage, signal, onProgress });
     return { ...r, message: tk.describeRecognition(r) };
   }, [storage, library, loadImage]);
   const runReading = useCallback(async ({ copy, pageIds, force = false, dryRun = false, onProgress, signal }) => {

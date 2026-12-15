@@ -87,16 +87,26 @@ describe("page orientation in Review text", () => {
     fireEvent.click(await screen.findByTestId("looks-turned"));
     const dialog = await screen.findByTestId("text-review");
     fireEvent.click(within(await within(dialog).findByTestId("orientation-suggestion")).getByRole("button", { name: "Not now" }));
+    await reviewStatus(/Suggestion put aside/);
     expect(within(dialog).queryByTestId("orientation-suggestion")).toBeNull();
     expect((await onlyPage()).rotation).toBe(0);
+    // remembered: the document no longer counts the page, and reopening the page shows no suggestion
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByTestId("text-review")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId("looks-turned")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Review text of sideways.png" }));
+    const again = await screen.findByTestId("text-review");
+    await within(again).findByRole("button", { name: "Turn right" });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(again).queryByTestId("orientation-suggestion")).toBeNull();
 
-    fireEvent.click(within(dialog).getByRole("button", { name: "Turn right" }));
+    fireEvent.click(within(again).getByRole("button", { name: "Turn right" }));
     await waitFor(async () => expect((await onlyPage()).rotation).toBe(90));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Turn upside down" }));
+    fireEvent.click(within(again).getByRole("button", { name: "Turn upside down" }));
     await waitFor(async () => expect((await onlyPage()).rotation).toBe(270));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Turn left" }));
+    fireEvent.click(within(again).getByRole("button", { name: "Turn left" }));
     await waitFor(async () => expect((await onlyPage()).rotation).toBe(180));
-    await waitFor(() => expect(within(dialog).getByTestId("turned-page").dataset.rotation).toBe("180"));
+    await waitFor(() => expect(within(again).getByTestId("turned-page").dataset.rotation).toBe("180"));
   });
 
   it("Turn all pages turns the document's pages still upright and reads them in one batch", async () => {

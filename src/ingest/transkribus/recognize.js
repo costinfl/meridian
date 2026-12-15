@@ -34,9 +34,11 @@ export function transkribusMissing(settings, client) {
  * @param {object} a.settings    getTranskribusSettings(...)
  * @param {{ page, copy }[]} a.pages
  * @param {(page) => Promise<{ bytes, mimeType, width, height }>} a.loadImage   the page image (cached render)
+ * @param {Function} [a.rotateImage]   (image, rotation) -> turned image: a page the researcher turned is sent turned,
+ *                                     and its line boxes are turned back onto the page by the importer (I4)
  * @returns {Promise<{ runId, imported, skipped, failed: [{ file, error }], processes: [{ pageId, processId, status }] }>}
  */
-export async function recognizePages({ library, client, settings, pages, loadImage, signal, onProgress, interval }) {
+export async function recognizePages({ library, client, settings, pages, loadImage, rotateImage = null, signal, onProgress, interval }) {
   const matches = [], failed = [], processes = [];
   let done = 0;
   for (const { page, copy } of pages) {
@@ -44,7 +46,8 @@ export async function recognizePages({ library, client, settings, pages, loadIma
     const label = `${copy.fileName} page ${page.pageIndex + 1}`;
     try {
       onProgress?.({ done, total: pages.length, stage: `sending ${label}` });
-      const img = await loadImage(page);
+      const turn = rotateImage ? page.rotation ?? 0 : 0;
+      const img = turn ? await rotateImage(await loadImage(page), turn) : await loadImage(page);
       if (img.bytes.length > 20 * 1024 * 1024) throw new Error("the page image is larger than 20 MB");
       const { processId } = await client.submit({ bytes: img.bytes, htrId: settings.htrId, languageModel: settings.languageModel, lineModelId: settings.lineModelId || null });
       const st = await client.wait(processId, { signal, interval, onStatus: (s) => onProgress?.({ done, total: pages.length, stage: `${label}: ${s.toLowerCase()}` }) });
@@ -52,7 +55,7 @@ export async function recognizePages({ library, client, settings, pages, loadIma
       if (st.status !== "FINISHED") throw new Error(`the Transkribus job ended ${st.status.toLowerCase()}`);
       const xml = await client.pageXml(processId);
       const parsed = parsePageXml(xml);
-      matches.push({ exportPage: { file: `process ${processId}`, xml, parsed }, page, copy, via: `api, model ${settings.htrId}`, aspect: { ok: true } });
+      matches.push({ exportPage: { file: `process ${processId}`, xml, parsed }, page, copy, via: `api, model ${settings.htrId}`, aspect: { ok: true, turn } });
     } catch (e) {
       if (e?.code === "aborted") break;
       failed.push({ file: label, error: String(e?.message ?? e) });
