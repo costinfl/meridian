@@ -348,6 +348,11 @@ export default function App() {
   };
   const evidenceOn = isEvidenceEnabled(project);
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
+  // once per device: stored name keys learn Romanian Cyrillic and the transitional alphabet (src/evidence/maintenance.js)
+  useEffect(() => {
+    if (isLoading || !evidenceOn) return;
+    import("./evidence/index.js").then((m) => m.refreshKeys(m.createEvidenceLibrary(storage), storage)).catch((e) => console.warn("Meridian: key refresh", e));
+  }, [isLoading, evidenceOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const contentRef = useRef(null);
   // the timeline area as state too: it unmounts while the Evidence page is shown, and sizing / wheel listeners must

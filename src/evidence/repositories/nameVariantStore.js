@@ -1,6 +1,7 @@
 import { newId, nowIso } from "../ids.js";
 import { invalid, requireOneOf, requireString } from "../domain/errors.js";
 import { searchKey } from "../domain/normalize.js";
+import { hasOldScript } from "../domain/transliterate.js";
 
 export const VARIANT_ORIGINS = ["manual", "learned"];
 const STORE = "evNameVariants";
@@ -25,6 +26,19 @@ export function createNameVariantStore(storage) {
       return rec;
     },
     list: () => storage.dbGetAll(STORE),
+    /** Recompute the keys of pairs with old script (maintenance after the keys learnt Cyrillic). */
+    async rekey() {
+      let n = 0;
+      await storage.dbTransact([STORE], "readwrite", async (o) => {
+        for (const r of await o.getAll(STORE)) {
+          if (!hasOldScript(`${r.canonical} ${r.variant}`)) continue;
+          const canonicalKey = searchKey(r.canonical), variantKey = searchKey(r.variant);
+          if (canonicalKey === r.canonicalKey && variantKey === r.variantKey) continue;
+          await o.put(STORE, { ...r, canonicalKey, variantKey }); n++;
+        }
+      });
+      return n;
+    },
     /** Remove a pair (the researcher's choice). Callers drop the search index so it is rebuilt without the pair. */
     async remove(id) {
       await storage.dbTransact([STORE], "readwrite", (o) => o.delete(STORE, id));

@@ -56,3 +56,5 @@ export function createEvidenceLibrary(storage) {
 export { convertDate, likelyCalendar, bothCalendars, otherCalendarNote, formatDay, CIVIL_SWITCH, CHURCH_SWITCH } from "./domain/calendar.js";
 export { PLACE_PROPERTIES, isPlaceProperty, linkedPlaceId, placeNameCore } from "./domain/placeLink.js";
 export { PLACE_KINDS, HIERARCHIES } from "./repositories/placeStore.js";
+export { toLatin, hasOldScript, LETTERS } from "./domain/transliterate.js";
+export { refreshKeys, KEY_VERSION } from "./maintenance.js";
