@@ -1,5 +1,6 @@
 // Read-only view of what has been recorded on one page: its current regions and, per record, the personas and
 // every assertion (with its effective status). Used by the Records tab and the review queue.
+import { NOTE_PROPERTIES } from "../notes.js";
 
 /** Regions of a page that are not superseded (the whole-page region first). */
 export async function currentRegionsOf(library, pageId) {
@@ -28,7 +29,7 @@ export async function recordsOfPage(library, pageId) {
       for (const persona of await library.records.personasOf(record.id)) personas.push({ persona, assertions: await current(persona.id) });
       const all = [...recordAssertions, ...personas.flatMap((p) => p.assertions)];
       const counts = { proposed: 0, confirmed: 0, rejected: 0 };
-      for (const a of all) counts[a.status]++;
+      for (const a of all) if (!NOTE_PROPERTIES.includes(a.property)) counts[a.status]++;   // note links show in their own strip
       const regionId = record.regionIds[0];
       out.push({ record, regionId, region: byId.get(regionId) ?? null, recordAssertions, personas, counts });
     }
