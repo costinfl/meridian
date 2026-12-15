@@ -3,6 +3,7 @@ import { C, btnStyle } from "../theme.js";
 import { Modal } from "./Modal.jsx";
 import { displayName } from "../models/project.js";
 import { formatFactDate } from "../models/factDate.js";
+import { deletionSummary } from "../conclusions/deletePerson.js";
 import { createPerson, updatePersonBasics, setParent, addSpouse, removeSpouse, addChild, familyOf } from "../models/personEdit.js";
 
 // Person panel (Phase 9 review, d): name, sex, father, mother, spouses and children, edited in the app. Families stay
@@ -40,9 +41,22 @@ function PickPerson({ label, people, exclude = [], onPick, sex }) {
  * @param {{ project, personId, onChange: (updater) => void, onOpenPerson: (id) => void, onClose }} props
  * onChange receives a function (project) => project, applied to the latest project.
  */
-export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose }) {
+/** What a deletion takes away, in words (only the parts there are). */
+export function describeDeletion(s) {
+  const n = (k, one, many = `${one}s`) => (k ? `${k} ${k === 1 ? one : many}` : null);
+  const family = [n(s.parents, "parent"), n(s.spouses, "spouse"), n(s.children, "child", "children")].filter(Boolean);
+  return [
+    n(s.facts, "fact"),
+    family.length ? `the links to ${family.join(", ")}` : null,
+    s.linked + s.proposed ? `${n(s.linked + s.proposed, "record link")} (the people in the records go back to Matches)` : null,
+    n(s.evidence, "evidence attachment"),
+  ].filter(Boolean);
+}
+
+export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null }) {
   const fam = useMemo(() => familyOf(project, personId), [project, personId]);
   const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const [basics, setBasics] = useState(() => ({ name: fam?.person.name ?? "", sex: fam?.person.sex ?? "U" }));
   if (!fam) return null;
   const people = [...(project.people ?? [])].sort((a, b) => displayName(a).localeCompare(displayName(b)));
@@ -104,6 +118,27 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
         <div style={{ ...small, marginTop: 8 }}>
           A child added here keeps their other parent. Changes are saved with the project; the kinship labels follow at once.
         </div>
+
+        {onDelete && (() => {
+          const s = deletionSummary(project, personId);
+          const parts = describeDeletion(s);
+          return (
+            <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.rule}` }}>
+              {!confirming ? (
+                <button style={mini} disabled={s.last} title={s.last ? "A project needs at least one person" : undefined} onClick={() => setConfirming(true)}>Delete person…</button>
+              ) : (
+                <div data-testid="delete-confirm" style={{ ...small, color: C.ink }}>
+                  <div><strong>Delete {s.name}?</strong> {parts.length ? `This removes ${parts.join("; ")}.` : "They have no facts or links."}</div>
+                  <div style={{ marginTop: 2 }}>The documents and what was read in them are kept. You can undo right after.</div>
+                  <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                    <button style={{ ...mini, background: C.focus, color: C.paperHi, borderColor: C.focus }} onClick={() => { setError(""); try { onDelete(personId); } catch (e) { setError(e.message); } }}>Delete</button>
+                    <button style={mini} onClick={() => setConfirming(false)}>Cancel</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </Modal>
   );

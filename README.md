@@ -93,7 +93,7 @@ An **evidence layer** has been added in phases: document ingestion, OCR, extract
 Known gaps in the current app:
 
 - Births, deaths and events can carry a day and month in the calendar they were written in (both calendars are shown for Julian dates); the board places them by year.
-- People cannot yet be created or deleted in the interface; they come from the sample, a GEDCOM import or a bundle import.
+- People are added with **+ relative → Add new person**, in a family panel or from Matches, and deleted from their family panel (with Undo right after).
 - Parents, spouses and children are edited in a person's family panel (click their name); GEDCOM import reads families too.
 - The context lanes follow the people on the board: local history of the places they lived in, the countries those places belonged to at the time, and world history, from Wikidata (cached, place names only) or the built-in sample offline.
 

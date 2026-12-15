@@ -9,6 +9,7 @@ import { createEvent, createPeriod, createGroup, createAnnotation, createEra, cr
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
 import { formatFactDate, boardYearOf, ageAt } from "./models/factDate.js";
 import PersonPanel from "./components/PersonPanel.jsx";
+import { deletePerson } from "./conclusions/deletePerson.js";
 import { createPerson } from "./models/personEdit.js";
 import { exportProjectZip, importProjectBundle } from "./share.js";
 import { storage } from "./storage/StorageService.js";
@@ -334,6 +335,8 @@ export default function App() {
   const [personPanelId, setPersonPanelId] = useState(null);   // the family panel of a person (Phase 9 review)
   const [newPersonName, setNewPersonName] = useState("");
   const [toast, setToast] = useState(null);
+  const [undoDelete, setUndoDelete] = useState(null);   // { name, before } for 10 s after a person is deleted
+  const undoTimer = useRef(null);
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   // the Evidence page is its own page beside the timeline, mirrored in the URL hash (#evidence) so reload and Back work
@@ -574,6 +577,25 @@ export default function App() {
       });
     }
     setItemModal(null);
+  };
+
+  /* delete a person (a user action): the project before is kept for Undo, shown for 10 s */
+  const removePerson = (personId) => {
+    const { summary } = deletePerson(project, personId, { decidedBy: "user" });   // throws for the last person: shown in the panel
+    const before = project;
+    updateProject((prev) => deletePerson(prev, personId, { decidedBy: "user" }).project);
+    setPersonPanelId(null);
+    clearTimeout(undoTimer.current);
+    setUndoDelete({ name: summary.name, before });
+    undoTimer.current = setTimeout(() => setUndoDelete(null), 10000);
+  };
+  const undoRemovePerson = () => {
+    if (!undoDelete) return;
+    const { before } = undoDelete;
+    // the project as it was, keeping where the board is now (a pan or zoom since is not undone)
+    updateProject((prev) => ({ ...before, settings: { ...before.settings, view: prev.settings?.view ?? before.settings?.view } }));
+    clearTimeout(undoTimer.current);
+    setUndoDelete(null);
   };
 
   const deleteItem = ({ kind, id, laneId }) => {
@@ -1071,7 +1093,7 @@ export default function App() {
       {/* family panel */}
       {personPanelId && project && (
         <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => setPersonPanelId(null)}
-          onOpenPerson={(id) => setPersonPanelId(id)} onChange={(fn) => updateProject((prev) => fn(prev))} />
+          onOpenPerson={(id) => setPersonPanelId(id)} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson} />
       )}
 
       {/* project manager */}
@@ -1107,6 +1129,12 @@ export default function App() {
       {toast && (
         <div style={{ position: "fixed", bottom: 46, left: 14, zIndex: 300, background: C.ink, color: C.paperHi, font: "600 12px Archivo, sans-serif", padding: "8px 12px", borderRadius: 3, boxShadow: "0 6px 18px rgba(20,28,24,.35)" }}>
           {toast}
+        </div>
+      )}
+      {undoDelete && (
+        <div data-testid="undo-delete" role="status" style={{ position: "fixed", bottom: toast ? 86 : 46, left: 14, zIndex: 300, background: C.ink, color: C.paperHi, font: "600 12px Archivo, sans-serif", padding: "6px 8px 6px 12px", borderRadius: 3, boxShadow: "0 6px 18px rgba(20,28,24,.35)", display: "flex", gap: 10, alignItems: "center" }}>
+          Deleted {undoDelete.name}.
+          <button onClick={undoRemovePerson} style={{ font: "700 12px Archivo, sans-serif", color: C.ink, background: C.paperHi, border: "none", borderRadius: 2, padding: "3px 10px", cursor: "pointer" }}>Undo</button>
         </div>
       )}
     </div>
