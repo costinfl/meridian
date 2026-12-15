@@ -34,6 +34,8 @@ function ocrAssets() {
   };
 }
 
+import { isLateReactUpdate } from "./src/tests/lateReactUpdate.js";
+
 export default defineConfig({
   plugins: [react(), ocrAssets()],
   base: BASE,
@@ -42,5 +44,7 @@ export default defineConfig({
     globals: true,
     environment: "jsdom",
     setupFiles: ["./src/tests/setup.js"],
+    // ignore only a React state update that lands after a test file's jsdom is gone (see src/tests/lateReactUpdate.js)
+    onUnhandledError: (error) => (isLateReactUpdate(error) ? false : undefined),
   },
 });
