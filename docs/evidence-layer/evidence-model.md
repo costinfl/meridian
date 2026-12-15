@@ -64,6 +64,7 @@ Documents before about 1860 are written in Romanian Cyrillic; those of about 183
 - **Mixed words** (Latin letters with Cyrillic ones, as in the transitional alphabet or a typing slip): Cyrillic letters that look like Latin ones (а е о р с х у і ј and capitals such as В Н Р Т) are read as the Latin letter they look like; the period's own letters are read by sound. Шtefan → Ștefan, Рopescu → Popescu.
 - **Keys, not text.** The text as written is never changed. Transliteration is used only inside `searchKey()` (so search, Daitch–Mokotoff codes, matching, place and persona name keys and name variants treat the scripts as one) and for display, as a grey Latin reading beside the text.
 - Keys stored before transliteration (persona `nameKey`/`surnameDm`, place-name `nameKey`, name-variant keys) are recomputed once by `refreshKeys` (`src/evidence/maintenance.js`) at app start, only on rows whose text has Cyrillic, guarded by the device setting `evidenceKeyVersion` = 2; the search index schema version is 2, so the index rebuilds once. Only derived keys are rewritten; evidence values are untouched (I1).
+- Search (not matching) also looks each word up in its other spelling (`src/search/spelling.js`: â/î inside a word, from the word as typed; ea/ia; oie/oe; both ways, at most two rules deep), so the letter-by-letter reading of an old spelling is still found by the modern one.
 
 ## Layer 3 — Evidence (library)
 

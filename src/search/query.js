@@ -1,12 +1,14 @@
 import { searchKey, dmCodesOfName } from "../evidence/index.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
 import { variantMap } from "./documents.js";
+import { wordsAsTyped, oldSpellings } from "./spelling.js";
 
 // Queries (P7.T3). Every word of the query is looked up three ways, and a region matches when every word is
 // found in at least one of them:
 //   - as written: folded text and names, with prefix matching and, for longer words, fuzzy matching (OCR noise);
 //   - name variants paired with it (ONE HOP: Ioan~Iohannes, never chained);
-//   - its Daitch-Mokotoff codes (names that sound alike: Popescu ~ Popesku).
+//   - its Daitch-Mokotoff codes (names that sound alike: Popescu ~ Popesku);
+//   - its old or modern spelling (â/î, ea/ia, oie/oe: Vâlcea ~ Vîlcia, Ploiești ~ Ploești; see spelling.js).
 // Filters: years, place (and the places below it), source kind, scope (a set of source ids), confirmed only.
 
 const MAX_RESULTS = 200;
@@ -21,13 +23,17 @@ function yearDays(from, to) {
 /** The query as a MiniSearch expression, plus what each word expands to (for explaining matches). */
 export function expandQuery(q, vmap = new Map()) {
   const words = [...new Set(searchKey(q).split(" ").filter(Boolean))];
+  const spellingsOf = new Map();
+  for (const { raw, key } of wordsAsTyped(q)) spellingsOf.set(key, new Set([...(spellingsOf.get(key) ?? []), ...oldSpellings(raw)]));
   const expansions = words.map((w) => {
+    const spellings = [...(spellingsOf.get(w) ?? [])].filter((v) => v !== w);
     const variants = [...(vmap.get(w) ?? [])].filter((v) => v !== w);
     const dm = /^\d+$/.test(w) ? [] : dmCodesOfName(w);
     const parts = [{ queries: [w], fields: ["text", "names"], prefix: w.length >= 3, fuzzy: w.length >= 4 ? 0.2 : false }];
     if (variants.length) parts.push({ queries: variants, fields: ["names", "text"], boost: { names: 2, text: 1 } });
+    if (spellings.length) parts.push({ queries: spellings, fields: ["text", "names"], prefix: w.length >= 3, boost: { names: 2, text: 0.9 } });
     if (dm.length) parts.push({ queries: dm, fields: ["dm"], boost: { dm: 0.6 } });
-    return { word: w, variants, dm, expr: { combineWith: "OR", queries: parts } };
+    return { word: w, variants, spellings, dm, expr: { combineWith: "OR", queries: parts } };
   });
   return { words, expansions, expr: expansions.length ? { combineWith: "AND", queries: expansions.map((e) => e.expr) } : null };
 }
@@ -37,12 +43,14 @@ function reasonsOf(hit, expansions) {
   const out = new Set();
   const terms = Object.keys(hit.match ?? {});
   // a word found as written does not also need "sounds like" (its own D-M code always matches itself)
-  const direct = new Set(expansions.filter((e) => terms.some((t) => t === e.word || t.startsWith(e.word) || e.variants.includes(t))).map((e) => e.word));
+  const spelt = (e, t) => e.spellings.some((v) => t === v || t.startsWith(v));
+  const direct = new Set(expansions.filter((e) => terms.some((t) => t === e.word || t.startsWith(e.word) || e.variants.includes(t) || spelt(e, t))).map((e) => e.word));
   for (const [term, fields] of Object.entries(hit.match ?? {})) {
     for (const e of expansions) {
       if (fields.includes("dm") && e.dm.includes(term)) { if (!direct.has(e.word)) out.add(`sounds like “${e.word}”`); }
       else if (e.variants.includes(term)) out.add(`variant of “${e.word}”`);
       else if (term === e.word || term.startsWith(e.word)) out.add(fields.includes("names") ? "name" : "text");
+      else if (spelt(e, term)) out.add(`other spelling of “${e.word}”`);
       else if (!e.dm.includes(term) && (fields.includes("text") || fields.includes("names"))) out.add(`similar to “${e.word}”`);
     }
   }
@@ -99,7 +107,7 @@ export function runQuery(index, q, { filters = {}, nameVariants = [], limit = 50
     return true;
   };
   if (!expr) return [];
-  const terms = expansions.flatMap((e) => [e.word, ...e.variants]);
+  const terms = expansions.flatMap((e) => [e.word, ...e.variants, ...e.spellings]);
   let found = index.search(expr, { filter: keep });
   if (dated) found = [...found.filter((h) => h.earliestDay != null), ...found.filter((h) => h.earliestDay == null)];   // undated after the dated
   return found.slice(0, Math.min(limit, MAX_RESULTS)).map((h) => ({

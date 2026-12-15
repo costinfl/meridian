@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { searchLibrary } from "./searchHelpers.js";
 import { createSearchService, expandQuery, snippetOf } from "../search/index.js";
 import { variantMap } from "../search/documents.js";
+import { oldSpellings } from "../search/spelling.js";
 
 async function setup() {
   const ctx = await searchLibrary();
@@ -97,6 +98,26 @@ describe("search queries (P7.T3)", () => {
     for (const a of (await library.assertions.listByStatus("proposed")).filter((x) => x.property === "occupation")) await library.assertions.rejectAssertion(a.id, { decidedBy: "user" });
     const svc = createSearchService(library); await svc.update();
     expect((await svc.query({ q: "profesoru" })).hits).toEqual([]);
+  });
+
+  it("old and modern spellings: â/î, ea/ia, oie/oe, both ways (reviewer's answer, 2026-12-15)", async () => {
+    expect(oldSpellings("Vâlcea").sort()).toEqual(["valcia", "vilcea", "vilcia"]);
+    expect(oldSpellings("Cîmpina")).toContain("campina");
+    expect(oldSpellings("înainte")).not.toContain("anainte");                     // î at the start never changed
+    expect(oldSpellings("Ploiești")).toEqual(["ploesti"]);
+    expect(oldSpellings("Ploești")).toEqual(["ploiesti"]);
+    expect(oldSpellings("Ion")).toEqual([]);
+    expect(oldSpellings("1850")).toEqual([]);
+    const { svc, library, copies, runs } = await setup();
+    const p = await library.pages.addPage({ copyId: copies.c1.id, pageIndex: 9, width: 1000, height: 1400 });
+    await library.textLayers.add({ regionId: p.wholePageRegion.id, runId: runs.ocr.id, originalText: "născut în județul Vîlcia, la Cîmpina" });
+    await svc.update();                                                          // brought up to date, as on opening Search
+    const find = async (text) => (await svc.query({ q: text })).hits.find((h) => h.id === p.wholePageRegion.id);
+    const hit = await find("Vâlcea");                                           // two letters apart: out of fuzzy reach
+    expect(hit.reasons).toContain("other spelling of “valcea”");
+    expect(hit.snippet.filter((s) => s.hit).map((s) => s.text)).toContain("Vîlcia");
+    expect((await find("Câmpina Vâlcea"))?.reasons).toContain("other spelling of “campina”");
+    expect(await find("Valcea")).toBeUndefined();                                // typed without â: no â/î swap
   });
 
   it("snippets keep the original spelling around the first match", () => {
