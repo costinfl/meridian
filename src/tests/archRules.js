@@ -14,6 +14,7 @@ export const ALLOWED = {
   graph: ["evidence"],
   resolve: ["evidence", "graph"],
   context: ["evidence", "models"],
+  gazetteer: ["evidence", "context"],
   storage: [],
   workers: ["evidence", "conclusions", "ingest", "extract", "search", "graph", "resolve", "models", "storage"],
   // models, ui, and top-level modules (share.js, gedcom.js, theme.js, sampleData.js) are unrestricted
