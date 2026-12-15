@@ -3,6 +3,7 @@ import { C, btnStyle } from "../../theme.js";
 import { SOURCE_KINDS } from "../../evidence/repositories/sourceStore.js";
 import { createSearchClient } from "../../workers/searchClient.js";
 import { PageCrop } from "./AssertionReview.jsx";
+import { doubtfulCountOf } from "../../ingest/pipeline.js";
 import LatinHint from "./LatinHint.jsx";
 import OldLetters from "./OldLetters.jsx";
 
@@ -17,6 +18,22 @@ const input = { font: "500 12px Archivo, sans-serif", color: C.ink, background: 
 const badge = (color) => ({ font: "600 10px Archivo, sans-serif", color, border: `1px solid ${color}`, borderRadius: 8, padding: "0 6px", whiteSpace: "nowrap" });
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : "never");
 const int = (v) => (String(v).trim() === "" ? undefined : Number.isInteger(Number(v)) ? Number(v) : undefined);
+
+/** How many doubtful words the hit's page still has (words OCR was unsure of, not changed yet); nothing when none. */
+export function DoubtfulBadge({ library, pageId }) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const page = await library.pages.getPage(pageId);
+      const d = page ? await doubtfulCountOf({ library, page }) : null;
+      if (live) setCount(d?.count ?? 0);
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [library, pageId]);
+  if (!count) return null;
+  return <span data-testid="hit-doubtful" style={badge("#7a5410")} title="Words on this page that OCR was unsure of (under 60%) and that you have not changed yet">{count === 1 ? "1 doubtful word" : `${count} doubtful words`}</span>;
+}
 
 /** A crop of the hit's region from the cached page image (nothing if the page was never drawn). */
 export function HitCrop({ library, hit }) {
@@ -128,6 +145,7 @@ export default function SearchSection({ library, project, onOpen, client: inject
                     {h.reasons.map((r) => <span key={r} style={badge(C.slate)}>{r}</span>)}
                     {h.hasProposed && <span style={badge(C.rel[1])}>proposed values</span>}
                     {h.hasConfirmed && <span style={badge(C.rel[2])}>confirmed values</span>}
+                    <DoubtfulBadge library={library} pageId={h.pageId} />
                     {h.undated && <span data-testid="hit-undated" style={badge(C.inkSoft)} title="No date is known for this text; it is kept under the year filter">undated</span>}
                   </div>
                 </div>

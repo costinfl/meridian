@@ -1,4 +1,4 @@
-import { normalizeText, boxFromPixels, unrotateBox, normalizedBox } from "../evidence/index.js";
+import { normalizeText, boxFromPixels, unrotateBox, normalizedBox, doubtfulSpans } from "../evidence/index.js";
 import { checkOrientation, readsPoorly } from "./orientation.js";
 import { assessText, DEFAULT_QUALITY } from "./quality.js";
 import { ensurePages, getPageImage, loadCopyBytes, openDocument } from "./documents.js";
@@ -108,7 +108,8 @@ export async function processCopy({ library, copy, doc, ocr, pageIds, force = fa
           for (const w of res.words ?? []) {
             try {
               const box = boxFromPixels({ x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 }, read.width, read.height);
-              words.push({ text: w.text, box: rotation ? normalizedBox(unrotateBox(box, rotation)) : box });
+              const conf = typeof w.confidence === "number" ? Math.max(0, Math.min(1, w.confidence / 100)) : undefined;   // per-word confidence, 0-1
+              words.push({ text: w.text, box: rotation ? normalizedBox(unrotateBox(box, rotation)) : box, ...(conf !== undefined ? { confidence: conf } : {}) });
             } catch { /* a degenerate box: keep the text, drop the box */ }
           }
           if (rotateImage && checkOrientationOf && !rotation && noBetterTurn < 3 && readsPoorly(res.text, res.confidence, qualityOptions)) {
@@ -201,7 +202,7 @@ export async function textStatusOf({ library, copyIds }) {
   const out = {};
   for (const id of copyIds) {
     const pages = await library.pages.listPages(id);
-    let withText = 0, review = 0, withReading = 0, looksTurned = 0, firstTurnedPageId = null;
+    let withText = 0, review = 0, withReading = 0, looksTurned = 0, firstTurnedPageId = null, doubtfulWords = 0, mostDoubtful = null;
     for (const p of pages) {
       const whole = await library.pages.wholePageRegion(p.id);
       if (!whole) continue;
@@ -211,8 +212,10 @@ export async function textStatusOf({ library, copyIds }) {
       if (reading) withReading++;
       else if (needsReview(layer)) review++;
       if (await orientationSuggestionOf({ library, page: p })) { looksTurned++; firstTurnedPageId ??= p.id; }
+      const d = await doubtfulCountOf({ library, page: p, whole, layer, reading }).catch(() => null);
+      if (d?.count) { doubtfulWords += d.count; if (!mostDoubtful || d.count > mostDoubtful.count) mostDoubtful = { pageId: p.id, count: d.count, tab: d.inReading ? "reading" : "transcription" }; }
     }
-    out[id] = { pages: pages.length, withText, needsReview: review, withReading, looksTurned, firstTurnedPageId };
+    out[id] = { pages: pages.length, withText, needsReview: review, withReading, looksTurned, firstTurnedPageId, doubtfulWords, mostDoubtful };
   }
   return out;
 }
@@ -252,4 +255,52 @@ export async function setAsideOrientation({ library, page }) {
   if (!(await orientationSuggestionOf({ library, page }))) return null;
   const { item } = await latestTextItem(library, page.id);
   return library.runs.updateItem(item.id, { result: { ...item.result, orientation: { ...item.result.orientation, setAside: true, setAsideAt: new Date().toISOString() } } });
+}
+
+/**
+ * The words of a text layer with their OCR confidence (0-1): [{ text, box, confidence }], or null when the layer has
+ * none (Transkribus, AI, PDF text). Layers stored before confidences were kept get them from the run's raw output
+ * (read only; the layer is never rewritten, I1), paired with the layer's words in order by text.
+ */
+export async function wordConfidencesOf({ library, layer, pageId }) {
+  const words = layer?.words ?? [];
+  if (!words.length) return null;
+  if (words.some((w) => typeof w.confidence === "number")) return words;
+  const run = await library.runs.getRun(layer.runId);
+  if (run?.processor !== "tesseract") return null;
+  const item = (await library.runs.listItems(layer.runId)).find((i) => i.pageId === pageId && i.rawOutputId);
+  if (!item) return null;
+  let raw;
+  try { raw = JSON.parse(new TextDecoder().decode((await library.runs.getRawOutput(item.rawOutputId)).bytes)); } catch { return null; }
+  const rawWords = Array.isArray(raw?.words) ? raw.words : [];
+  const out = [];
+  let k = 0;
+  for (const w of words) {
+    while (k < rawWords.length && rawWords[k]?.text !== w.text) k++;   // skip raw words whose box was dropped
+    if (k >= rawWords.length) { out.push({ ...w, confidence: null }); continue; }
+    const c = rawWords[k++].confidence;
+    out.push({ ...w, confidence: typeof c === "number" ? Math.max(0, Math.min(1, c / 100)) : null });
+  }
+  return out.some((w) => typeof w.confidence === "number") ? out : null;
+}
+
+/**
+ * How many doubtful words a page has (review answer b): the words OCR was unsure of that are still in the text you
+ * check, i.e. in the reading when there is one (unchanged words only, as Review text tints them), else in the current
+ * transcription. Returns { count, inReading } (count 0 when the text has no word confidences).
+ * `whole`, `layer` and `reading` may be passed when the caller has them already.
+ */
+export async function doubtfulCountOf({ library, page, whole, layer, reading }) {
+  const region = whole ?? await library.pages.wholePageRegion(page.id);
+  if (!region) return { count: 0, inReading: false };
+  const transcription = layer !== undefined ? layer : await library.textLayers.current(region.id);
+  const rd = reading !== undefined ? reading : await library.textLayers.current(region.id, "reading");
+  if (rd) {
+    const source = rd.startedFromLayerId ? await library.textLayers.get(rd.startedFromLayerId) : transcription;
+    const conf = source ? await wordConfidencesOf({ library, layer: source, pageId: page.id }) : null;
+    if (!conf) return { count: 0, inReading: true };
+    return { count: doubtfulSpans(rd.originalText, conf, { source: source.originalText, exclude: (rd.annotations ?? []).filter((a) => !a.replacedBy) }).length, inReading: true };
+  }
+  const conf = transcription ? await wordConfidencesOf({ library, layer: transcription, pageId: page.id }) : null;
+  return { count: conf ? doubtfulSpans(transcription.originalText, conf).length : 0, inReading: false };
 }

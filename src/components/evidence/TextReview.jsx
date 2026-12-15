@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { C, btnStyle } from "../../theme.js";
 import { uncertainSpans, activeAnnotations } from "../../evidence/domain/reading.js";
 import { hasOldScript, toLatin } from "../../evidence/domain/transliterate.js";
-import { needsReview, orientationSuggestionOf, setAsideOrientation } from "../../ingest/pipeline.js";
-import { currentRegionsOf } from "../../evidence/index.js";
+import { needsReview, orientationSuggestionOf, setAsideOrientation, wordConfidencesOf } from "../../ingest/pipeline.js";
+import { currentRegionsOf, doubtfulSpans } from "../../evidence/index.js";
 import RegionOverlay from "./RegionOverlay.jsx";
 import { ANNOTATION_LABEL } from "../../extract/extractor.js";
 import PageRecords from "./PageRecords.jsx";
@@ -38,11 +38,34 @@ const textBox = { font: "400 14px/1.7 Fraunces, Georgia, serif", color: C.ink, w
 const tabStyle = (on) => ({ ...btnStyle(on), padding: "3px 10px", fontSize: 11.5 });
 const UNCERTAIN_BG = "rgba(138,48,51,.13)";
 const ANNOTATED_BG = "rgba(52,99,92,.14)";
+// words OCR was unsure of: under 60% confidence, more strongly under 30%
+const DOUBTFUL_BG = { low: "rgba(176,120,20,.18)", "very-low": "rgba(176,120,20,.34)" };
+const TINT_KEY = "meridian.tintDoubtfulWords";
+const confTitle = (c) => `OCR confidence ${Math.round(c * 100)}%`;
+const doubtfulStyle = (s) => ({ background: DOUBTFUL_BG[s.level], borderBottom: "1px dotted rgba(176,120,20,.8)", borderRadius: 2, cursor: "help" });
 
-/** Split text into plain, uncertain ([…]) and annotated segments. Annotations win over brackets they overlap. */
-export function segmentsOf(text, annotations = []) {
+/** A transcription's text with the words OCR was unsure of tinted; hovering one reports its box. */
+function DoubtfulText({ text, spans, onHover }) {
+  const parts = [];
+  let at = 0;
+  for (const s of spans) {
+    if (s.start > at) parts.push(<span key={`p${at}`}>{text.slice(at, s.start)}</span>);
+    parts.push(<span key={s.start} data-testid="doubtful" title={confTitle(s.confidence)} style={doubtfulStyle(s)}
+      onMouseEnter={() => onHover(s.box)} onMouseLeave={() => onHover(null)}>{text.slice(s.start, s.end)}</span>);
+    at = s.end;
+  }
+  if (at < text.length) parts.push(<span key={`p${at}`}>{text.slice(at)}</span>);
+  return <>{parts}</>;
+}
+
+/**
+ * Split text into plain, uncertain ([…]), annotated and doubtful segments. Annotations win over brackets they
+ * overlap; doubtful words (OCR was unsure of them, from `doubtfulSpans`) come last.
+ */
+export function segmentsOf(text, annotations = [], doubtful = []) {
   const marks = activeAnnotations(annotations).filter((a) => a.end > a.start).map((a) => ({ start: a.start, end: a.end, type: "annotated", annotation: a }));
   for (const u of uncertainSpans(text)) if (!marks.some((m) => u.start < m.end && m.start < u.end)) marks.push({ start: u.start, end: u.end, type: "uncertain" });
+  for (const d of doubtful) if (!marks.some((m) => d.start < m.end && m.start < d.end)) marks.push({ ...d, type: "doubtful", span: d });
   marks.sort((a, b) => a.start - b.start);
   const out = [];
   let at = 0;
@@ -89,6 +112,13 @@ export function TurnedPage({ rotation = 0, width, height, zoom = 1, children }) 
       </div>
     </div>
   );
+}
+
+/** The outline of a hovered word on the page image; scrolls the image so the word is in view. */
+function HoverOutline({ box }) {
+  const ref = useRef(null);
+  useEffect(() => { ref.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [box]);
+  return <div ref={ref} data-testid="word-outline" style={{ position: "absolute", left: `${box.x0 * 100}%`, top: `${box.y0 * 100}%`, width: `${(box.x1 - box.x0) * 100}%`, height: `${(box.y1 - box.y0) * 100}%`, outline: "2px solid rgba(176,120,20,.95)", outlineOffset: 2, pointerEvents: "none" }} />;
 }
 
 const pct = (c) => (c == null ? "—" : `${Math.round(c * 100)}%`);
@@ -145,7 +175,10 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
     const transcriptions = [];
     for (const l of (await library.textLayers.listByRegion(region.id, "transcription")).reverse()) transcriptions.push({ layer: l, run: await library.runs.getRun(l.runId) });
     const orientation = await orientationSuggestionOf({ library, page }).catch(() => null);
-    setData({ region, transcription, transcriptionRun, reading, history, transcriptions, orientation });
+    // per-word OCR confidence of each transcription (null when it has none), for tinting doubtful words
+    const wordsConf = {};
+    for (const t of transcriptions) wordsConf[t.layer.id] = await wordConfidencesOf({ library, layer: t.layer, pageId: page.id }).catch(() => null);
+    setData({ region, transcription, transcriptionRun, reading, history, transcriptions, orientation, wordsConf });
   }, [library, page]);
 
   useEffect(() => { setSelection(null); setRewrite(null); setMessage(""); }, [page?.id]);   // another page (turning keeps the page)
@@ -238,7 +271,18 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
 
   const reading = data?.reading ?? null;
   const text = reading?.originalText ?? "";
-  const segments = useMemo(() => segmentsOf(text, reading?.annotations ?? []), [text, reading]);
+  // doubtful words (reviewer decision, 2026-12-15): tinted in the transcription and in the reading where unchanged
+  const [tint, setTintState] = useState(() => { try { return localStorage.getItem(TINT_KEY) !== "0"; } catch { return true; } });
+  const setTint = (on) => { setTintState(on); try { localStorage.setItem(TINT_KEY, on ? "1" : "0"); } catch { /* per-viewer convenience only */ } };
+  const [hoverBox, setHoverBox] = useState(null);
+  // the reading's words are carried over from the transcription it started from (a diff: changed words lose their tint)
+  const readingSourceId = reading?.startedFromLayerId ?? data?.transcription?.id;
+  const readingSourceConf = data?.wordsConf?.[readingSourceId] ?? null;
+  const readingSourceText = data?.transcriptions?.find((t) => t.layer.id === readingSourceId)?.layer.originalText ?? null;
+  const readingDoubtful = useMemo(() => (tint && reading && readingSourceConf && readingSourceText != null
+    ? doubtfulSpans(text, readingSourceConf, { source: readingSourceText, exclude: (reading.annotations ?? []).filter((a) => !a.replacedBy) }) : []),
+  [tint, reading, readingSourceConf, readingSourceText, text]);
+  const segments = useMemo(() => segmentsOf(text, reading?.annotations ?? [], readingDoubtful), [text, reading, readingDoubtful]);
   const corrections = useMemo(() => [...(reading?.annotations ?? [])].reverse(), [reading]);
 
   const select = (start, end) => {
@@ -274,6 +318,14 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
   const shown = data?.transcriptions?.find((t) => t.layer.id === shownLayerId) ?? (data?.transcription ? { layer: data.transcription, run: data.transcriptionRun } : null);
   const doubtful = needsReview(shown?.layer);
   const shownWords = (shown?.layer.words ?? []).filter((w) => w?.box);
+  const shownConf = shown ? data?.wordsConf?.[shown.layer.id] ?? null : null;
+  const shownDoubtful = tint && shownConf ? doubtfulSpans(shown.layer.originalText ?? "", shownConf) : [];
+  const tintToggle = (conf, count) => (conf ? (
+    <label style={{ ...small, display: "block", marginBottom: 6 }}>
+      <input type="checkbox" checked={tint} onChange={(e) => setTint(e.target.checked)} /> Tint doubtful words
+      {tint && <span> — words OCR was unsure of ({count}); hover one to see it on the image</span>}
+    </label>
+  ) : null);
   const run = shown?.run;
   // the newest AI transcription's proposed modern reading, if it differs from the researcher's reading
   const proposal = data?.transcriptions?.find((t) => typeof t.layer.proposedReading === "string") ?? null;
@@ -410,6 +462,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                 <TurnedPage rotation={rotation} width={page?.width} height={page?.height} zoom={zoom}>
                   <img src={image.url} alt={`Page ${idx + 1} of ${copy.fileName}`} style={{ width: "100%", height: rotation ? "100%" : "auto", display: "block", userSelect: "none" }} draggable={false} />
                   {tab === "records" && <RegionOverlay regions={regions} selectedId={selectedRegionId} drawing={drawing} onDraw={drawRegion} onSelect={setSelectedRegionId} rotation={rotation} />}
+                  {hoverBox && <HoverOutline box={hoverBox} />}
                   {tab === "transcription" && showLines && (shownWords ?? []).map((w, i) => (
                     <div key={i} data-testid="line-box" title={w.text} style={{ position: "absolute", left: `${w.box.x0 * 100}%`, top: `${w.box.y0 * 100}%`, width: `${(w.box.x1 - w.box.x0) * 100}%`, height: `${(w.box.y1 - w.box.y0) * 100}%`, border: `1px solid ${C.rel[2]}`, background: "rgba(52,99,92,.08)", boxSizing: "border-box", pointerEvents: "none" }} />
                   ))}
@@ -476,7 +529,10 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                     <input type="checkbox" checked={showLines} onChange={(e) => setShowLines(e.target.checked)} /> Show line boxes on the image ({shownWords.length})
                   </label>
                 )}
-                <div style={{ ...textBox, background: C.paper }} data-testid="transcription-text">{shown?.layer.originalText || <span style={small}>(empty)</span>}</div>
+                {tintToggle(shownConf, shownDoubtful.length)}
+                <div style={{ ...textBox, background: C.paper }} data-testid="transcription-text">{shown?.layer.originalText
+                  ? <DoubtfulText text={shown.layer.originalText} spans={shownDoubtful} onHover={setHoverBox} />
+                  : <span style={small}>(empty)</span>}</div>
                 <LatinPane text={shown?.layer.originalText} />
                 <div style={{ ...small, marginTop: 6 }}>This is exactly what the machine read. It is never changed; corrections go into the modern reading.</div>
               </div>
@@ -511,10 +567,16 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                   Select a fragment (or click a <span style={{ background: UNCERTAIN_BG }}>[bracketed]</span> one) to correct it and cite where you know it from.
                   <span style={{ background: ANNOTATED_BG, marginLeft: 6 }}>Corrected</span> text shows its source on hover.
                 </div>
+                {tintToggle(readingSourceConf, readingDoubtful.length)}
                 <div ref={textRef} data-testid="reading-text" style={textBox} onMouseUp={onMouseUp}>
                   {segments.map((s) => {
                     const t = text.slice(s.start, s.end);
                     if (s.type === "plain") return <span key={s.start} data-start={s.start}>{t}</span>;
+                    if (s.type === "doubtful") {
+                      return <span key={s.start} data-start={s.start} data-testid="doubtful" role="button" tabIndex={0} title={`${confTitle(s.span.confidence)}: click to correct`}
+                        onClick={() => select(s.start, s.end)} onKeyDown={(e) => e.key === "Enter" && select(s.start, s.end)}
+                        onMouseEnter={() => setHoverBox(s.span.box)} onMouseLeave={() => setHoverBox(null)} style={doubtfulStyle(s.span)}>{t}</span>;
+                    }
                     if (s.type === "uncertain") {
                       return <span key={s.start} data-start={s.start} role="button" tabIndex={0} title="Uncertain: click to correct"
                         onClick={() => select(s.start, s.end)} onKeyDown={(e) => e.key === "Enter" && select(s.start, s.end)}
