@@ -4,6 +4,10 @@ import { recordsOfPage, suggestEntries, suggestSubject, linkNote, unlinkNote, no
 import { createProject } from "../models/project.js";
 import { addLink, decideLink, currentLinks } from "../conclusions/personaLinks.js";
 import { noteCandidates, MATCH_METHOD } from "../conclusions/matching.js";
+import { personaProfiles } from "../resolve/profiles.js";
+import { findMatches } from "../resolve/run.js";
+
+const personaProfilesOf = async (library) => personaProfiles(await library.searchIndex.snapshot());
 
 
 describe("stamps and margin notes: linking a note to its entry", () => {
@@ -83,5 +87,30 @@ describe("stamps and margin notes in Matches", () => {
     const other = addLink(q, { personId: "t2", personaId: "note-ioan" });
     q = decideLink(other.project, other.link.id, "accepted", { decidedBy: "user" }).project;
     expect(noteCandidates(q, subjects).added).toBe(0);
+  });
+});
+
+describe("stamps and margin notes in matching (PR #20 review, b)", () => {
+  it("the note's person borrows the entry's birth window and parents, and is proposed for the tree person on that strength", async () => {
+    const { library, A, N } = await notePage();
+    const tree = [
+      { id: "t1", name: "Ion Popa", sex: "M", birth: { year: 1850 }, fatherId: "t0", events: [], periods: [], groups: [] },
+      { id: "t0", name: "Gheorghe Popa", sex: "M", birth: { year: 1820 }, events: [], periods: [], groups: [] },
+    ];
+    const families = [{ id: "f0", partner1Id: "t0", partner2Id: null, children: [{ personId: "t1", order: 0 }] }];
+    const ioan = by(N, "Ioan Popa").id;
+    const run = async () => findMatches({ snapshot: await library.searchIndex.snapshot(), people: tree, families, links: [] }).proposals.find((p) => p.personaId === ioan && p.personId === "t1");
+    const before = await run();
+    const p0 = (await personaProfilesOf(library)).get(ioan);
+    expect(p0.relatives.some((r) => r.relation === "father")).toBe(false);
+    await linkNote({ library, noteRecordId: N.record.id, entryRecordId: A.record.id, notePersonaId: ioan, entryPersonaId: by(A, "Ion Popa").id });
+    const p1 = (await personaProfilesOf(library)).get(ioan);
+    const child = (await personaProfilesOf(library)).get(by(A, "Ion Popa").id);
+    expect(p1.noteOf).toBe(by(A, "Ion Popa").id);
+    expect(p1.birth).toEqual(child.birth);                                          // the baptism's narrow window
+    expect(p1.relatives).toEqual(expect.arrayContaining([expect.objectContaining({ relation: "father", name: "Gheorghe Popa", fromEntry: true })]));
+    const after = await run();
+    expect(after).toBeTruthy();
+    expect(after.score).toBeGreaterThan(before?.score ?? 0);
   });
 });

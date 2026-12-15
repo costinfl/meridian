@@ -46,6 +46,8 @@ export function findMatches(input) {
     scope = "changed";
     const recs = new Set(changedRecords(snapshot, previous.mark));
     onlyPersonaIds = new Set([...personas.values()].filter((p) => recs.has(p.recordId)).map((p) => p.id));
+    // a note's person is compared again when its entry changed (it borrows the entry's birth and parents)
+    for (const p of personas.values()) if (p.noteOf && onlyPersonaIds.has(p.noteOf)) onlyPersonaIds.add(p.id);
     onlyPersonIds = new Set(people.filter((p) => previous.prints?.[p.id] !== prints[p.id]).map((p) => p.id));
   }
   const variants = variantKeys(nameVariants);
