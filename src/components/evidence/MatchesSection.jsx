@@ -168,20 +168,30 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
   const METHOD = { "entity-resolution": "from Matches", manual: "by hand", "legacy-import": "from a legacy fact" };
   const last = matchingState(project)?.lastRun;
 
-  const find = async (full) => {
-    setBusy(full ? "Rechecking everything…" : "Finding matches…"); setError(""); setMessage("");
+  // base: the project to match (by default the one shown); prefix: what the click that started the run did
+  const find = async (full, { base = project, prefix = "" } = {}) => {
+    setBusy(full ? "Rechecking everything…" : "Finding matches…"); setError(""); setMessage(prefix);
     try {
       clientRef.current ??= createResolveClient({ library });
-      const { result, apply } = await runMatching({ library, project, client: clientRef.current, full });
+      const { result, apply } = await runMatching({ library, project: base, client: clientRef.current, full });
       let summary = null;
       onProjectChange((latest) => { const r = apply(latest); summary = r; return r.project; });
       const c = result.counts;
-      setMessage(`Compared ${c.rawPairs.toLocaleString()} pairs · ${summary?.added ?? c.proposed} proposed · ${c.groups} group${c.groups === 1 ? "" : "s"}${c.skippedRejected ? ` · ${c.skippedRejected} skipped (rejected before)` : ""} · ${c.ms} ms`);
+      setMessage(`${prefix ? `${prefix} Rechecked: ` : ""}Compared ${c.rawPairs.toLocaleString()} pairs · ${summary?.added ?? c.proposed} proposed · ${c.groups} group${c.groups === 1 ? "" : "s"}${c.skippedRejected ? ` · ${c.skippedRejected} skipped (rejected before)` : ""} · ${c.ms} ms`);
       await reload();
     } catch (e) { setError(e.message); }
     finally { setBusy(""); }
   };
   const decide = (fn, note) => { try { onProjectChange((p) => fn(p).project); if (note) setMessage(note); } catch (e) { setError(e.message); } };
+  // Unlink / Back to waiting free a record person: Matches is rechecked in full at once (local, no cost), so they are
+  // proposed for other people of the tree without Recheck everything (reviewer decision, 2026-12-15)
+  const unlink = (l, wrong) => {
+    const note = wrong ? "Unlinked; this pair will not be proposed again." : "Back to waiting.";
+    let base;
+    try { base = unlinkMatch(project, l.id, { decidedBy: DECIDED_BY, wrong }).project; } catch (e) { setError(e.message); return; }
+    decide((p) => unlinkMatch(p, l.id, { decidedBy: DECIDED_BY, wrong }), note);
+    if (!busy) find(true, { base, prefix: note });
+  };
   const accept = (l) => {
     const prof = profiles.get(l.personaId), person = byId[l.personId];
     decide((p) => acceptMatch(p, l.id, { decidedBy: DECIDED_BY }), `Accepted: “${prof?.nameAsWritten}” is ${displayName(person)}.${l.signals?.note || prof?.noteOf ? " Its event can now go on the timeline (From stamps and notes, above)." : ""}`);
@@ -302,8 +312,8 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
                   <PersonSide person={byId[l.personId]} byId={byId} />
                 </div>
                 <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                  <button style={mini} onClick={() => decide((p) => unlinkMatch(p, l.id, { decidedBy: DECIDED_BY }), "Unlinked; this pair will not be proposed again.")}>Unlink (wrong)</button>
-                  <button style={mini} onClick={() => decide((p) => unlinkMatch(p, l.id, { decidedBy: DECIDED_BY, wrong: false }), "Back to waiting.")}>Back to waiting</button>
+                  <button style={mini} disabled={!!busy} onClick={() => unlink(l, true)}>Unlink (wrong)</button>
+                  <button style={mini} disabled={!!busy} onClick={() => unlink(l, false)}>Back to waiting</button>
                 </div>
               </li>
             );

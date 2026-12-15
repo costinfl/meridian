@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** npm-pin PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (npm pinned in CI)
+- **Next action:** recheck-after-unlink PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (recheck after Unlink)
 
 ## Phase overview
 
@@ -272,6 +272,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Recheck after Unlink | Reviewer's choice: **Unlink (wrong)** and **Back to waiting** in Matches run a full matching run at once, as a deletion does, so the freed record person is proposed for others without **Recheck everything**. Both buttons are disabled while a run is going (a click during a run would race it) | Reviewer's choice after PR #26 | Leave it to Recheck everything |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -952,3 +953,4 @@ Template for each phase:
 | 2026-12-15 | Delete a person D1-D2 | see git log | Delete person… with confirmation and Undo; record links back to waiting (676 tests); PR opened. |
 | 2026-12-15 | Delete a person review follow-up | see git log | Undo notice stays until another change; Matches rechecked after a deletion (678 tests). |
 | 2026-12-15 | CI npm pin | see git log | `npm install -g npm@12` in CI and the development guide instead of `npm@latest` (678 tests). |
+| 2026-12-15 | Recheck after Unlink | see git log | Unlink (wrong) and Back to waiting recheck Matches at once (679 tests); PR opened. |

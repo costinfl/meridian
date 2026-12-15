@@ -8,7 +8,7 @@ import {
   waitingMatches, openGroups, acceptMatch, rejectMatch, linkMatchTo, createPersonFromPersonas, linkGroupTo,
   dismissGroup, removeFromGroup, variantSuggestions,
 } from "../conclusions/matching.js";
-import { currentLinks, linksOfPersona } from "../conclusions/personaLinks.js";
+import { currentLinks, linksOfPersona, addLink, decideLink } from "../conclusions/personaLinks.js";
 import { createProject } from "../models/project.js";
 import MatchesSection from "../components/evidence/MatchesSection.jsx";
 
@@ -177,8 +177,42 @@ describe("Undo an accepted link (Phase 9 review)", () => {
     await waitFor(() => expect(screen.getAllByTestId("match-candidate")).toHaveLength(10));
     const list = screen.getByTestId("linked-list");
     expect(list.querySelector("summary").textContent).toMatch(/\(1\)/);
+    const idle = () => waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false), { timeout: 4000 });
+    await idle();                                                                     // the first run has finished
     fireEvent.click(within(list).getByRole("button", { name: "Back to waiting" }));
     await waitFor(() => expect(screen.getAllByTestId("match-candidate")).toHaveLength(11));
     expect(screen.getByTestId("linked-list").querySelector("summary").textContent).toMatch(/\(0\)/);
+    // Matches is rechecked at once (reviewer decision, 2026-12-15): nothing new here, the pairs already have links
+    await waitFor(() => expect(screen.getByTestId("matches-status").textContent).toMatch(/^Back to waiting\. Rechecked: Compared [\d,]+ pairs · 0 proposed/), { timeout: 4000 });
+    await idle();
+    // Unlink (wrong): the pair is rejected; the record person's other candidates stay waiting, and the recheck runs too
+    fireEvent.click(within(screen.getAllByTestId("match-candidate")[0]).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(screen.getAllByTestId("match-candidate")).toHaveLength(10));
+    fireEvent.click(within(screen.getByTestId("linked-list")).getByRole("button", { name: "Unlink (wrong)" }));
+    await waitFor(() => expect(screen.getByTestId("matches-status").textContent).toMatch(/^Unlinked; this pair will not be proposed again\. Rechecked: /), { timeout: 4000 });
+    await idle();
+    expect(screen.getAllByTestId("match-candidate")).toHaveLength(10);
+  });
+});
+
+describe("Matches is rechecked after Unlink and Back to waiting (reviewer decision, 2026-12-15)", () => {
+  it("a record person freed from a wrong link is proposed for the right person at once", async () => {
+    const { fx, project } = await setup();
+    // what a run would propose (not applied): take one pair, and link its record person by hand to someone else
+    const [pair] = (await runMatching({ library: fx.library, project })).result.proposals;
+    const wrong = project.people.find((p) => p.id !== pair.personId);
+    let p = addLink(project, { personId: wrong.id, personaId: pair.personaId }).project;
+    p = decideLink(p, currentLinks(p)[0].id, "accepted", { decidedBy: "user" }).project;
+    let latest = p;
+    function Spy() { const [proj, setProj] = useState(p); latest = proj; return <MatchesSection library={fx.library} project={proj} onProjectChange={(fn) => setProj((x) => fn(x))} />; }
+    render(<Spy />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+    expect(screen.getByTestId("matches-status").textContent).toBe("Not run yet.");
+    fireEvent.click(within(screen.getByTestId("linked-list")).getByRole("button", { name: "Back to waiting" }));
+    await waitFor(() => expect(screen.getByTestId("matches-status").textContent).toMatch(/^Back to waiting\. Rechecked: Compared [\d,]+ pairs · [1-9]\d* proposed/), { timeout: 4000 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+    const links = currentLinks(latest).filter((l) => l.personaId === pair.personaId);
+    expect(links.find((l) => l.personId === pair.personId)).toMatchObject({ status: "candidate", method: "entity-resolution" });   // proposed for the right person
+    expect(links.find((l) => l.personId === wrong.id)).toMatchObject({ status: "candidate", reopenedBy: "user" });                 // the undone link waits too
   });
 });
