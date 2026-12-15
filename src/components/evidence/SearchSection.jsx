@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { SOURCE_KINDS } from "../../evidence/repositories/sourceStore.js";
 import { createSearchClient } from "../../workers/searchClient.js";
-import { cropStyle } from "./AssertionReview.jsx";
+import { PageCrop } from "./AssertionReview.jsx";
 import LatinHint from "./LatinHint.jsx";
 import OldLetters from "./OldLetters.jsx";
 
@@ -24,15 +24,16 @@ export function HitCrop({ library, hit }) {
   useEffect(() => {
     let url = null, live = true;
     (async () => {
+      const rotation = (await library.pages.getPage(hit.pageId).catch(() => null))?.rotation ?? 0;   // the crop is turned like the page
       for (const v of ["max2000", "max1600"]) {
         const c = await library.pageCache.get(hit.pageId, v);
-        if (c && live) { url = URL.createObjectURL(new Blob([c.bytes], { type: c.mimeType })); setImg({ url, width: c.width, height: c.height }); return; }
+        if (c && live) { url = URL.createObjectURL(new Blob([c.bytes], { type: c.mimeType })); setImg({ url, width: c.width, height: c.height, rotation }); return; }
       }
     })().catch(() => {});
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [library, hit.pageId]);
   if (!img || !hit.box) return <div style={{ width: 150, height: 60, flexShrink: 0, background: C.paper, border: `1px solid ${C.rule}`, borderRadius: 2 }} />;
-  return <div data-testid="hit-crop" role="img" aria-label="Where it was found" style={cropStyle(img.url, hit.box, img.width, img.height, 150)} />;
+  return <PageCrop data-testid="hit-crop" aria-label="Where it was found" url={img.url} box={hit.box} pageWidth={img.width} pageHeight={img.height} width={150} rotation={img.rotation} />;
 }
 
 /**

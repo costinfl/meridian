@@ -39,10 +39,30 @@ async function renderPdfPage(page, scale) {
   return { bytes: await canvasBytes(canvas, "image/jpeg", 0.88), mimeType: "image/jpeg", width, height };
 }
 
+/**
+ * A page image turned clockwise by `rotation` (90, 180, 270), at most `maxSide` px on its longer side: for reading a
+ * page as the researcher turned it, and for the orientation check. Returns { bytes, mimeType, width, height }.
+ */
+async function rotateImage(image, rotation, maxSide = Infinity) {
+  const bmp = await createImageBitmap(new Blob([image.bytes], { type: image.mimeType }));
+  const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+  const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale));
+  const quarter = rotation % 180 === 90;
+  const canvas = makeCanvas(quarter ? h : w, quarter ? w : h);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((rotation * Math.PI) / 180);
+  ctx.drawImage(bmp, -w / 2, -h / 2, w, h);
+  bmp.close?.();
+  return { bytes: await canvasBytes(canvas, "image/jpeg", 0.9), mimeType: "image/jpeg", width: canvas.width, height: canvas.height };
+}
+
 export function browserEngines() {
   return {
     openPdf: async (bytes) => (await loadPdfjs()).getDocument({ data: bytes.slice() }).promise,
     renderPdfPage,
+    rotateImage,
     docxText: async (bytes) => {
       const mod = await import("mammoth/mammoth.browser.js");
       const mammoth = mod.default ?? mod;

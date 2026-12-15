@@ -10,7 +10,7 @@ import { openDocument } from "../ingest/documents.js";
 import { scanEntries } from "../ingest/scanner.js";
 import { walkFolder } from "../ingest/folder.js";
 import { assessText, isPlausibleToken } from "../ingest/quality.js";
-import { processCopy, listRunsWithItems, rerunTargetOf } from "../ingest/pipeline.js";
+import { processCopy, listRunsWithItems, rerunTargetOf, orientationSuggestionOf, setAsideOrientation, textStatusOf } from "../ingest/pipeline.js";
 import { VERSIONS } from "../ingest/versions.js";
 
 let engines, storage, library;
@@ -253,5 +253,105 @@ describe("pipeline: router + text processors (P5.T4, P5.T5)", () => {
     expect(VERSIONS.mammoth).toBe(dep("mammoth"));
     expect(VERSIONS.tesseractJs).toBe(dep("tesseract.js"));
     expect(VERSIONS.ronTraineddata).toContain(dep("@tesseract.js-data/ron"));
+  });
+});
+
+describe("page orientation (sideways and upside-down scans)", () => {
+  /** A fake turn: marks the image with its turn and swaps the sides for a quarter turn. */
+  const fakeRotate = (calls = []) => async (image, rotation, maxSide = Infinity) => {
+    calls.push({ rotation, maxSide });
+    const quarter = rotation % 180 === 90;
+    const k = Math.min(1, maxSide / Math.max(image.width, image.height));
+    return { bytes: new Uint8Array([9]), mimeType: `image/x-rot${rotation}`, width: Math.round((quarter ? image.height : image.width) * k), height: Math.round((quarter ? image.width : image.height) * k) };
+  };
+  /** OCR that reads well only when the page is turned by `good` degrees (or always, with good = "all"). */
+  function turnedOcr(good = 90) {
+    const calls = [];
+    return {
+      calls, languages: ["ron"], version: "7.0.0-test", model: "ron test",
+      async recognize(img) {
+        calls.push(img);
+        const turn = Number(/x-rot(\d+)/.exec(img.mimeType)?.[1] ?? 0);
+        const w = img.width, h = img.height;
+        if (good === "all" || turn === good) {
+          return { text: "Ștefan Hariton, născut la 1850 în Ploiești, fiul lui Dumitru și al Mariei", confidence: 88,
+            words: [{ text: "Ștefan", bbox: { x0: 0.1 * w, y0: 0.2 * h, x1: 0.3 * w, y1: 0.4 * h }, confidence: 90 }] };
+        }
+        return { text: "x#q zzkq ~~|| qwrtp bcdfg ]]][[[", confidence: 21, words: [] };
+      },
+    };
+  }
+  /** A scanned document of `n` pages (rendered by a fake renderer). */
+  async function scanned(n = 1) {
+    const { copy, doc } = await setup("scanned.pdf", { render: true });
+    return { copy, doc: { ...doc, pageCount: n, pageInfo: async () => ({ width: 1000, height: 300, rotation: 0 }), pageText: async () => ({ text: "", words: null }) } };
+  }
+
+  it("a page that reads poorly gets a suggested turn with a preview; nothing is turned", async () => {
+    const { copy, doc } = await scanned();
+    const ocr = turnedOcr(90), turns = [];
+    const s = await processCopy({ library, copy, doc, ocr, rotateImage: fakeRotate(turns) });
+    expect(turns.map((t) => t.rotation)).toEqual([90, 180, 270]);
+    expect(turns.every((t) => t.maxSide === 1000)).toBe(true);                                         // a small copy
+    expect(s.pages[0].orientation).toMatchObject({ suggested: 90 });
+    const [item] = await library.runs.listItems(s.runIds[1]);
+    expect(item.result.orientation).toMatchObject({ suggested: 90, preview: expect.stringContaining("Ștefan Hariton, născut la 1850") });
+    expect(item.result.orientation.scores[90]).toBeGreaterThan(item.result.orientation.scores[0]);
+    const [page] = await library.pages.listPages(copy.id);
+    expect(page.rotation).toBe(0);                                                                      // suggested only
+    expect((await layersOf(copy))[0].originalText).toContain("x#q");                                    // the poor reading stays as read
+  });
+
+  it("a page turned by the researcher is read turned, and its word boxes go back onto the unrotated page", async () => {
+    const { copy, doc } = await scanned();
+    const ocr = turnedOcr(90), rotateImage = fakeRotate();
+    await processCopy({ library, copy, doc, ocr, rotateImage });
+    const [page] = await library.pages.listPages(copy.id);
+    await library.pages.updatePage(page.id, { rotation: 90 });
+    ocr.calls.length = 0;
+    const s = await processCopy({ library, copy, doc, ocr, rotateImage, pageIds: [page.id], force: true, processor: "tesseract" });
+    expect(ocr.calls).toHaveLength(1);                                                                  // reads well: no check
+    expect(ocr.calls[0]).toMatchObject({ mimeType: "image/x-rot90", width: 300, height: 1000 });
+    expect(s.pages[0].orientation).toBeUndefined();
+    expect((await library.runs.getRun(s.runIds[1])).parameters.rotations).toEqual({ [page.id]: 90 });
+    const [layer] = await layersOf(copy);
+    expect(layer.originalText).toContain("Ștefan Hariton");
+    const box = layer.words[0].box;                                                                     // (0.1,0.2)-(0.3,0.4) on the turned page
+    expect(box.x0).toBeCloseTo(0.2); expect(box.y0).toBeCloseTo(0.7); expect(box.x1).toBeCloseTo(0.4); expect(box.y1).toBeCloseTo(0.9);
+  });
+
+  it("the check stops after 3 pages in a row with no better turn", async () => {
+    const { copy, doc } = await scanned(5);
+    const turns = [];
+    const s = await processCopy({ library, copy, doc, ocr: turnedOcr(-1), rotateImage: fakeRotate(turns) });
+    expect(s.pages).toHaveLength(5);
+    expect(turns).toHaveLength(9);                                                                       // 3 pages × 3 turns, then no more
+    expect(s.pages.every((p) => !p.orientation)).toBe(true);
+  });
+
+  it("Not now is remembered on the suggestion; a later poor reading suggests again", async () => {
+    const { copy, doc } = await scanned();
+    const ocr = turnedOcr(90), rotateImage = fakeRotate();
+    await processCopy({ library, copy, doc, ocr, rotateImage });
+    const [page] = await library.pages.listPages(copy.id);
+    expect((await textStatusOf({ library, copyIds: [copy.id] }))[copy.id]).toMatchObject({ looksTurned: 1, firstTurnedPageId: page.id });
+    const item = await setAsideOrientation({ library, page });
+    expect(item.result.orientation).toMatchObject({ suggested: 90, setAside: true, preview: expect.stringContaining("Ștefan") });
+    expect(await orientationSuggestionOf({ library, page })).toBeNull();
+    expect((await textStatusOf({ library, copyIds: [copy.id] }))[copy.id]).toMatchObject({ looksTurned: 0, firstTurnedPageId: null });
+    expect(await setAsideOrientation({ library, page })).toBeNull();                                     // nothing left to put aside
+    await processCopy({ library, copy, doc, ocr, rotateImage, force: true, processor: "tesseract" });
+    expect(await orientationSuggestionOf({ library, page })).toMatchObject({ suggested: 90 });          // a new reading suggests again
+  });
+
+  it("no check for a page that reads well, or without a way to turn images", async () => {
+    const { copy, doc } = await scanned(2);
+    const turns = [];
+    await processCopy({ library, copy, doc, ocr: turnedOcr("all"), rotateImage: fakeRotate(turns) });
+    expect(turns).toHaveLength(0);
+    const ocr = turnedOcr(90);
+    const s = await processCopy({ library, copy, doc, ocr, force: true });                              // no rotateImage
+    expect(ocr.calls).toHaveLength(2);
+    expect(s.pages.every((p) => !p.orientation)).toBe(true);
   });
 });

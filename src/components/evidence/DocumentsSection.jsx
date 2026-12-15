@@ -202,12 +202,14 @@ export default function DocumentsSection({ storage, library, services = defaultS
     const client = tk.sessionClient(settings.baseUrl);
     const missing = tk.transkribusMissing(settings, client);
     const pages = (await library.pages.listPages(copy.id)).filter((p) => pageIds.includes(p.id)).map((page) => ({ page, copy }));
+    // a page turned in Review text is sent turned (review answer b); its lines are turned back onto the page
+    const rotateImage = (await getServices()).engines?.rotateImage ?? null;
     if (dryRun) {
-      const imgs = await Promise.all(pages.map(({ page }) => loadImage(page)));
-      return { missing, pages: pages.length, kb: Math.round(imgs.reduce((n, i) => n + i.bytes.length, 0) / 1024), model: settings.htrId, user: client.signedIn?.username ?? "" };
+      const imgs = await Promise.all(pages.map(async ({ page }) => { const img = await loadImage(page); return rotateImage && page.rotation ? rotateImage(img, page.rotation) : img; }));
+      return { missing, pages: pages.length, kb: Math.round(imgs.reduce((n, i) => n + i.bytes.length, 0) / 1024), model: settings.htrId, user: client.signedIn?.username ?? "", turned: rotateImage ? pages[0]?.page.rotation ?? 0 : 0 };
     }
     if (missing) throw new Error(missing);
-    const r = await tk.recognizePages({ library, client, settings, pages, loadImage, signal, onProgress });
+    const r = await tk.recognizePages({ library, client, settings, pages, loadImage, rotateImage, signal, onProgress });
     return { ...r, message: tk.describeRecognition(r) };
   }, [storage, library, loadImage]);
   const runReading = useCallback(async ({ copy, pageIds, force = false, dryRun = false, onProgress, signal }) => {
@@ -228,9 +230,19 @@ export default function DocumentsSection({ storage, library, services = defaultS
     library.copies.get(openAt.copyId).then((copy) => copy && setReviewing({ copy, pageId: openAt.pageId, tab: openAt.tab, regionId: openAt.regionId })).catch(() => {});
   }, [library, openAt]);
 
+  // Review text: read pages again with OCR (after turning them); the page images come from the cache
+  const runOcr = useCallback(async ({ copy, pageIds, onProgress, signal }) => {
+    const svc = await getServices();
+    const fresh = await library.copies.get(copy.id);
+    const folderHandle = fresh.storage.mode === "folder" ? await handleFor() : null;
+    try {
+      return await ingestCopy({ library, storage, copyId: copy.id, folderHandle, engines: svc.engines, ocr: svc.ocr, signal, pageIds, processor: "tesseract", force: true, onProgress });
+    } finally { refresh().catch(() => {}); }
+  }, [library, storage, folder, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const workspace = reviewing ? (
     <TextReview library={library} copy={reviewing.copy} initialPageId={reviewing.pageId} initialTab={reviewing.tab} initialRegionId={reviewing.regionId ?? null} loadImage={loadImage} onClose={closeReview}
-      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} inline={inlineWorkspace} onNoteLinked={onNoteLinked} />
+      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} runOcr={runOcr} inline={inlineWorkspace} onNoteLinked={onNoteLinked} />
   ) : null;
 
   const totalProposed = useMemo(() => Object.values(status).reduce((n, s) => n + (s.proposed ?? 0), 0), [status]);
@@ -286,6 +298,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
                     <span style={mono}>{s.pages ? `${s.withText}/${s.pages} pages read` : "not read"}</span>
                     {s.needsReview > 0 && <span data-testid="needs-review" title="OCR confidence is low or the text does not look like words" style={{ ...mono, color: C.focus }}>{s.needsReview === s.pages ? "needs review" : `${s.needsReview} need review`}</span>}
                     {s.withReading > 0 && <span style={mono}>{s.withReading} reviewed</span>}
+                    {s.looksTurned > 0 && <button data-testid="looks-turned" style={{ ...mini, borderColor: C.focus, color: C.focus }} disabled={!!busy} onClick={() => setReviewing({ copy: c, pageId: s.firstTurnedPageId })} title="OCR read these pages poorly, and better when turned. Open the page to turn it and read it again." aria-label={`${s.looksTurned} pages of ${c.fileName} look turned`}>{s.looksTurned === 1 ? "1 page looks turned" : `${s.looksTurned} pages look turned`}</button>}
                     {s.pages > 0 && <button style={mini} disabled={!!busy} onClick={() => setReviewing({ copy: c })} aria-label={`Review text of ${c.fileName}`}>Review text</button>}
                     {s.proposed > 0 && <button style={{ ...mini, borderColor: C.rel[1], color: C.rel[1] }} disabled={!!busy} onClick={() => setReviewing({ copy: c, pageId: s.firstProposalPageId, tab: "records" })} aria-label={`Review ${s.proposed} proposals in ${c.fileName}`}>{s.proposed} to review</button>}
                     <button style={mini} disabled={!!busy} onClick={() => readCopies([c], s.pages && s.withText === s.pages ? { force: true } : {})} aria-label={`Read ${c.fileName}`}>{s.pages && s.withText === s.pages ? "Read again" : "Read"}</button>

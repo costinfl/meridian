@@ -284,6 +284,14 @@ A document already read is not read again unless you click **Read again**. **Can
 - **Edit whole text** lets you type freely (for example a full transcription of a handwritten page); typed changes have no source link.
 - Every save is kept as a version; **History** shows them all. Use **+** and **−** to zoom the page image, and **‹ ›** to move between pages.
 
+**Sideways and upside-down pages.** A page scanned on its side reads as nonsense. When OCR reads a page poorly, Meridian tries a small copy of it turned each way; if one reads much better, the document shows **N pages look turned** and the page says *This page looks turned 90°. Read that way: «…»* with what the turned reading starts with:
+
+- **Turn and read again** turns the page and reads it again that way. The new text is added; the earlier one stays in the history.
+- **Turn all pages of this document** does the same for every page not turned yet (a register scanned sideways is usually sideways throughout).
+- **Not now** puts the suggestion aside for good: the page no longer counts as looking turned, even after you close Meridian. Only a later OCR reading of the page that still reads poorly can suggest a turn again.
+
+You can also turn any page yourself with **⟲**, **⟳** and **180°** above the image, then click **Read again**. Turning only changes how the page is shown and read: boxes you drew, records and citations stay exactly where they are on the page. Meridian gives up looking for a better turn after three pages in a row where none reads better (handwriting, for example), so a handwritten register costs little extra time.
+
 A page with a reading counts as **reviewed** in the document list.
 
 ### Settings & tools
@@ -317,7 +325,7 @@ OCR fails on handwriting. When a page has no text, OCR flagged it **needs review
 2. In Meridian, add the same scans under **Documents** and click **Read** (so the pages exist).
 3. Click **Import Transkribus export…** and choose the ZIP (or the PAGE `.xml` files).
 
-Pages are matched by the **image file name** (`0001_pag32.jpg` matches `pag32.jpg`). If you uploaded a **PDF** to Transkribus, or the names differ, choose the document under **Match by page order onto**: export page 1 goes to page 1, and so on; a different number of pages is pointed out. A page whose image has a different shape (or is turned by 90°) is listed unticked: tick it only if it is the same scan. Pages that cannot be matched are listed with the reason; nothing is guessed. **Import N pages** adds the text.
+Pages are matched by the **image file name** (`0001_pag32.jpg` matches `pag32.jpg`). If you uploaded a **PDF** to Transkribus, or the names differ, choose the document under **Match by page order onto**: export page 1 goes to page 1, and so on; a different number of pages is pointed out. A page whose image has a different shape is listed unticked: tick it only if it is the same scan. If Transkribus has the page turned by 90° (you uploaded an upright copy of a sideways scan), first turn the page the same way in Review text (**⟲** / **⟳**), then import: the lines are turned onto the page and the page is ticked. Pages that cannot be matched are listed with the reason; nothing is guessed. **Import N pages** adds the text.
 
 What you get: a new **Transkribus** transcription for each page, next to the OCR (and AI) text, which stays. Each line keeps its position: in Review text, **Transcription (as read)**, tick **Show line boxes on the image** to check them. The modern reading, corrections, records and search work with it as with any transcription. Importing the same export again changes nothing; an export with corrected text adds a newer transcription.
 
@@ -375,6 +383,8 @@ Instead of exporting from Transkribus, Meridian can send a page to Transkribus a
 1. In **Settings & tools → Transkribus account**, type your Transkribus user name and the **text recognition model id** (find models on [transkribus.org/models](https://www.transkribus.org/models); for example a model trained on Romanian Cyrillic or Latin handwriting of the period). Tick **use the model's language model** if the model has one.
 2. Type your password and **Sign in**. The password is never stored; the sign-in lasts until you close the browser tab.
 3. Open a page (Documents → **Review text**) and click **Read with Transkribus**. You see what will be sent (the page image, the model) and confirm; Transkribus counts it against your plan's credits.
+
+A page you turned in Review text (**⟲** / **⟳** / **180°**) is sent turned, as you see it, and its lines are turned back onto the page.
 
 The text arrives as a new **Transkribus** transcription with positioned lines, exactly as with an imported export. Your account must include the Transkribus processing API (Scholar plan or above). Meridian talks to Transkribus directly from your browser; nothing goes through another server.
 

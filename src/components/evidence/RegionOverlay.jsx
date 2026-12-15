@@ -1,8 +1,10 @@
 import React, { useRef, useState } from "react";
 import { C } from "../../theme.js";
+import { unrotatePoint } from "../../evidence/index.js";
 
 // Regions drawn over the page image (P6.T2). Boxes are 0-1 on the unrotated page image (I4), so the overlay maps
-// pointer positions straight to fractions of its own size. Drag to draw when `drawing`; click a region to select it.
+// pointer positions straight to fractions of its own size. On a page shown turned (`rotation`), the overlay is turned
+// with the page, so the pointer's position on the screen is turned back onto the page. Drag to draw when `drawing`; click a region to select it.
 
 const MIN_SIZE = 0.01; // ignore accidental clicks: a box must be at least 1% of the page in both directions
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -17,12 +19,13 @@ export function boxFromDrag(a, b) {
 /**
  * @param {{ regions: {id, box, label, kind}[], selectedId?: string, drawing: boolean, onDraw: (box) => void, onSelect: (id) => void, highlightIds?: Set<string> }} props
  */
-export default function RegionOverlay({ regions, selectedId, drawing, onDraw, onSelect, highlightIds }) {
+export default function RegionOverlay({ regions, selectedId, drawing, onDraw, onSelect, highlightIds, rotation = 0 }) {
   const ref = useRef(null);
   const [drag, setDrag] = useState(null); // { a, b }
   const pos = (e) => {
-    const r = ref.current.getBoundingClientRect();
-    return { x: clamp01((e.clientX - r.left) / r.width), y: clamp01((e.clientY - r.top) / r.height) };
+    const r = ref.current.getBoundingClientRect();   // on a turned page: the turned rectangle on the screen
+    const [x, y] = unrotatePoint(clamp01((e.clientX - r.left) / r.width), clamp01((e.clientY - r.top) / r.height), rotation);
+    return { x, y };
   };
   const down = (e) => { if (!drawing) return; e.preventDefault(); ref.current.setPointerCapture?.(e.pointerId); const p = pos(e); setDrag({ a: p, b: p }); };
   const move = (e) => { if (drag) setDrag({ ...drag, b: pos(e) }); };

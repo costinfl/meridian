@@ -1,4 +1,4 @@
-import { sha256Hex } from "../../evidence/index.js";
+import { sha256Hex, unrotateBox, normalizedBox } from "../../evidence/index.js";
 import { modelOf } from "./pageXml.js";
 
 // Import matched Transkribus pages (P7b.T3). One `transkribus` run per import; per page a run item, the PAGE XML
@@ -40,10 +40,12 @@ export async function importTranskribus({ library, matches, exportName = "" }) {
       const whole = await library.pages.wholePageRegion(page.id);
       if (!whole) throw new Error("the page has no whole-page region");
       const raw = await library.runs.addRawOutput({ data: ep.xml, mediaType: "application/vnd.prima.page+xml", schemaVersion: "PAGE" });
-      const words = ep.parsed.lines.filter((l) => l.box && l.text.trim()).map((l) => ({ text: l.text, box: l.box }));
+      // an export of the page turned as the researcher turned it: its line boxes go back onto the unrotated page (I4)
+      const turn = m.aspect?.turn ?? 0;
+      const words = ep.parsed.lines.filter((l) => l.box && l.text.trim()).map((l) => ({ text: l.text, box: turn ? normalizedBox(unrotateBox(l.box, turn)) : l.box }));
       await library.textLayers.add({ regionId: whole.id, runId: run.id, originalText: ep.parsed.text, language: "ro", script: "latin", words });
       await library.runs.addItem({ runId: run.id, pageId: page.id, status: "succeeded", rawOutputId: raw.id,
-        result: { sha256, file: ep.file, imageFilename: ep.parsed.imageFilename, lines: ep.parsed.lines.length, via: m.via, model: modelOf(ep.parsed.metadata) } });
+        result: { sha256, file: ep.file, imageFilename: ep.parsed.imageFilename, lines: ep.parsed.lines.length, via: m.via, model: modelOf(ep.parsed.metadata), ...(turn ? { turned: turn } : {}) } });
       out.imported++;
     } catch (e) {
       out.failed.push({ file: ep.file, error: String(e?.message ?? e) });

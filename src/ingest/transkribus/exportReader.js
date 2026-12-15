@@ -78,11 +78,16 @@ export async function readExport(files) {
   return { pages, errors, usedMets: order.length > 0 };
 }
 
-/** Does the export image have the page's shape? { ok, rotated } (rotated: it matches the page turned by 90°). */
+/**
+ * Does the export image have the page's shape? { ok, rotated, turn }. rotated: it matches the page turned by 90°.
+ * turn: the page's own quarter turn (page.rotation 90 or 270) when the export is the page turned that way, so its
+ * line boxes can be turned back onto the page (I4); 0 when the direction cannot be told (turn the page first).
+ */
 export function aspectCheck(exportPage, page) {
   const a = exportPage.width / exportPage.height, b = page.width / page.height;
   const near = (x, y) => Math.abs(x - y) / y <= ASPECT_TOLERANCE;
-  return { ok: near(a, b), rotated: !near(a, b) && near(a, 1 / b) };
+  const rotated = !near(a, b) && near(a, 1 / b);
+  return { ok: near(a, b), rotated, turn: rotated && (page.rotation === 90 || page.rotation === 270) ? page.rotation : 0 };
 }
 
 /**

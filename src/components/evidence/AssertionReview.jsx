@@ -11,20 +11,44 @@ const input = { font: "500 11.5px Archivo, sans-serif", color: C.ink, background
 const DATE_PROPERTIES = new Set(["birth.date", "death.date", "event.date"]);
 
 /** Style that shows `box` (0-1 on the page) of an image as a CSS background, `width` px wide. */
+const clampHeight = (h) => Math.max(24, Math.min(320, Math.round(h)));
+const background = (url, box, bw, bh) => {
+  const pos = (start, size) => (size >= 1 ? 0 : (start / (1 - size)) * 100);
+  return { backgroundImage: `url("${url}")`, backgroundRepeat: "no-repeat", backgroundSize: `${100 / bw}% ${100 / bh}%`, backgroundPosition: `${pos(box.x0, bw)}% ${pos(box.y0, bh)}%` };
+};
+
+/** A crop of `box` (on the unrotated page, I4) from the page image, `width` px wide, as a background. */
 export function cropStyle(url, box, pageWidth, pageHeight, width = 280) {
   const bw = box.x1 - box.x0, bh = box.y1 - box.y0;
-  const height = Math.max(24, Math.min(320, Math.round(width * (bh * pageHeight) / (bw * pageWidth))));
-  const pos = (start, size) => (size >= 1 ? 0 : (start / (1 - size)) * 100);
+  const height = clampHeight(width * (bh * pageHeight) / (bw * pageWidth));
+  return { width, height, ...background(url, box, bw, bh), border: `1px solid ${C.rule}`, borderRadius: 2, flexShrink: 0 };
+}
+
+/**
+ * The same crop shown turned clockwise by `rotation` (the page's turn), `width` px wide on the screen:
+ * { outer, inner } styles; the inner box holds the unrotated crop and is turned inside the outer one.
+ */
+export function turnedCropStyle(url, box, pageWidth, pageHeight, width = 280, rotation = 0) {
+  const r = ((Number(rotation) || 0) % 360 + 360) % 360;
+  if (!r) return { outer: cropStyle(url, box, pageWidth, pageHeight, width), inner: null };
+  const bw = box.x1 - box.x0, bh = box.y1 - box.y0, quarter = r % 180 === 90;
+  const ratio = (bh * pageHeight) / (bw * pageWidth);           // height / width of the crop as it is on the page
+  const height = clampHeight(width * (quarter ? 1 / ratio : ratio));
   return {
-    width, height, backgroundImage: `url("${url}")`, backgroundRepeat: "no-repeat",
-    backgroundSize: `${100 / bw}% ${100 / bh}%`, backgroundPosition: `${pos(box.x0, bw)}% ${pos(box.y0, bh)}%`,
-    border: `1px solid ${C.rule}`, borderRadius: 2, flexShrink: 0,
+    outer: { width, height, position: "relative", overflow: "hidden", border: `1px solid ${C.rule}`, borderRadius: 2, flexShrink: 0 },
+    inner: { position: "absolute", left: "50%", top: "50%", width: quarter ? height : width, height: quarter ? width : height, transform: `translate(-50%, -50%) rotate(${r}deg)`, ...background(url, box, bw, bh) },
   };
+}
+
+/** A crop of a page region, turned like the page. Extra props (data-testid, aria-label, style) go on the outer box. */
+export function PageCrop({ url, box, pageWidth, pageHeight, width = 280, rotation = 0, style = null, ...rest }) {
+  const { outer, inner } = turnedCropStyle(url, box, pageWidth, pageHeight, width, rotation);
+  return <div role="img" data-rotation={inner ? rotation : undefined} {...rest} style={{ ...outer, ...style }}>{inner && <div style={inner} />}</div>;
 }
 
 export function RecordCrop({ imageUrl, item, page }) {
   if (!imageUrl || !item.region || item.region.kind === "page" || !page) return null;
-  return <div data-testid="record-crop" role="img" aria-label={`Region of the ${item.record.kind} record`} style={{ ...cropStyle(imageUrl, item.region.box, page.width, page.height), margin: "6px 0" }} />;
+  return <PageCrop data-testid="record-crop" aria-label={`Region of the ${item.record.kind} record`} url={imageUrl} box={item.region.box} pageWidth={page.width} pageHeight={page.height} rotation={page.rotation ?? 0} style={{ margin: "6px 0" }} />;
 }
 
 /** Buttons for one assertion. `onDone(message)` refreshes the list. */
