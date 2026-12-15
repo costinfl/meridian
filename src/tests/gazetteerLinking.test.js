@@ -83,7 +83,11 @@ describe("Gazetteer linking (G2)", () => {
     let p = { people: [], settings: { other: 1 } };
     p = linkTreePlace(p, "craiova", "pl_1");
     p = linkTreePlace(p, "atlantis", "none");
-    expect(p.settings).toEqual({ other: 1, placeLinks: { craiova: "pl_1", atlantis: "none" } });
+    expect(p.settings).toEqual({ other: 1, placeLinks: { craiova: "pl_1", atlantis: "none" }, placeLinkAuto: {} });
+    // a link the context lanes found is a suggestion: not counted as linked until confirmed
+    const auto = { people: [{ id: "x", birth: { year: 1900, place: "Cluj" } }], settings: { placeLinks: { cluj: "pl_2" }, placeLinkAuto: { cluj: true } } };
+    expect(collectPlaceTexts({ assertions: [], decisions: [], records: [], personas: [], regions: [], pages: [], copies: [] }, auto)[0]).toMatchObject({ linked: 0, treeAuto: true });
+    expect(linkTreePlace(auto, "cluj", "pl_2").settings.placeLinkAuto).toEqual({});
     p = skipPlaceText(p, "x");
     expect(p.settings.placeSkips).toEqual(["x"]);
     expect(skipPlaceText(p, "x", false).settings.placeSkips).toEqual([]);

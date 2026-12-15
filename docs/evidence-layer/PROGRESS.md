@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** gazetteer G3 (context lanes read the gazetteer; migration from `contextPlaces`).
-- **Last updated:** 2026-12-15 (gazetteer G2)
+- **Next action:** gazetteer G4 (the Places section on the Evidence page; GeoNames user name in Settings & tools).
+- **Last updated:** 2026-12-15 (gazetteer G3)
 
 ## Phase overview
 

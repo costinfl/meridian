@@ -1,0 +1,59 @@
+// The context lanes on the gazetteer (G3). The lanes look a board place up by its Wikidata item; that item now comes
+// from the gazetteer place the place text is linked to (project.settings.placeLinks: key → placeId | "none").
+//   - a place the lanes found by themselves (best Wikidata match) is linked with a mark in settings.placeLinkAuto: it
+//     is a suggestion, shown in Places → To link, never used by matching until you confirm it;
+//   - the old per-project matches (settings.contextPlaces: key → { qid, label, … } | "none") move into the gazetteer
+//     once, without the network (a place with the item and its label; Refresh from Wikidata fills in the rest).
+import { placeByWikidataId } from "./importer.js";
+
+/** The gazetteer place for a Wikidata choice { qid, label, description }: the one with that item, or a new one. */
+export async function placeForChoice(library, choice) {
+  const found = await placeByWikidataId(library, choice.qid);
+  if (found) return found;
+  const place = await library.places.createPlace({ kind: "settlement", wikidataId: choice.qid });
+  if (choice.label) await library.places.addName({ placeId: place.id, name: choice.label, language: "" });
+  return place;
+}
+
+/** Settings after linking a place text from the lanes (a choice, "none", or a placeId). `auto`: found, not chosen. */
+export async function linkFromLanes(library, settings = {}, key, choice, { auto = false } = {}) {
+  const placeId = choice === "none" ? "none" : typeof choice === "string" ? choice : (await placeForChoice(library, choice)).id;
+  const autoMarks = { ...(settings.placeLinkAuto ?? {}) };
+  if (auto) autoMarks[key] = true; else delete autoMarks[key];
+  return { ...settings, placeLinks: { ...(settings.placeLinks ?? {}), [key]: placeId }, placeLinkAuto: autoMarks };
+}
+
+/** One-time move of settings.contextPlaces into the gazetteer and placeLinks (links you made win). Null if nothing to do. */
+export async function migrateContextPlaces(library, settings = {}) {
+  const old = settings.contextPlaces;
+  if (!old || typeof old !== "object") return null;
+  let next = { ...settings };
+  for (const [key, choice] of Object.entries(old)) {
+    if (next.placeLinks?.[key]) continue;
+    if (choice !== "none" && !choice?.qid) continue;
+    next = await linkFromLanes(library, next, key, choice, { auto: choice !== "none" && !!choice.auto });
+  }
+  delete next.contextPlaces;
+  return next;
+}
+
+/**
+ * What the lanes need per place text, from the links: { [key]: { qid, label, description, country, placeId, auto } | "none" }.
+ * A place without a Wikidata item (GeoNames, by hand) has qid null: its chip shows, without Wikidata events.
+ */
+export async function resolvedFromLinks(library, settings = {}) {
+  const out = {};
+  const today = new Date().toISOString().slice(0, 10);
+  for (const [key, id] of Object.entries(settings.placeLinks ?? {})) {
+    if (id === "none") { out[key] = "none"; continue; }
+    const place = await library.places.getPlace(id);
+    if (!place) continue;                                                  // merged away or deleted: looked up again
+    const names = await library.places.namesOf(id);
+    const label = ((await library.places.nameAt(id, today, { language: "ro" })) ?? (await library.places.nameAt(id, today)) ?? names[0])?.name ?? key;
+    const up = await library.places.ancestorsAt(id, today).catch(() => []);
+    const top = up[up.length - 1];
+    const country = top ? ((await library.places.nameAt(top.id, today))?.name ?? "") : "";
+    out[key] = { qid: place.wikidataId ?? null, label, description: "", country, placeId: id, auto: !!settings.placeLinkAuto?.[key] };
+  }
+  return out;
+}

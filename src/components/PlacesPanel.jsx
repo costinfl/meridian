@@ -71,8 +71,9 @@ export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose
                   <strong style={{ font: "700 12.5px Archivo, sans-serif", color: C.ink }}>{c.title || c.label}</strong>
                   <span style={small}>{c.people.join(", ")}</span>
                   <span style={{ ...small, color: C.ink }}>
-                    {r === "none" ? "not matched (you chose none)" : r ? <>→ <a href={`https://www.wikidata.org/wiki/${r.qid}`} target="_blank" rel="noreferrer" style={{ color: C.slate }}>{r.label}</a> — {r.description || r.qid}{r.auto ? " (found automatically)" : ""}</> : wikidata ? "looking up…" : "not looked up"}
+                    {r === "none" ? "not matched (you chose none)" : r ? <>→ {r.qid ? <a href={`https://www.wikidata.org/wiki/${r.qid}`} target="_blank" rel="noreferrer" style={{ color: C.slate }}>{r.label}</a> : r.label}{r.country ? `, ${r.country}` : ""} — {r.description || r.qid || "in your place list, no Wikidata item"}{r.auto ? " (found automatically: a suggestion until you confirm it)" : ""}</> : wikidata ? "looking up…" : "not looked up"}
                   </span>
+                  {r && r !== "none" && r.auto && r.placeId && <button style={mini} onClick={() => onChoose(c.key, r.placeId)} title="This is the place: link it (records and matching use it too)">Confirm</button>}
                   {wikidata && <button style={mini} onClick={() => setChanging(changing === c.key ? null : c.key)}>Change…</button>}
                   {r !== "none" && <button style={mini} onClick={() => onChoose(c.key, "none")} title="No Wikidata place: only your own and built-in events">None</button>}
                 </div>

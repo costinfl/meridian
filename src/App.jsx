@@ -1029,7 +1029,7 @@ export default function App() {
       {placesOpen && project && (
         <PlacesPanel lanes={ctx.lanes} resolved={ctx.resolved} wikidata={ctx.wikidata} error={ctx.error} onClose={() => setPlacesOpen(false)}
           notablePeople={ctx.notablePeople} onToggleNotable={(on) => setCtxSetting("ctxNotablePeople", on)} onRefresh={ctx.refresh}
-          onChoose={(key, choice) => setCtxSetting("contextPlaces", (m = {}) => ({ ...m, [key]: choice }))} />
+          onChoose={(key, choice) => ctx.choose(key, choice)} />
       )}
 
       {/* family panel */}

@@ -8,6 +8,9 @@ import { applyMatches, matchingState } from "../conclusions/matching.js";
 import { displayName } from "../models/project.js";
 import { placeAncestorMap } from "../gazetteer/linking.js";
 
+/** Tree place links you confirmed (a place the context lanes found by themselves is only a suggestion). */
+const confirmedPlaceLinks = (settings = {}) => Object.fromEntries(Object.entries(settings.placeLinks ?? {}).filter(([k]) => !settings.placeLinkAuto?.[k]));
+
 /** The project data the matcher needs, as plain data (names already resolved: functions do not cross to a worker). */
 export function matchInputs(project, { full = false } = {}) {
   const state = matchingState(project);
@@ -15,7 +18,7 @@ export function matchInputs(project, { full = false } = {}) {
     people: (project.people ?? []).map((p) => ({ ...p, name: displayName(p) || p.name || "" })),
     families: project.families ?? [], links: currentLinks(project),
     previous: state?.mark ? { mark: state.mark, prints: state.prints ?? {} } : null, full,
-    dismissedPairs: project.matchDismissed ?? [], placeLinks: project.settings?.placeLinks ?? {},
+    dismissedPairs: project.matchDismissed ?? [], placeLinks: confirmedPlaceLinks(project.settings),
     ...(state?.weights ? { weights: state.weights } : {}), ...(state?.threshold ? { threshold: state.threshold } : {}),
   };
 }

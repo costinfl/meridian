@@ -52,9 +52,10 @@ export function collectPlaceTexts(snapshot, project = null) {
   return [...groups.values()].map((g) => {
     const text = [...g.spellings.entries()].sort((a, b) => b[1] - a[1])[0][0];
     const treeLink = links[g.key];
-    const linked = g.occurrences.filter((o) => (o.kind === "record" ? !!o.placeId : treeLink && treeLink !== "none")).length;
+    const treeAuto = !!project?.settings?.placeLinkAuto?.[g.key];   // found by the context lanes: a suggestion
+    const linked = g.occurrences.filter((o) => (o.kind === "record" ? !!o.placeId : treeLink && treeLink !== "none" && !treeAuto)).length;
     const skipped = treeLink === "none" || (project?.settings?.placeSkips ?? []).includes(g.key);
-    return { key: g.key, text, spellings: [...g.spellings.keys()], occurrences: g.occurrences, linked, unlinked: g.occurrences.length - linked, skipped, treeLink: treeLink ?? null };
+    return { key: g.key, text, spellings: [...g.spellings.keys()], occurrences: g.occurrences, linked, unlinked: g.occurrences.length - linked, skipped, treeLink: treeLink ?? null, treeAuto };
   }).sort((a, b) => b.unlinked - a.unlinked || a.text.localeCompare(b.text));
 }
 
@@ -124,7 +125,9 @@ export async function linkRecordPlace({ library, assertionId, placeId, decidedBy
 
 /** USER ACTION: link (or "none") a place text of the tree. Returns the new project. */
 export function linkTreePlace(project, key, placeId) {
-  return { ...project, settings: { ...(project.settings ?? {}), placeLinks: { ...(project.settings?.placeLinks ?? {}), [key]: placeId } } };
+  const auto = { ...(project.settings?.placeLinkAuto ?? {}) };
+  delete auto[key];
+  return { ...project, settings: { ...(project.settings ?? {}), placeLinks: { ...(project.settings?.placeLinks ?? {}), [key]: placeId }, placeLinkAuto: auto } };
 }
 
 /** USER ACTION: this text is not a place (or not now): it leaves the list until you bring it back. */

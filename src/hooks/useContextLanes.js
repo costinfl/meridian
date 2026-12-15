@@ -5,17 +5,56 @@ import { createWikidata, settingsCache } from "../context/wikidata.js";
 // The context lanes of the board (context lanes B3): built from the people on the board, their places, Wikidata
 // (looked up when the board changes, one step at a time, every answer cached on this device) and your own events.
 // "Built-in only" makes no network calls at all.
+// Places (gazetteer G3): a place text of the board is linked to a gazetteer place (settings.placeLinks); its Wikidata
+// item drives the lookups. A place the lanes find by themselves is linked with an "auto" mark (a suggestion). The old
+// settings.contextPlaces are moved into the gazetteer once.
 
 let shared = null;   // one Wikidata client per page: its queue spaces all calls out
 // (under the test runner there is no network: tests pass their own stand-in)
 const NO_NETWORK = () => Promise.reject(new Error("no network in tests"));
 export const wikidataFor = (storage) => (shared ??= createWikidata({ cache: storage?.getSetting ? settingsCache(storage) : null, ...(import.meta.env?.VITEST ? { fetchImpl: NO_NETWORK } : {}) }));
 
-export function useContextLanes({ project, people, storage, updateProject, wikidata = null, debounceMs = 600 }) {
+// the evidence library and the gazetteer code are loaded when first needed (they are not in the first bundle)
+const gazetteerFor = async (library, storage) => {
+  const [lib, links] = await Promise.all([library ? Promise.resolve(library) : storage?.dbGet ? import("../evidence/index.js").then((m) => m.createEvidenceLibrary(storage)) : Promise.resolve(null), import("../gazetteer/contextLinks.js")]);
+  return lib ? { library: lib, ...links } : null;
+};
+
+export function useContextLanes({ project, people, storage, library = null, updateProject, wikidata = null, debounceMs = 600 }) {
   const source = project?.settings?.ctxSource ?? "wikidata";
   const notablePeople = !!project?.settings?.ctxNotablePeople;   // on demand: looked up only when switched on
   const [refreshing, setRefreshing] = useState(0);              // "Refresh history": a run that ignores what it knows
-  const resolved = useMemo(() => project?.settings?.contextPlaces ?? {}, [project?.settings?.contextPlaces]);
+  const gaz = useRef(null);
+  const gazetteer = () => (gaz.current ??= gazetteerFor(library, storage));
+  const placeLinks = project?.settings?.placeLinks, placeLinkAuto = project?.settings?.placeLinkAuto, oldPlaces = project?.settings?.contextPlaces;
+  const [gazVersion, setGazVersion] = useState(0);              // bumped when a linked place changes in the gazetteer
+  const [resolved, setResolved] = useState(null);               // null until read from the gazetteer: no lookups before
+  // the old per-project matches move into the gazetteer once
+  useEffect(() => {
+    if (!oldPlaces) return undefined;
+    let alive = true;
+    (async () => {
+      const g = await gazetteer();
+      if (!g || !alive) return;
+      const next = await g.migrateContextPlaces(g.library, { placeLinks: {}, placeLinkAuto: {}, contextPlaces: oldPlaces });
+      if (!alive || !next) return;
+      updateProject((p) => {
+        const { contextPlaces, ...settings } = p.settings ?? {};   // eslint-disable-line no-unused-vars
+        return { ...p, settings: { ...settings, placeLinks: { ...next.placeLinks, ...(settings.placeLinks ?? {}) }, placeLinkAuto: { ...next.placeLinkAuto, ...(settings.placeLinkAuto ?? {}) } } };
+      });
+    })().catch(() => {});
+    return () => { alive = false; };
+  }, [oldPlaces]); // eslint-disable-line react-hooks/exhaustive-deps
+  // what the lanes need of each linked place (its Wikidata item, its name), read from the gazetteer
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      const g = await gazetteer();
+      const r = g ? await g.resolvedFromLinks(g.library, { placeLinks, placeLinkAuto }) : {};
+      if (alive) setResolved(r);
+    })().catch(() => { if (alive) setResolved({}); });
+    return () => { alive = false; };
+  }, [placeLinks, placeLinkAuto, gazVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const [histories, setHistories] = useState({});
   const [fetched, setFetched] = useState({ place: {}, state: {}, people: {}, global: [] });
   const [status, setStatus] = useState({ loading: false, error: "" });
@@ -25,14 +64,14 @@ export function useContextLanes({ project, people, storage, updateProject, wikid
   const boardKey = JSON.stringify(board.map((p) => [p.id, p.birth, p.death, (p.events ?? []).map((e) => [e.year, e.place]), (p.periods ?? []).map((e) => [e.start, e.end, e.place]), (p.groups ?? []).map((e) => [e.start, e.end, e.place])]));
 
   useEffect(() => {
-    if (source !== "wikidata" || !board.length) return undefined;
+    if (source !== "wikidata" || !board.length || !resolved || oldPlaces) return undefined;
     let alive = true;
     const wd = wikidata ?? wikidataFor(storage);
     const fresh = (key) => !done.current.has(key);
     const timer = setTimeout(async () => {
       const need = lookupsFor(board, { resolved, histories });
       // after Refresh history, the places' histories are looked up again too (the old ones stay on screen until then)
-      if (refreshing) need.history = [...new Set(Object.values(resolved).filter((r) => r && r !== "none").map((r) => r.qid))];
+      if (refreshing) need.history = [...new Set(Object.values(resolved).filter((r) => r && r !== "none" && r.qid).map((r) => r.qid))];
       if (!notablePeople) need.placePeople = [];
       const pending = [...need.unresolved.map((u) => `search:${u.key}`), ...need.history.map((q) => `history:${q}`), ...need.placeEvents.map((q) => `place:${q.qid}:${q.from}:${q.to}`), ...need.placePeople.map((q) => `people:${q.qid}:${q.from}:${q.to}`),
         ...need.stateEvents.map((q) => `state:${q.qid}:${q.from}:${q.to}`), ...(need.global ? [`global:${need.global.from}:${need.global.to}`] : [])].filter(fresh);
@@ -57,8 +96,14 @@ export function useContextLanes({ project, people, storage, updateProject, wikid
         });
       }
       if (Object.keys(choices).length && alive) {
-        updateProject((p) => ({ ...p, settings: { ...p.settings, contextPlaces: { ...(p.settings?.contextPlaces ?? {}), ...choices } } }));
-        return;   // the new choices re-run this effect
+        // linked in the gazetteer with an "auto" mark: a suggestion until you confirm it (Places, or Evidence → Places)
+        const g = await gazetteer();
+        if (!g || !alive) return;
+        let links = {};
+        for (const [key, choice] of Object.entries(choices)) links = await g.linkFromLanes(g.library, links, key, choice, { auto: true });
+        if (!alive) return;
+        updateProject((p) => ({ ...p, settings: { ...p.settings, placeLinks: { ...(p.settings?.placeLinks ?? {}), ...links.placeLinks }, placeLinkAuto: { ...(p.settings?.placeLinkAuto ?? {}), ...links.placeLinkAuto } } }));
+        return;   // the new links re-run this effect
       }
       // 2. their states over time
       const hist = {};
@@ -86,8 +131,21 @@ export function useContextLanes({ project, people, storage, updateProject, wikid
     setRefreshing((n) => n + 1);
   };
 
+  /** You choose the place of a text (a Wikidata choice, a placeId, or "none"): a confirmed link. */
+  const choose = async (key, choice) => {
+    const g = await gazetteer();
+    if (!g) return;
+    const next = await g.linkFromLanes(g.library, { placeLinks: {}, placeLinkAuto: {} }, key, choice);
+    updateProject((p) => {
+      const auto = { ...(p.settings?.placeLinkAuto ?? {}) };
+      delete auto[key];
+      return { ...p, settings: { ...p.settings, placeLinks: { ...(p.settings?.placeLinks ?? {}), ...next.placeLinks }, placeLinkAuto: auto } };
+    });
+    setGazVersion((n) => n + 1);
+  };
+
   const lanes = useMemo(() => buildLanes({
-    people: board, resolved, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople,
+    people: board, resolved: resolved ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople,
   }), [boardKey, resolved, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { lanes, source, resolved, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
+  return { lanes, source, resolved: resolved ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
 }
