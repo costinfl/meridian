@@ -3,6 +3,7 @@ import { invalid, notFound, requireOneOf, requireString } from "../domain/errors
 import { validateFuzzyDate } from "../domain/fuzzyDate.js";
 import { dayRangeOf } from "../domain/validity.js";
 import { dmCodesOfName, searchKey } from "../domain/normalize.js";
+import { hasOldScript } from "../domain/transliterate.js";
 
 export const RECORD_KINDS = ["baptism", "birth", "marriage", "death", "burial", "census", "notice", "deed", "adoption", "divorce", "other"];
 export const ROLES = [
@@ -95,6 +96,23 @@ export function createRecordStore(storage) {
         await o.add(PERSONAS, persona);
       });
       return persona;
+    },
+    /**
+     * Recompute the derived name keys (nameKey, surnameDm) of personas whose name has old script (maintenance after
+     * the keys learnt Cyrillic, transliterate.js). The name as written and everything else stay as they are.
+     */
+    async rekeyPersonas() {
+      let n = 0;
+      await storage.dbTransact([PERSONAS], "readwrite", async (o) => {
+        for (const p of await o.getAll(PERSONAS)) {
+          if (!hasOldScript(p.nameAsWritten)) continue;
+          const nameKey = searchKey(p.nameAsWritten), surnameDm = dmCodesOfName(p.nameAsWritten);
+          if (nameKey === p.nameKey && JSON.stringify(surnameDm) === JSON.stringify(p.surnameDm)) continue;
+          await o.put(PERSONAS, { ...p, nameKey, surnameDm });
+          n++;
+        }
+      });
+      return n;
     },
     getRecord: (id) => storage.dbGet(RECORDS, id).then((r) => r ?? null),
     getPersona: (id) => storage.dbGet(PERSONAS, id).then((r) => r ?? null),

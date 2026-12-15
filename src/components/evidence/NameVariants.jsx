@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
+import OldLetters from "./OldLetters.jsx";
 
 // Name variants (Phase 7 review, c): the spellings and language forms you paired (Ioan – Iohannes, Hariton –
 // Haritonu), yours or learned from Matches. Search and matching use a pair one step only and never chain pairs; a
@@ -45,6 +46,7 @@ export default function NameVariants({ library }) {
         <span style={small}>–</span>
         <input aria-label="Variant" placeholder="variant, e.g. Iohannes" value={form.variant} onChange={(e) => setForm({ ...form, variant: e.target.value })} style={{ ...input, width: 150 }} />
         <button style={mini} disabled={!form.canonical.trim() || !form.variant.trim()} onClick={add}>Add pair</button>
+        <OldLetters />
         <input aria-label="Filter pairs" placeholder="filter" value={filter} onChange={(e) => setFilter(e.target.value)} style={{ ...input, width: 120, marginLeft: "auto" }} />
       </div>
       {msg && <div role="status" style={{ ...small, color: C.ink }}>{msg}</div>}

@@ -12,6 +12,7 @@ import { calibrationReport, MIN_DECISIONS } from "../../resolve/calibration.js";
 import { DEFAULT_WEIGHTS, DEFAULT_THRESHOLD } from "../../resolve/score.js";
 import { displayName } from "../../models/project.js";
 import { HitCrop } from "./SearchSection.jsx";
+import LatinHint from "./LatinHint.jsx";
 
 // Matches (P9.T4): who in the records is who in the tree. "Find matches" runs locally (no AI, no cost) and proposes
 // candidates; nothing is linked until you decide here. Rejected pairs are never proposed again.
@@ -78,7 +79,7 @@ function PersonaSide({ library, prof, rec, box, onOpen }) {
     <div style={{ display: "flex", gap: 8, minWidth: 0, flex: "1 1 280px" }}>
       {rec?.pageId && box && <HitCrop library={library} hit={{ pageId: rec.pageId, box }} />}
       <div style={{ minWidth: 0 }}>
-        <div style={{ font: "700 12.5px Archivo, sans-serif", color: C.ink }}>“{prof.nameAsWritten}” <span style={{ ...small, fontWeight: 400 }}>as {prof.role}</span></div>
+        <div style={{ font: "700 12.5px Archivo, sans-serif", color: C.ink }}>“{prof.nameAsWritten}”<LatinHint text={prof.nameAsWritten} /> <span style={{ ...small, fontWeight: 400 }}>as {prof.role}</span></div>
         <div style={small}>{rec?.kind}{rec?.dateLabel ? ` · ${rec.dateLabel}` : ""}{rec?.placeText ? ` · ${rec.placeText}` : ""}</div>
         <div style={small}>{prof.birth ? `born ${range(prof.birth)}` : ""}{prof.sex ? ` · ${prof.sex === "M" ? "man" : "woman"}` : ""}</div>
         {prof.relatives.length > 0 && <div style={small}>{prof.relatives.map((r) => `${r.relation}: ${r.name}`).join(" · ")}</div>}

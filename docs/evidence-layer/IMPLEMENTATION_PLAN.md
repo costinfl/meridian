@@ -248,7 +248,7 @@ AI reading is a costly last resort; Transkribus (and similar HTR tools) are trai
 - **Local ingest companion (separate repo)** — only if Phase 5/6 show in-browser OCR, HTR or external APIs are impractical. A small local program (Java is fine) that watches the documents folder, runs Tesseract/Transkribus/Arcanum, and writes bundle-format `evidence.json` for Meridian to import. Requires a new ADR.
 - Arcanum Newspaper Segmentation processor (rotated coordinates → normalised boxes).
 - ~~Julian → Gregorian conversion helpers.~~ Done 2026-11-19 (Phase 9 review follow-up).
-- Cyrillic and transitional-alphabet transliteration.
+- ~~Cyrillic and transitional-alphabet transliteration.~~ Done 2026-12-15.
 - In-browser embeddings and semantic search.
-- Place gazetteer import (GeoNames/Wikidata) and historical administrative units.
+- ~~Place gazetteer import (GeoNames/Wikidata) and historical administrative units.~~ Done 2026-12-15 (PR #18).
 - Keep `README.md` and `docs/user-guide.md` up to date as evidence features become visible (documentation was rewritten after Phase 4).

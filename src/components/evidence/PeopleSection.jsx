@@ -5,6 +5,7 @@ import { currentLinks } from "../../conclusions/personaLinks.js";
 import { displayName } from "../../models/project.js";
 import { ROLES } from "../../evidence/repositories/recordStore.js";
 import { propertyLabel } from "./RecordsTab.jsx";
+import LatinHint from "./LatinHint.jsx";
 
 // People (P8.T5): a person's FAN (family, associates, neighbours) as a list by record: for every record the person
 // appears in, the date, place and source, their role, and the other people in it with their roles, the relations
@@ -31,13 +32,13 @@ function RecordCard({ entry, onPerson, onOpen }) {
         </span>
       </div>
       <div style={small}>
-        As <strong style={{ color: C.ink }}>{entry.self.role}</strong> (“{entry.self.nameAsWritten}”){entry.link?.status === "candidate" ? <span style={{ color: C.rel[1] }}> — possible: this link is not accepted yet</span> : null}
+        As <strong style={{ color: C.ink }}>{entry.self.role}</strong> (“{entry.self.nameAsWritten}”<LatinHint text={entry.self.nameAsWritten} />){entry.link?.status === "candidate" ? <span style={{ color: C.rel[1] }}> — possible: this link is not accepted yet</span> : null}
       </div>
       <ul style={{ listStyle: "none", margin: "4px 0 0", padding: 0 }}>
         {entry.others.map((o) => (
           <li key={o.persona.id} data-testid="fan-other" style={{ ...small, color: C.ink, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "baseline" }}>
             <span style={{ color: C.inkSoft, minWidth: 74 }}>{o.persona.role}</span>
-            <span style={{ fontWeight: 600 }}>{o.persona.nameAsWritten}</span>
+            <span style={{ fontWeight: 600 }}>{o.persona.nameAsWritten}</span><LatinHint text={o.persona.nameAsWritten} />
             {o.relations.map((rel, i) => (
               <span key={i} style={mono}>{rel.direction === "theirs" ? propertyLabel(rel.property) : `${entry.self.nameAsWritten.split(" ")[0]} is ${propertyLabel(rel.property)} them`}{rel.originalValue ? ` (“${rel.originalValue}”)` : ""}{rel.status === "proposed" ? " · proposed" : ""}</span>
             ))}

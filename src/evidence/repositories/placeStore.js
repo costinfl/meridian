@@ -2,6 +2,7 @@ import { newId, nowIso } from "../ids.js";
 import { EvidenceError, invalid, notFound, pick, requireOneOf, requireString } from "../domain/errors.js";
 import { dayRangeOf, intervalOf, intervalsOverlap, validDuring } from "../domain/validity.js";
 import { searchKey } from "../domain/normalize.js";
+import { hasOldScript } from "../domain/transliterate.js";
 
 export const PLACE_KINDS = ["settlement", "parish", "commune", "district", "county", "region", "country", "other"];
 export const HIERARCHIES = ["civil", "church"];
@@ -81,6 +82,17 @@ export function createPlaceStore(storage) {
         out = next;
       });
       return out;
+    },
+    /** Recompute nameKey of names with old script (maintenance after the keys learnt Cyrillic). */
+    async rekeyNames() {
+      let n = 0;
+      await storage.dbTransact([NAMES], "readwrite", async (o) => {
+        for (const r of await o.getAll(NAMES)) {
+          if (!hasOldScript(r.name) || searchKey(r.name) === r.nameKey) continue;
+          await o.put(NAMES, { ...r, nameKey: searchKey(r.name) }); n++;
+        }
+      });
+      return n;
     },
     namesOf: (placeId) => storage.dbGetAllByIndex(NAMES, "byPlace", placeId),
     /** Names valid at `when`, preferred language first when given. */

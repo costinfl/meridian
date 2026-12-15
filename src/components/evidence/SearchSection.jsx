@@ -3,6 +3,8 @@ import { C, btnStyle } from "../../theme.js";
 import { SOURCE_KINDS } from "../../evidence/repositories/sourceStore.js";
 import { createSearchClient } from "../../workers/searchClient.js";
 import { cropStyle } from "./AssertionReview.jsx";
+import LatinHint from "./LatinHint.jsx";
+import OldLetters from "./OldLetters.jsx";
 
 // Search (P7.T4): find words and names in everything read so far (page text, modern readings, values in
 // records), with Romanian folding, name variants and sound-alike names. Proposed values are found and marked;
@@ -83,6 +85,7 @@ export default function SearchSection({ library, project, onOpen, client: inject
 
       <form onSubmit={search} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", margin: "10px 0 6px" }}>
         <input aria-label="Search for" placeholder="a name, a place, a word… e.g. Loti, Stefan Hariton" value={q} onChange={(e) => setQ(e.target.value)} style={{ ...input, flex: "1 1 260px", fontSize: 13 }} autoFocus />
+        <OldLetters />
         <button type="submit" style={{ ...btnStyle(true), padding: "3px 12px" }} disabled={!!busy || !q.trim()}>Search</button>
       </form>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", ...small }}>
@@ -118,7 +121,8 @@ export default function SearchSection({ library, project, onOpen, client: inject
                   <div data-testid="hit-snippet" style={{ font: "400 13px/1.5 Fraunces, Georgia, serif", color: C.ink, margin: "2px 0" }}>
                     {h.snippet.map((s, i) => (s.hit ? <mark key={i} style={{ background: "rgba(138,106,47,.25)", color: C.ink, padding: 0 }}>{s.text}</mark> : <span key={i}>{s.text}</span>))}
                   </div>
-                  {h.shownNames?.length > 0 && <div style={small}>People: {h.shownNames.join(", ")}</div>}
+                  <LatinHint block text={h.snippet.map((s) => s.text).join("")} />
+                  {h.shownNames?.length > 0 && <div style={small}>People: {h.shownNames.join(", ")}<LatinHint text={h.shownNames.join(", ")} /></div>}
                   <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 2 }}>
                     {h.reasons.map((r) => <span key={r} style={badge(C.slate)}>{r}</span>)}
                     {h.hasProposed && <span style={badge(C.rel[1])}>proposed values</span>}

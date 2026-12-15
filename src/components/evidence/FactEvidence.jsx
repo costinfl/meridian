@@ -4,6 +4,7 @@ import { createEvidenceLibrary } from "../../evidence/index.js";
 import { factEvidence, searchConfirmedEvidence } from "../../conclusions/factEvidence.js";
 import { propertyLabel } from "./RecordsTab.jsx";
 import { cropStyle } from "./AssertionReview.jsx";
+import LatinHint from "./LatinHint.jsx";
 
 // Evidence of a timeline fact (P6.T5), shown in the item editor when the evidence layer is on: the assertions
 // attached to the fact with where they were read (and a crop of the page when its image is cached), and
@@ -44,7 +45,7 @@ function Row({ library, p, action }) {
     <li data-testid="evidence-row" style={{ ...small, color: C.ink, padding: "4px 0", borderBottom: `1px solid ${C.ruleFaint}` }}>
       <div style={{ display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap" }}>
         <span style={{ color: C.inkSoft }}>{d.who} · {d.what}</span>
-        <strong>{d.value}</strong>
+        <strong>{d.value}</strong><LatinHint text={`${d.who} ${d.value ?? ""}`} />
         <span style={mono}>{p.assertion.status}{p.assertion.agent === "manual" ? " · you" : ` · ${p.assertion.agent}`}</span>
         {action}
       </div>

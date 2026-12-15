@@ -1,10 +1,12 @@
 // Romanian-aware text normalisation (Layer 2 normalised text, Layer 3 name keys, search keys).
 //  - normalizeText: canonical form for storage. NFC, cedilla -> comma-below (ş->ș, ţ->ț), whitespace
 //    collapsed. Case and diacritics are kept.
-//  - searchKey: matching form. As above, then accents removed, lower case, punctuation -> space.
-//    "Ştefan", "Ștefan", "ŞTEFAN" and "Stefan" all give "stefan".
+//  - searchKey: matching form. Romanian Cyrillic and the transitional alphabet read as Latin first
+//    (transliterate.js), then as above, accents removed, lower case, punctuation -> space.
+//    "Ştefan", "Ștefan", "ŞTEFAN", "Stefan" and "Щефан" all give "stefan".
 //  - dmCodesOfName: Daitch-Mokotoff codes of every token of a name (computed on the searchKey).
 import { daitchMokotoff } from "./daitchMokotoff.js";
+import { toLatin } from "./transliterate.js";
 
 const CEDILLA_TO_COMMA = { "ş": "ș", "Ş": "Ș", "ţ": "ț", "Ţ": "Ț" };
 
@@ -17,7 +19,7 @@ export function normalizeText(text) {
 }
 
 export function searchKey(text) {
-  return normalizeText(text)
+  return normalizeText(toLatin(text))
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")
     .toLowerCase()
