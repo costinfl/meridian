@@ -382,6 +382,17 @@ The text arrives as a new **Transkribus** transcription with positioned lines, e
 
 **Settings & tools → Name variants** lists the spellings and language forms you paired (Ioan – Iohannes, Hariton – Haritonu): your own, and those you added from Matches. **Add pair** adds one, **Remove** takes one away, and the filter box finds a name. Search and Matches treat a pair as one name, one step only: Ion – Ioan and Ioan – Iohannes do not make Ion – Iohannes. A pair is about spelling; it never says two people are the same.
 
+### Old Romanian alphabets
+
+Records before about 1860 are written in Romanian Cyrillic, and those of about 1830–1862 in the transitional alphabet (Latin letters mixed with ш, ц, ꙟ, ȣ, ѣ…). Meridian keeps the text exactly as written and reads it as modern Romanian where it compares or shows it:
+
+- **Search and matching find either script.** **Ioan Popescu** finds *Іѡанъ Попескꙋ*, **Ploești** finds *Плоещи* (to find it by today’s *Ploiești*, pair the two in Name variants or link the text to the place in Places), and Matches compares a Cyrillic persona with a Latin tree person. Name variants and sound-alike names work across scripts too.
+- **Latin reading beside the text.** Wherever a name, place or value written in Cyrillic is shown (records, Matches, People, Search, Places, a fact's evidence) the modern reading follows in grey: *Іѡанъ Попескꙋ (Ioan Popescu)*. In **Review text** a **Latin reading** box shows the whole page transliterated; untick it to hide it. This is Meridian's reading, letter by letter; old spellings stay old (*Плоещи* reads *Ploești*).
+- **Mixed words.** In a word with Latin letters, Cyrillic letters that look like Latin ones are read as those letters, and the period's own letters by sound: *Шtefan* reads *Ștefan*.
+- **Letter palette.** The **ꙟ** button (next to the hand-entry form, the search box, name variants, Places and the reading editor) opens the period's letters, with what each one reads as under it. Click in a text box first, then click a letter to type it at the cursor; **Shift+click** types the capital. Hover over a letter for notes (for example ч: *ce, ci; ci before other letters*).
+
+When you first open a library made before this change, Meridian updates its stored name keys once and rebuilds the search index once.
+
 ### Julian and Gregorian dates
 
 Romanian civil records used the **Julian** calendar until 31 March 1919; the next day was 14 April 1919 (Gregorian). Church registers changed in October 1924. Meridian keeps each date in the calendar it was written in and shows the other one beside it: **28 Mar 1866 (Julian) = 9 Apr 1866 (Gregorian)**. When you type a record by hand with the calendar on **automatic**, dates before April 1919 are taken as Julian, and the line under the date shows both. **Settings & tools** has a converter for any date.

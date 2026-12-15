@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** gazetteer PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (gazetteer review follow-up)
+- **Next action:** transliteration PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (Old Romanian alphabets)
 
 ## Phase overview
 
@@ -272,6 +272,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Transliteration start | Reviewer decisions: text stays as written and a modern Latin reading is shown beside it (grey); a small letter palette for typing; mixed words: "Шtefan" reads "Ștefan" (the reviewer reads modern Cyrillic, not the archaic letters, so the palette shows each letter's reading). Implemented as: in a word with Latin letters, Cyrillic look-alikes are read as Latin, the period's own letters by sound. Transliteration is used only in `searchKey()` and for display; stored keys refreshed once (`refreshKeys`, device setting `evidenceKeyVersion`), search index schema 2. No database change | Reviewer answers 2026-12-15 | Replace the text by its Latin form; transliterate only for display; no palette |
 | 2026-12-15 | Gazetteer start | Reviewer decisions: places from Wikidata + GeoNames (GeoNames with the reviewer's own user name, for villages Wikidata lacks); place texts linked by suggestion and confirmation; the tree's places use the same gazetteer (replacing the context lanes' own matches); church hierarchy by hand. A record's place link is a user assertion superseding the place assertion (`normalizedValue: { placeId }`), so history is kept and no database change is needed. Live check: Wikidata gives Cluj's names over time (Cluj until 1974, Cluj-Napoca after; Kolozsvár, Klausenburg), parents Kolozs/Cluj County with dates; import takes 7–15 s per place the first time | Reviewer answers 2026-12-15 | Wikidata only; automatic links |
 | 2026-12-15 | Gazetteer review | Context lanes keep linking places by themselves (suggestions); lane height grows with periods, drag to resize, double-click for automatic. No mahalale as places. GeoNames confirmed by the reviewer (Bucoveni → Buftea) | Reviewer answers on PR #18 | Fixed height; drag only; auto only |
 | 2026-11-20 | Phase 7/7b questions | Ranking kept (names 3×, variants 2×, sound-alikes less). A year range keeps undated text, marked "undated", after the dated hits ("only dated" excludes it). A Name variants screen (list, filter, add, remove; removing drops the search index so it rebuilds). When Transkribus text arrives and there is no reading, Review text offers "Start my reading from the Transkribus text" (one click; `startReading` takes a chosen transcription). Search quality on real documents and matching of a real Transkribus export stay to be judged on the reviewer's data | Reviewer answers 2026-11-20 | Exclude undated text; variants only from Matches; start the reading automatically |
@@ -331,6 +332,22 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - Link a stamp / margin-note record to the main entry's record ("this stamp is about that child"), e.g. as an assertion relating the two subjects.
 
 ## Phase reports
+
+### Transliteration report (Old Romanian alphabets)
+- **Built:** Romanian Cyrillic and the transitional alphabet are read as modern Romanian where Meridian compares or shows text; the text as written is never changed.
+  - *T1* `src/evidence/domain/transliterate.js` (pure): one letter table (`LETTERS`, with reading, note, archaic flag) for the transliterator and the palette; `toLatin`, `hasOldScript`. Context rules for г/к/ч/џ before e/i, ъ/ь silent at word end, ꙟ → îm before б/п, оу → u, titlo marks dropped, case kept. Mixed words: look-alikes read as Latin, the period's letters by sound (Шtefan → Ștefan, Рopescu → Popescu).
+  - *T2* `searchKey()` transliterates first, so search (documents and queries), Daitch–Mokotoff, Matches profiles and blocking, place and persona name keys, name variants, the gazetteer and the context lanes all treat the scripts as one. `refreshKeys` (`src/evidence/maintenance.js`) recomputes stored keys once at app start (only rows with Cyrillic; `rekeyPersonas`, `rekeyNames`, `rekey` on the stores; evidence values untouched, I1). `INDEX_SCHEMA_VERSION` 1 → 2, so the index rebuilds once.
+  - *T3* `<LatinHint>`: the grey Latin reading beside names, places and values in Records, Matches, People, Search (names and a line under the snippet), Places and a fact's evidence. Review text: a **Latin reading** pane (on by default) under the transcription and the modern reading.
+  - *T4* `<OldLetters>`: the **ꙟ** palette (old letters, then Cyrillic; each with its reading; Shift+click for the capital) types at the cursor of the last text box, which keeps the focus; on the hand-entry form, the search box, name variants, Places and Review text. It opens towards the side of the window with room.
+- **IndexedDB:** no version change. One device setting (`evidenceKeyVersion`).
+- **Docs:** evidence model (*Old Romanian alphabets*), user guide (same title), README, plan backlog (transliteration and gazetteer struck).
+- **Tests:** 603 → **612** (`transliterate.test.js`: readings, mixed words, keys and DM codes equal across scripts, `refreshKeys` once, search across scripts; `oldScriptUi.test.jsx`: palette, hint, Matches proposes a Latin tree person for a Cyrillic persona). Build passes.
+- **Real browser** (dev server; network services blocked): a Cyrillic baptism page and record seeded with keys in the old form and the refresh setting removed; before reload `findPersonasByName("Ioan Popescu")` found 0, after reload 1 and the setting is 2. The palette typed "Іѡан" into the search box (Shift for І) and found the page; **Ioan Popescu** and **Gheorghe Ploești** found it too; the grey readings show under the snippet and after the people. Review text → Transcription shows the Latin pane "În anul 1838 s'au botezat Ioan, fiul lui Gheorghe Popescu din Ploești". Found and fixed: the palette ran past the right edge of the search bar and pushed the section sideways. No page errors.
+- **Limitations:**
+  - The reading is letter by letter: old spellings stay old (Плоещи → *Ploești*, not *Ploiești*; ѫ and ы both → î where modern spelling may use â). A Latin search with today's spelling finds such words only through a name variant, a place link, or a close sound-alike.
+  - The rules are for Romanian usage; Church Slavonic passages are transliterated the same way and will read oddly.
+  - Typing slips with look-alikes in an all-Cyrillic word (e.g. a Latin "o" in a Cyrillic word) are read by sound, which is right for such words.
+- **Questions for the reviewer:** (a) should Search also try the modern spelling of common old forms (ea/ia, oe/oi, î/â)? It would widen matches, with some false hits; (b) is the default on for the Review text Latin pane right?
 
 ### Place gazetteer report (after the context lanes)
 - **Built:** one place list (the Phase 3 place model, filled at last) for records, the tree and the context lanes.
@@ -836,3 +853,4 @@ Template for each phase:
 | 2026-11-09 | Review follow-up | see git log | P2/P3 reviewer answers applied: region corrections + containment, duplicate flagging, decision events, one-hop name variants (266 tests, IndexedDB v5); replace reading and place-hierarchy rule confirmed. |
 | 2026-12-15 | Gazetteer G1-G4 | see git log | Place gazetteer: import (Wikidata, GeoNames, by hand), linking with suggestions, context lanes on the gazetteer, Places section, merge (598 tests); PR opened. |
 | 2026-12-15 | Gazetteer review follow-up | see git log | Context lanes grow with their periods, drag to resize; answers recorded (603 tests). |
+| 2026-12-15 | Transliteration T1-T5 | see git log | Old Romanian alphabets: transliterated keys, Latin reading beside the text, letter palette, one-time key refresh (612 tests); PR opened. |

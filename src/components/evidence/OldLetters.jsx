@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { LETTERS } from "../../evidence/domain/transliterate.js";
 
@@ -26,15 +26,24 @@ export function insertAtCursor(el, text) {
   return true;
 }
 
+const PANEL = 420;   // the palette's width in pixels
 const keep = (e) => e.preventDefault();   // a mousedown that keeps the focus in the text box
 
 export default function OldLetters({ label = "Old Romanian letters" }) {
   const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
+  const [alignRight, setAlignRight] = useState(false);
+  const anchor = useRef(null);
+  const toggle = () => {   // open towards the side with room, so the palette never runs off the window
+    const r = anchor.current?.getBoundingClientRect();
+    if (r && typeof window !== "undefined") setAlignRight(r.left + PANEL > window.innerWidth - 8);
+    setOpen(!open);
+  };
   const type = (l, upper) => { if (!insertAtCursor(lastField, upper ? l.up : l.ch)) setMsg("Click in a text box first."); else setMsg(""); };
   const group = (title, list) => (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 2, alignItems: "flex-end" }}>
-      <span style={{ font: "600 9px Archivo, sans-serif", color: C.inkSoft, width: 62 }}>{title}</span>
+    <div>
+      <div style={{ font: "600 9.5px Archivo, sans-serif", color: C.inkSoft, marginBottom: 2 }}>{title}</div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
       {list.map((l) => (
         <button key={l.ch} type="button" onMouseDown={keep} onClick={(e) => type(l, e.shiftKey)} aria-label={`${l.ch}, reads ${l.latin}`}
           title={`${l.ch} ${l.up} — reads “${l.latin}”${l.note ? ` (${l.note})` : ""}. Shift+click: capital.`}
@@ -43,14 +52,15 @@ export default function OldLetters({ label = "Old Romanian letters" }) {
           <span style={{ font: "500 8.5px Archivo, sans-serif", color: C.inkSoft }}>{l.latin}</span>
         </button>
       ))}
+      </div>
     </div>
   );
   return (
-    <span data-testid="old-letters" style={{ position: "relative", display: "inline-block" }}>
-      <button type="button" onMouseDown={keep} onClick={() => setOpen(!open)} aria-expanded={open} aria-label={label} title={`${label}: type Cyrillic and transitional-alphabet letters`}
+    <span ref={anchor} data-testid="old-letters" style={{ position: "relative", display: "inline-block" }}>
+      <button type="button" onMouseDown={keep} onClick={toggle} aria-expanded={open} aria-label={label} title={`${label}: type Cyrillic and transitional-alphabet letters`}
         style={{ ...btnStyle(open), padding: "0 6px", font: "500 13px Georgia, serif" }}>ꙟ</button>
       {open && (
-        <div role="group" aria-label={label} style={{ position: "absolute", zIndex: 30, top: "100%", left: 0, marginTop: 2, width: 470, padding: 6, background: C.paperHi, border: `1px solid ${C.rule}`, borderRadius: 4, boxShadow: "0 4px 14px rgba(0,0,0,.12)", display: "grid", gap: 4 }}>
+        <div role="group" aria-label={label} style={{ position: "absolute", zIndex: 30, top: "100%", ...(alignRight ? { right: 0 } : { left: 0 }), marginTop: 2, width: PANEL, maxWidth: "calc(100vw - 16px)", boxSizing: "border-box", padding: 6, background: C.paperHi, border: `1px solid ${C.rule}`, borderRadius: 4, boxShadow: "0 4px 14px rgba(0,0,0,.12)", display: "grid", gap: 4 }}>
           {group("Old letters", LETTERS.filter((l) => l.archaic || ["ъ", "ь", "ы"].includes(l.ch)))}
           {group("Cyrillic", LETTERS.filter((l) => !l.archaic && !["ъ", "ь", "ы"].includes(l.ch)))}
           <span style={{ font: "400 10px Archivo, sans-serif", color: C.inkSoft }}>Click a letter to type it where your cursor is; Shift+click for the capital. The small caption is how it reads.</span>
