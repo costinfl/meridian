@@ -95,11 +95,18 @@ Conclusions stay in the existing project object so the timeline, GEDCOM and bund
 
 | Entity (store) | Represents | Key fields |
 | --- | --- | --- |
-| Place (`evPlaces`) | Settlement, parish or administrative unit | kind, coordinates, GeoNames and Wikidata ids |
+| Place (`evPlaces`) | Settlement, parish or administrative unit | kind, coordinates, GeoNames and Wikidata ids, mergedInto (set when merged into another place) |
 | PlaceName (`evPlaceNames`) | One name of a place | placeId, name, language, valid from, valid to |
 | PlaceParent (`evPlaceParents`) | Position in a hierarchy at a time | childId, parentId, hierarchy (civil or church), valid from, valid to |
 
 A place has at most one parent per hierarchy at any moment (decision, 2026-11-09): overlapping parents are rejected. Where sources disagree, the researcher picks one parent or splits the dates and records the disagreement in notes; competing parent claims are not modelled.
+
+**The gazetteer** (2026-12-15). Places are reference data of the library, imported from Wikidata (names in ro/hu/de/en/la with their dates, official names over time, coordinates, the units above with their dates, imported up to the country, at most 6 levels) or GeoNames (villages Wikidata lacks; its administrative chain is joined to the Wikidata places with the same GeoNames id), or entered by hand (a parish in the church hierarchy). Places, names and parent edges can be edited; a merge never deletes: the merged place keeps its row with `mergedInto` and leaves the lists, and what pointed at it moves to the place kept.
+
+**Place links.** A place as written stays text; which gazetteer place it is, is a decision:
+- *Records and personas*: linking the text of an `event.place`, `birth.place`, `death.place` or `residence` assertion adds a user-entered, confirmed assertion with the same `originalValue` and `normalizedValue: { placeId }` that supersedes it (I1: the old one stays; a proposed value is thereby also confirmed). Readers take a record's place from that link (else `record.placeId`): search (place filter, up the hierarchy), the graph (AT) and matching.
+- *The tree*: `project.settings.placeLinks` maps a folded place text (first part before a comma) to a placeId or `"none"`; `placeLinkAuto` marks the links the context lanes made by themselves (suggestions: not used by matching until confirmed); `placeSkips` lists texts set aside as "not a place". The context lanes read the Wikidata item of the linked place; the older `settings.contextPlaces` are moved into the gazetteer once.
+- Suggestions (never applied without the researcher): places named so at the record's date first, then at any time; raised when the place lies in the area of places already linked from the same source. Matching compares two linked places through the gazetteer (the same place, or one inside the other, agrees; blocking also keeps two places with a common parent).
 | NameVariant (`evNameVariants`) | A spelling/language pair a person has entered (Ioan – Ion) | canonical form, variant, language, origin (manual or learned from confirmed links) |
 
 - NameVariant pairs are statements about spelling, **not** about identity: search expands a name by its directly paired spellings only (one hop, either direction), never transitively, and a pair never links two personas. Whether two people are the same is a PersonaLink decision.

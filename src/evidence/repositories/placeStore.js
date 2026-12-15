@@ -11,6 +11,24 @@ const PLACES = "evPlaces", NAMES = "evPlaceNames", PARENTS = "evPlaceParents";
  * Places, the names they carried over time, and where they sat in the civil and church hierarchies
  * over time. Queries take a `when`: ISO date ("1885-03-01"), FuzzyDate, day number or [fromDay, toDay].
  */
+// one parent per child, hierarchy and moment; no cycles (the child must not already be an ancestor of the new parent)
+async function checkEdge(o, edge, ignoreId, parentEdges) {
+  const { childId, parentId, hierarchy } = edge;
+  for (const e of await parentEdges(o, childId, hierarchy)) {
+    if (e.id !== ignoreId && intervalsOverlap(e, edge)) throw new EvidenceError("conflict", `place already has a ${hierarchy} parent during that period`);
+  }
+  const range = [edge.fromDay, edge.toDay];
+  const seen = new Set([parentId]);
+  const stack = [parentId];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const e of await parentEdges(o, cur, hierarchy, range)) {
+      if (e.parentId === childId) throw new EvidenceError("invariant", "hierarchy would contain a cycle");
+      if (!seen.has(e.parentId)) { seen.add(e.parentId); stack.push(e.parentId); }
+    }
+  }
+}
+
 export function createPlaceStore(storage) {
   const checkCoords = (c) => {
     if (c == null) return null;
@@ -36,7 +54,7 @@ export function createPlaceStore(storage) {
     async updatePlace(id, patch) {
       const cur = await storage.dbGet(PLACES, id);
       if (!cur) throw notFound("Place", id);
-      const next = { ...cur, ...pick(patch, ["kind", "coordinates", "geonamesId", "wikidataId"]), updatedAt: nowIso() };
+      const next = { ...cur, ...pick(patch, ["kind", "coordinates", "geonamesId", "wikidataId", "mergedInto"]), updatedAt: nowIso() };
       requireOneOf(next.kind, PLACE_KINDS, "kind"); next.coordinates = checkCoords(next.coordinates);
       await storage.dbPut(PLACES, next);
       return next;
@@ -90,25 +108,29 @@ export function createPlaceStore(storage) {
       await storage.dbTransact([PARENTS, PLACES], "readwrite", async (o) => {
         if (!(await o.get(PLACES, childId))) throw notFound("Place", childId);
         if (!(await o.get(PLACES, parentId))) throw notFound("Place", parentId);
-        // one parent per child, hierarchy and moment
-        for (const e of await parentEdges(o, childId, hierarchy)) {
-          if (intervalsOverlap(e, edge)) throw new EvidenceError("conflict", `place already has a ${hierarchy} parent during that period`);
-        }
-        // no cycles: the child must not already be an ancestor of the new parent during the period
-        const range = [edge.fromDay, edge.toDay];
-        const seen = new Set([parentId]);
-        const stack = [parentId];
-        while (stack.length) {
-          const cur = stack.pop();
-          for (const e of await parentEdges(o, cur, hierarchy, range)) {
-            if (e.parentId === childId) throw new EvidenceError("invariant", "hierarchy would contain a cycle");
-            if (!seen.has(e.parentId)) { seen.add(e.parentId); stack.push(e.parentId); }
-          }
-        }
+        await checkEdge(o, edge, null, parentEdges);
         await o.add(PARENTS, edge);
       });
       return edge;
     },
+    /** Change a parent edge (another parent, other dates): the same checks as addParent. Gazetteer editing (G4). */
+    async updateParent(edgeId, patch = {}) {
+      let out;
+      await storage.dbTransact([PARENTS, PLACES], "readwrite", async (o) => {
+        const cur = await o.get(PARENTS, edgeId);
+        if (!cur) throw notFound("PlaceParent", edgeId);
+        const next = { ...cur, ...pick(patch, ["parentId", "validFrom", "validTo"]) };
+        Object.assign(next, intervalOf(next.validFrom, next.validTo));
+        if (next.childId === next.parentId) throw invalid("a place cannot be its own parent");
+        if (!(await o.get(PLACES, next.parentId))) throw notFound("Place", next.parentId);
+        await checkEdge(o, next, edgeId, parentEdges);
+        await o.put(PARENTS, next);
+        out = next;
+      });
+      return out;
+    },
+    /** Remove a parent edge (reference data you edit, not evidence). */
+    removeParent: (edgeId) => storage.dbTransact([PARENTS], "readwrite", (o) => o.delete(PARENTS, edgeId)),
     parentEdgesOf: (childId) => storage.dbGetAllByIndex(PARENTS, "byChild", childId),
     /** The parent place at `when` (null if none). */
     async parentAt(placeId, when, hierarchy = "civil") {

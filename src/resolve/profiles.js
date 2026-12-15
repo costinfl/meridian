@@ -5,6 +5,10 @@
 import { prepareRecords, recordPart } from "../graph/projection.js";
 import { nameTokens, dmCodesOfName, searchKey } from "../evidence/domain/normalize.js";
 import { fromStatedAge, toJdn } from "../evidence/domain/fuzzyDate.js";
+import { linkedPlaceId } from "../evidence/domain/placeLink.js";
+
+/** The key of a place text in project.settings.placeLinks (folded, first part before a comma; as the context lanes). */
+export const placeLinkKey = (text) => searchKey(String(text ?? "").split(",")[0]);
 
 export const YEAR_DAYS = 365.2425;
 const years = (n) => Math.round(n * YEAR_DAYS);
@@ -88,7 +92,7 @@ export function personaProfiles(snapshot) {
       base.set(p.id, {
         id: p.id, recordId: rec.id, kind: rec.kind, role: p.role, nameAsWritten: p.nameAsWritten, name, occupations: occupation ? [occupation] : [],
         given: n.given, surnames: n.surnames, tokens: n.tokens, sex, birth, death, alive,
-        placeId: rec.placeId ?? null, places, usesProposed: proposed, relatives: [], others: personas.filter((x) => x.id !== p.id).map((x) => x.id),
+        placeId: part.record.placeId ?? null, placeIds: [...new Set([part.record.placeId, linkedPlaceId(pick("residence")), linkedPlaceId(pick("birth.place"))].filter(Boolean))], places, usesProposed: proposed, relatives: [], others: personas.filter((x) => x.id !== p.id).map((x) => x.id),
         _as: as,
       });
     }
@@ -140,7 +144,9 @@ export function personaProfiles(snapshot) {
  * { parents, spouses, children (ids), linkedPersonaIds (accepted) }. Names of accepted personas are added as
  * alternative names, so a person known as "Ioan" in one record and "Iohannes" in another matches both.
  */
-export function personProfiles({ people = [], families = [], links = [], personaProfiles: pp = new Map(), displayName = (p) => p.name ?? "" }) {
+export function personProfiles({ people = [], families = [], links = [], personaProfiles: pp = new Map(), displayName = (p) => p.name ?? "", placeLinks = {} }) {
+  // a tree place text linked to a gazetteer place (project.settings.placeLinks: folded text -> placeId | "none")
+  const placeIdOf = (text) => { const id = text ? placeLinks[placeLinkKey(text)] : null; return id && id !== "none" ? id : null; };
   const byId = new Map(people.map((p) => [p.id, p]));
   const parents = new Map(), children = new Map(), spouses = new Map();
   const add = (m, k, v) => { if (!m.has(k)) m.set(k, []); if (!m.get(k).includes(v)) m.get(k).push(v); };
@@ -176,6 +182,7 @@ export function personProfiles({ people = [], families = [], links = [], persona
     out.set(p.id, {
       id: p.id, name, given, surnames, tokens, sex: SEX_OF[p.sex] ?? null, birth, death, birthFrom,
       places: [p.birth?.place, p.death?.place].filter(Boolean),
+      placeIds: [...new Set([p.birth?.place, p.death?.place, ...(p.events ?? []).map((e) => e.place), ...(p.periods ?? []).map((e) => e.place)].map(placeIdOf).filter(Boolean))],
       occupations: (p.periods ?? []).map((r) => r.label).filter(Boolean),
       parents: parents.get(p.id) ?? [p.fatherId, p.motherId].filter((x) => x && byId.has(x)),
       spouses: spouses.get(p.id) ?? (p.spouseIds ?? []).filter((x) => byId.has(x)),

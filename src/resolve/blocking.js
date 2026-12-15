@@ -6,6 +6,7 @@
 //   persona <-> persona: two such personas from different records (to group records of one unknown person).
 import { dmCodesOfName, searchKey } from "../evidence/domain/normalize.js";
 import { YEAR_DAYS } from "./profiles.js";
+import { placeIdsRelate } from "./compare.js";
 
 export const DEFAULT_BLOCKING = { marginYears: 10, place: false };
 
@@ -45,13 +46,9 @@ export function datesCompatible(a, b, marginYears = DEFAULT_BLOCKING.marginYears
 const tokensOf = (places) => new Set(places.flatMap((p) => searchKey(p).split(" ").filter((t) => t.length >= 3)));
 /** Places: unknown on either side = compatible; same place id, a parent of the other, or a shared word = compatible. */
 export function placesCompatible(a, b, placeAncestors = new Map()) {
-  if (a.placeId && b.placeId) {
-    if (a.placeId === b.placeId) return true;
-    const up = (id) => placeAncestors.get(id) ?? new Set();
-    if (up(a.placeId).has(b.placeId) || up(b.placeId).has(a.placeId)) return true;
-    for (const x of up(a.placeId)) if (up(b.placeId).has(x)) return true;
-  }
-  if (!a.places?.length || !b.places?.length) return !(a.placeId && b.placeId);
+  const ia = a.placeIds?.length ? a.placeIds : a.placeId ? [a.placeId] : [], ib = b.placeIds?.length ? b.placeIds : b.placeId ? [b.placeId] : [];
+  if (ia.length && ib.length) return placeIdsRelate(ia, ib, placeAncestors, { sharedParent: true });
+  if (!a.places?.length || !b.places?.length) return true;
   const ta = tokensOf(a.places);
   for (const t of tokensOf(b.places)) if (ta.has(t)) return true;
   return false;

@@ -4,6 +4,8 @@ import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-li
 import { IDBFactory } from "fake-indexeddb";
 import { useContextLanes } from "../hooks/useContextLanes.js";
 import { createProject } from "../models/project.js";
+import { freshStorage } from "./evidenceHelpers.js";
+import { createEvidenceLibrary } from "../evidence/index.js";
 
 afterEach(() => { cleanup(); window.history.pushState({}, "", "/"); });
 
@@ -23,15 +25,18 @@ function fakeWikidata() {
   };
 }
 
-function Harness({ initial, wikidata }) {
+function Harness({ initial, wikidata, library = createEvidenceLibrary(freshStorage()) }) {
   const [project, setProject] = useState(initial);
-  const ctx = useContextLanes({ project, people: project.people, storage: null, updateProject: (fn) => setProject((p) => fn(p)), wikidata, debounceMs: 0 });
+  const [lib] = useState(library);
+  const ctx = useContextLanes({ project, people: project.people, storage: null, library: lib, updateProject: (fn) => setProject((p) => fn(p)), wikidata, debounceMs: 0 });
   return (
     <div>
       <button onClick={() => setProject((p) => ({ ...p, settings: { ...p.settings, ctxNotablePeople: !p.settings.ctxNotablePeople } }))}>people</button>
       <button onClick={() => ctx.refresh()}>refresh</button>
       {ctx.lanes.map((l) => <div key={l.id} data-testid={`lane-${l.id}`}>{l.chips.map((c) => `[${c.label}]`).join("")} {l.items.map((i) => `${i.kind === "person" ? "*" : ""}${i.label}@${i.opacity}`).join("|")}</div>)}
-      <output data-testid="resolved">{JSON.stringify(project.settings.contextPlaces ?? {})}</output>
+      <output data-testid="resolved">{JSON.stringify(ctx.resolved)}</output>
+      <output data-testid="settings">{JSON.stringify({ placeLinks: project.settings.placeLinks, placeLinkAuto: project.settings.placeLinkAuto, contextPlaces: project.settings.contextPlaces })}</output>
+      {Object.keys(ctx.resolved).map((k) => <button key={k} onClick={() => ctx.choose(k, ctx.resolved[k].placeId)}>{`confirm ${k}`}</button>)}
       <output data-testid="loading">{String(ctx.loading)}</output>
     </div>
   );
@@ -43,7 +48,7 @@ describe("Context lanes looked up from the board (B3)", () => {
     const initial = { ...createProject("T"), people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Cluj" }, death: { year: 1950 } }] };
     render(<Harness initial={initial} wikidata={wd} />);
     await waitFor(() => expect(screen.getByTestId("lane-local").textContent).toMatch(/\[Cluj-Napoca\].*Cluj bombing@1/));
-    expect(JSON.parse(screen.getByTestId("resolved").textContent)).toMatchObject({ cluj: { qid: "Q100188", auto: true } });
+    expect(JSON.parse(screen.getByTestId("resolved").textContent)).toMatchObject({ cluj: { qid: "Q100188", label: "Cluj-Napoca", auto: true } });
     await waitFor(() => expect(screen.getByTestId("lane-national").textContent).toMatch(/\[Austria-Hungary\]\[Romania\].*Hungarian law@1/));
     expect(screen.getByTestId("lane-global").textContent).toMatch(/First World War@1/);
     expect(screen.getByTestId("lane-local").textContent).not.toMatch(/Săhăteni/);
@@ -88,6 +93,45 @@ describe("Context lanes looked up from the board (B3)", () => {
     expect(wd.calls.slice(before).some((c) => c[0] === "search")).toBe(false);
   });
 
+  it("places are linked in the gazetteer: found ones are suggestions until confirmed; the old matches move over once", async () => {
+    const wd = fakeWikidata();
+    const library = createEvidenceLibrary(freshStorage());
+    const initial = { ...createProject("T"), people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Cluj" }, death: { year: 1950 } }] };
+    render(<Harness initial={initial} wikidata={wd} library={library} />);
+    await waitFor(() => expect(screen.getByTestId("lane-local").textContent).toMatch(/Cluj bombing@1/));
+    const places = await library.places.listPlaces();
+    expect(places.map((p) => p.wikidataId)).toEqual(["Q100188"]);
+    let settings = JSON.parse(screen.getByTestId("settings").textContent);
+    expect(settings).toEqual({ placeLinks: { cluj: places[0].id }, placeLinkAuto: { cluj: true } });
+    fireEvent.click(screen.getByRole("button", { name: "confirm cluj" }));
+    await waitFor(() => expect(JSON.parse(screen.getByTestId("settings").textContent).placeLinkAuto).toEqual({}));
+    await waitFor(() => expect(JSON.parse(screen.getByTestId("resolved").textContent).cluj.auto).toBe(false));
+    cleanup();
+    // an older project: its matches become links (no network); "none" stays none; the same item is one place
+    const wd2 = fakeWikidata();
+    const old = { ...createProject("T", { settings: { contextPlaces: { cluj: { qid: "Q100188", label: "Cluj-Napoca", description: "municipiu", auto: false }, sahateni: "none", ploiesti: { qid: "Q172417", label: "Ploiești", auto: true } } } }),
+      people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Cluj" }, death: { year: 1950 } }] };
+    render(<Harness initial={old} wikidata={wd2} library={library} />);
+    await waitFor(() => expect(JSON.parse(screen.getByTestId("settings").textContent).contextPlaces).toBeUndefined());
+    settings = JSON.parse(screen.getByTestId("settings").textContent);
+    expect(settings.placeLinks).toMatchObject({ cluj: places[0].id, sahateni: "none" });
+    expect(settings.placeLinkAuto).toEqual({ ploiesti: true });
+    expect((await library.places.listPlaces()).map((p) => p.wikidataId).sort()).toEqual(["Q100188", "Q172417"]);
+    await waitFor(() => expect(screen.getByTestId("lane-local").textContent).toMatch(/Cluj bombing@1/));
+    expect(wd2.calls.some((c) => c[0] === "search")).toBe(false);                     // nothing looked up again
+  });
+
+  it("a place without a Wikidata item (GeoNames, by hand) shows its chip and is not looked up", async () => {
+    const wd = fakeWikidata();
+    const library = createEvidenceLibrary(freshStorage());
+    const village = await library.places.createPlace({ kind: "settlement" });
+    await library.places.addName({ placeId: village.id, name: "Sohodol", language: "ro" });
+    const initial = { ...createProject("T", { settings: { placeLinks: { sohodol: village.id } } }), people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Sohodol" }, death: { year: 1950 } }] };
+    render(<Harness initial={initial} wikidata={wd} library={library} />);
+    await waitFor(() => expect(screen.getByTestId("lane-local").textContent).toMatch(/\[Sohodol\]/));
+    await waitFor(() => expect(wd.calls.map((c) => c[0])).toEqual(["global"]));
+  });
+
   it("Built-in only makes no calls", async () => {
     const wd = fakeWikidata();
     const initial = { ...createProject("T", { settings: { ctxSource: "builtin" } }), people: [{ id: "a", name: "Ion", birth: { year: 1850, place: "Ploiești" }, death: { year: 1920 } }] };
@@ -120,5 +164,30 @@ describe("Context lanes on the timeline (B3)", () => {
     const panel = await screen.findByTestId("places-panel");
     expect(within(panel).getAllByTestId("place-row").length).toBeGreaterThanOrEqual(2);
     expect(panel.textContent).toMatch(/Built-in only: nothing is looked up/);
+  });
+
+  it("a context lane grows with its periods; drag its bottom edge to resize, double-click for automatic (gazetteer review)", async () => {
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    await screen.findByTestId("ctx-chips-local");
+    const track = () => document.querySelector('[data-lane="ctx:global"]');
+    const auto = parseFloat(track().style.height);
+    expect(auto).toBeGreaterThanOrEqual(56);
+    // the periods drawn never reach the dots row
+    const handle = screen.getByTestId("ctx-resize-global");
+    fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientY: 160, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientY: 160, pointerId: 1 });
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(Math.min(auto + 60, 56 + 12 * 15)));
+    // smallest: what does not fit is counted
+    fireEvent.pointerDown(handle, { clientY: 300, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientY: 0, pointerId: 1 });
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(56));
+    if (auto > 56) expect(within(track()).getByTestId("ctx-more").textContent).toMatch(/^\+\d+ more$/);
+    // keys, then double-click: automatic again
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(71));
+    fireEvent.doubleClick(handle);
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(auto));
   });
 });

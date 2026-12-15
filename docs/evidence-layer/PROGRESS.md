@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** reviewer: review the PR settling the Phase 7/7b questions.
-- **Last updated:** 2026-11-20 (Phase 7/7b questions settled)
+- **Next action:** gazetteer PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (gazetteer review follow-up)
 
 ## Phase overview
 
@@ -272,6 +272,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Gazetteer start | Reviewer decisions: places from Wikidata + GeoNames (GeoNames with the reviewer's own user name, for villages Wikidata lacks); place texts linked by suggestion and confirmation; the tree's places use the same gazetteer (replacing the context lanes' own matches); church hierarchy by hand. A record's place link is a user assertion superseding the place assertion (`normalizedValue: { placeId }`), so history is kept and no database change is needed. Live check: Wikidata gives Cluj's names over time (Cluj until 1974, Cluj-Napoca after; Kolozsvár, Klausenburg), parents Kolozs/Cluj County with dates; import takes 7–15 s per place the first time | Reviewer answers 2026-12-15 | Wikidata only; automatic links |
+| 2026-12-15 | Gazetteer review | Context lanes keep linking places by themselves (suggestions); lane height grows with periods, drag to resize, double-click for automatic. No mahalale as places. GeoNames confirmed by the reviewer (Bucoveni → Buftea) | Reviewer answers on PR #18 | Fixed height; drag only; auto only |
 | 2026-11-20 | Phase 7/7b questions | Ranking kept (names 3×, variants 2×, sound-alikes less). A year range keeps undated text, marked "undated", after the dated hits ("only dated" excludes it). A Name variants screen (list, filter, add, remove; removing drops the search index so it rebuilds). When Transkribus text arrives and there is no reading, Review text offers "Start my reading from the Transkribus text" (one click; `startReading` takes a chosen transcription). Search quality on real documents and matching of a real Transkribus export stay to be judged on the reviewer's data | Reviewer answers 2026-11-20 | Exclude undated text; variants only from Matches; start the reading automatically |
 | 2026-11-20 | Context lanes review | (a) No county events in Local: a county (Prahova) belongs to the national level; Local stays the town. (b) Notable people of a place: a switch, on demand, off by default (born or died there, from Wikidata; looked up only while on). (c) A Refresh history button (re-fetches everything from Wikidata, keeps your place matches) | Reviewer answers on PR #16 | County events in Local; people always shown |
 | 2026-11-19 | Context lanes start | Reviewer request: Local = the places the people on the board lived in (their spans of years), National = their countries as they were at the time, Global = the same for everyone over the combined range; each place or country a toggle chip (fade in/out). Data: Wikidata plus your own events, the built-in sample as offline fallback. Checked live: Wikidata gives dated country histories for Romanian places (P17 with start/end: Ploiești Wallachia → United Principalities → Kingdom of Romania…; Cluj Austrian Empire → Austria-Hungary → Kingdom of Romania, Hungary 1940–44), so a built-in table by county is only a fallback; dated events at one town are few, so Local also shows notable things founded there; national events are queried per state within its years (fast), global by class (wars, revolutions, treaties, disasters, epidemics) and notability; the search API rate-limits bursts, so calls are spaced and cached 30 days | Reviewer request on PR #15 | A fixed sample; today's country |
@@ -329,6 +331,38 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - Link a stamp / margin-note record to the main entry's record ("this stamp is about that child"), e.g. as an assertion relating the two subjects.
 
 ## Phase reports
+
+### Place gazetteer report (after the context lanes)
+- **Built:** one place list (the Phase 3 place model, filled at last) for records, the tree and the context lanes.
+  - *G1* import (`src/gazetteer/importer.js`): from Wikidata, a place with its names (ro/hu/de/en/la, official names with their dates), coordinates, kind, and the units above it with their dates, imported up to the country (at most 6 levels; overlapping parent dates are moved a day, as the store allows one parent at a time); from GeoNames (`src/gazetteer/geonames.js`, your own user name) for villages Wikidata lacks, its chain joined to the Wikidata places with the same GeoNames id; by hand (a parish in the church hierarchy). Re-importing makes no duplicates.
+  - *G2* linking (`src/gazetteer/linking.js`): the place texts of records (event place, birth and death place, residence) and of the tree, grouped by spelling; suggestions by name at the record's date, raised near places already linked from the same source; **Link** adds a confirmed assertion with the same text and `normalizedValue: { placeId }` superseding the old one (history kept; a proposed value is thereby confirmed); tree texts are linked in `settings.placeLinks`; **Not a place** in `settings.placeSkips`. Search (place filter up the hierarchy), the graph and matching use the links: two linked places agree when one is inside the other, and blocking keeps neighbours with a common parent.
+  - *G3* context lanes: a board place resolves through its link to the place's Wikidata item. A place the lanes find by themselves is linked as a suggestion (`settings.placeLinkAuto`), confirmed in Places; matching ignores it until then. The older `settings.contextPlaces` move into the gazetteer once, without the network.
+  - *G4* **Evidence → Places**: *To link* (suggestions, Link all / per source / the tree's, Look up… on Wikidata and GeoNames with Import, Not a place, filters, a counter in the nav) and *Place list* (names over time grouped by language, parents over time with Add above and Remove, coordinates with an OpenStreetMap link, what is linked, Refresh from Wikidata, Add by hand…, Merge). **Settings & tools → GeoNames account**.
+  - Merge (`src/gazetteer/merge.js`, a user action): record links superseded, tree links, names, the places below and the ids move to the place kept; the merged place stays with `mergedInto` and leaves the lists.
+- **IndexedDB:** no version change. The place store gains `updateParent` (same checks as `addParent`) and `removeParent`, and a place may carry `mergedInto`. The search place filter also tries the name without its kind words ("Județul Dolj" finds "Dolj").
+- **Docs:** ADR-0007 extended to GeoNames; evidence model (gazetteer, place links); user guide (Places); README.
+- **Tests:** 587 → **598**. Build passes.
+- **Real browser** (dev server; Wikidata live through Node; GeoNames stand-in, as I have no user name):
+  - the sample board's lanes linked Săhăteni and Ploiești by themselves (suggestions) and showed the same chips (Săhăteni, Ploiești; Romania);
+  - with the 1866 Craiova death record added, Places listed 6 texts to link (Craiova: 4 in records; Ploiești, Săhăteni, Buzău, Mizil, Vălenii de Munte from the tree; "unknown" left out);
+  - Look up "Craiova" → Import (Wikidata, about 30 s with its county and country) → suggestion "Craiova, Dolj, România — named so in 1866" → **Link all 4**;
+  - Search "Loti" with place "Județul Dolj": 1 result, the record;
+  - Place list → Craiova: names ro/de/en/hu/la, Királyi, Kragau, Krajowa; belongs to Dolj, România; coordinates 44.333, 23.817 with a map link; 4 in records;
+  - back on the board, the same chips; no page errors (Wikidata answered 429 a few times and was retried).
+- **Known limitations:**
+  1. Wikidata gives most places their names without dates (Kolozsvár "always"); dated names come from official-name statements where Wikidata has them. You can add the years by hand.
+  2. Importing a place the first time takes 10–30 s (one query per level, spaced out for Wikidata).
+  3. GeoNames was checked against its documented answers only: the shared demo account is used up, and I have no user name.
+  4. Wikidata's name of a county may lack "Județul" ("Dolj"); search drops such words from what you type, but a place you named "Județul X" by hand is not found by "X".
+- **Review follow-up (2026-12-15, same PR #18):**
+  - **(a)** the lanes keep linking places by themselves (as suggestions). The lane height did not fit overlapping periods (fixed 56 px; a third period ran over the dots): a lane now grows with its periods (up to 6 rows, `src/context/laneLayout.js`), its bottom edge drags to resize in whole rows (↑/↓ too; kept in `settings.ctxLaneHeights`; double-click for automatic), and rows that do not fit are counted as "+N more". Browser check: sample board, Global 116 px automatic (6 rows, dots below, "+1 more"); dragged to 56 px "+11 more"; kept after reload; double-click back to 116 px; no page errors.
+  - **(b)** decided: no neighbourhoods (mahalale) as places.
+  - **(c)** GeoNames checked by the reviewer with their own user name: Bucoveni (not on Wikidata) resolved under Buftea.
+  - Tests 598 → **603**.
+- **Questions for the reviewer** (answered 2026-12-15, see the follow-up above):
+  - (a) Should the context lanes keep linking board places by themselves (as suggestions you confirm), or wait until you link them in Places?
+  - (b) A record place such as "Craiova, în casa D. Drăgoiescu, Mahalaua [Brândușa?]" is grouped and linked as Craiova; the house and neighbourhood stay in the text. Do you want neighbourhoods (mahalale) as places of their own?
+  - (c) Could you try **Look up** with your GeoNames user name on a village Wikidata lacks?
 
 ### Context lanes report (after Phase 9)
 - **Built:** the Local, National and Global lanes follow the people on the board instead of the fixed Hariton sample.
@@ -800,3 +834,5 @@ Template for each phase:
 | 2026-11-09 | Documentation | see git log | At the reviewer's request: README rewritten; user guide, development guide, architecture and docs index added (describe the app as of Phase 4). No code changes. |
 | 2026-11-09 | P4.T1-P4.T7 | see git log | Phase 4 complete (321 tests), awaiting review; PR opened. |
 | 2026-11-09 | Review follow-up | see git log | P2/P3 reviewer answers applied: region corrections + containment, duplicate flagging, decision events, one-hop name variants (266 tests, IndexedDB v5); replace reading and place-hierarchy rule confirmed. |
+| 2026-12-15 | Gazetteer G1-G4 | see git log | Place gazetteer: import (Wikidata, GeoNames, by hand), linking with suggestions, context lanes on the gazetteer, Places section, merge (598 tests); PR opened. |
+| 2026-12-15 | Gazetteer review follow-up | see git log | Context lanes grow with their periods, drag to resize; answers recorded (603 tests). |

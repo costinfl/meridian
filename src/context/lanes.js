@@ -60,7 +60,7 @@ export function lookupsFor(people, { resolved = {}, histories = {}, thisYear } =
   const history = [], placeEvents = [], placePeople = [], stateEvents = new Map();
   for (const [key, p] of places) {
     const r = resolved[key];
-    if (!r || r === "none") continue;
+    if (!r || r === "none" || !r.qid) continue;                 // a place without a Wikidata item: its chip, no lookups
     if (!histories[r.qid]) { history.push(r.qid); continue; }
     const from = decadeDown(Math.min(...p.spans.map((s) => s.from))), to = decadeUp(Math.max(...p.spans.map((s) => s.to)));
     placeEvents.push({ qid: r.qid, from, to });
@@ -86,7 +86,7 @@ const presentIn = (spans, item) => spans.some((s) => overlaps(item, s.from, s.to
 /**
  * @param {object} a
  * @param {object[]} a.people      the people on the board (focus first)
- * @param {object} a.resolved      project.settings.contextPlaces
+ * @param {object} a.resolved      from project.settings.placeLinks through the gazetteer (src/gazetteer/contextLinks.js)
  * @param {object} a.histories     { qid: placeHistory }
  * @param {object} a.fetched       { place: { qid: events }, state: { qid: events }, global: events }
  * @param {object[]} a.own         project.contextEvents

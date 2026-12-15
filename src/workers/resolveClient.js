@@ -6,6 +6,10 @@ import { findMatches } from "../resolve/run.js";
 import { currentLinks } from "../conclusions/personaLinks.js";
 import { applyMatches, matchingState } from "../conclusions/matching.js";
 import { displayName } from "../models/project.js";
+import { placeAncestorMap } from "../gazetteer/linking.js";
+
+/** Tree place links you confirmed (a place the context lanes found by themselves is only a suggestion). */
+const confirmedPlaceLinks = (settings = {}) => Object.fromEntries(Object.entries(settings.placeLinks ?? {}).filter(([k]) => !settings.placeLinkAuto?.[k]));
 
 /** The project data the matcher needs, as plain data (names already resolved: functions do not cross to a worker). */
 export function matchInputs(project, { full = false } = {}) {
@@ -14,7 +18,7 @@ export function matchInputs(project, { full = false } = {}) {
     people: (project.people ?? []).map((p) => ({ ...p, name: displayName(p) || p.name || "" })),
     families: project.families ?? [], links: currentLinks(project),
     previous: state?.mark ? { mark: state.mark, prints: state.prints ?? {} } : null, full,
-    dismissedPairs: project.matchDismissed ?? [],
+    dismissedPairs: project.matchDismissed ?? [], placeLinks: confirmedPlaceLinks(project.settings),
     ...(state?.weights ? { weights: state.weights } : {}), ...(state?.threshold ? { threshold: state.threshold } : {}),
   };
 }
@@ -52,7 +56,8 @@ export function createResolveClient({ library, useWorker = typeof Worker !== "un
  * The project passed to `apply` is the latest one (the caller's updater), so decisions made meanwhile are kept.
  */
 export async function runMatching({ library, project, client, full = false }) {
-  const inputs = matchInputs(project, { full });
+  // places linked to the gazetteer compare through it (a village matches its county); a Map of Sets crosses to the worker
+  const inputs = { ...matchInputs(project, { full }), placeAncestors: await placeAncestorMap(library).catch(() => new Map()) };
   const run = await library.runs.startRun({ processor: "entity-resolution", processorVersion: "1", parameters: { scope: inputs.previous && !full ? "changed" : "all", weights: inputs.weights ?? null, threshold: inputs.threshold ?? null } });
   try {
     const result = await (client ?? createResolveClient({ library, useWorker: false })).find(inputs);

@@ -95,9 +95,11 @@ The three lanes at the top follow the people on the board (the focus person and 
 - **National**: the history of the countries those places belonged to **at the time**: Ploiești was in the Principality of Wallachia until 1859, the United Principalities until 1881, then the Kingdom of Romania; Cluj was in Austria-Hungary until 1918. States of one line (Wallachia → … → Romania) make one chip.
 - **Global**: the world's wars, revolutions, treaties, disasters and epidemics over the combined lifetimes on the board.
 
+A lane grows with its overlapping periods (wars, epidemics, regimes), up to six rows; what does not fit is counted as **+N more** at the right (hover for the list). Drag a lane's **bottom edge** to make it taller or shorter (or focus the edge and use ↑/↓); the height is kept in the project. **Double-click** the edge to go back to the automatic height.
+
 Each place or country is a **chip** in the lane's header; click it to fade its events (click again to bring them back). Events from the years when nobody on the board was there are dimmed: a protest in Cluj shows clearly only for the years someone on the board lived in Cluj. Hover a dot for its label when there is no room to write it.
 
-**Places** (in the Local header) shows how each place was matched on Wikidata and the countries it belonged to; **Change…** picks another match, **None** keeps it off Wikidata. In research mode, click a context lane to add **your own context event** (or drag for a period) and choose its place or country; your events are drawn in the focus colour.
+**Places** (in the Local header) shows how each place was matched on Wikidata and the countries it belonged to; **Change…** picks another match, **None** keeps it off Wikidata. A place found automatically is a suggestion: **Confirm** makes it yours (matching then uses it too). The places go into your place list (**Evidence → Places**), shared with your records. In research mode, click a context lane to add **your own context event** (or drag for a period) and choose its place or country; your events are drawn in the focus colour.
 
 **Notable people.** In **Places**, tick **Show notable people of these places** to see people born or who died in the places on the board, as a ☆ at their birth (hover for the name and years). It is off by default and looked up only while it is on; the first time can take a couple of minutes for a large town.
 
@@ -366,6 +368,15 @@ Instead of exporting from Transkribus, Meridian can send a page to Transkribus a
 3. Open a page (Documents → **Review text**) and click **Read with Transkribus**. You see what will be sent (the page image, the model) and confirm; Transkribus counts it against your plan's credits.
 
 The text arrives as a new **Transkribus** transcription with positioned lines, exactly as with an imported export. Your account must include the Transkribus processing API (Scholar plan or above). Meridian talks to Transkribus directly from your browser; nothing goes through another server.
+
+### Places: one place list for records, tree and context
+
+**Places** (on the Evidence page; the number beside it counts the place texts not linked yet) links each place as written to a place of your **place list**. A place knows its names over time (Cluj until 1974, then Cluj-Napoca; Kolozsvár, Klausenburg) and what it belonged to at each time (Kolozs County in Austria-Hungary until 1918, then Cluj County in Romania), so a search for a county finds its villages, and Matches knows that "Craiova" and "Craiova, jud. Dolj" are one place.
+
+- **To link** lists every place text of your records (event places, where people lived) and of your tree, grouped by spelling, with where it comes from. Meridian suggests places with that name **at the record's date** (and at other times, lower), and puts first those near places you already linked from the same register. **Link all 4** links them; when they come from several sources you link **the 3 from** one source at a time, and the tree's on their own. **Look up…** searches Wikidata (and GeoNames, if you set your user name) and **Import** adds the place with the places above it; it then shows among the suggestions. **Not a place** sets a text aside (**Bring back** undoes it).
+- Linking a record's place adds your decision beside the text as written (the text is never changed); if the place was only proposed by the AI, linking it also confirms it.
+- **Place list** finds a place by any of its names. Open one to see its names (with language and years), what it belongs to (civil and church), its coordinates with a map link, and what is linked to it. **Add name** and **Add above** (with years) correct or complete it; **Remove** takes a wrong parent away; **Refresh from Wikidata** fetches what Wikidata has now. **Add by hand…** adds a place Wikidata and GeoNames lack, for example a parish under its church (hierarchy **church**: church hierarchies are entered by hand only). **Merge** joins two places that are the same: the links, names and places below move to the place you keep.
+- **GeoNames** has many villages Wikidata lacks. It needs your own free account: sign up at geonames.org, enable "free web services" on your account page, and enter the user name in **Settings & tools → GeoNames account** (kept on this device only; only place names are sent).
 
 ### Name variants
 

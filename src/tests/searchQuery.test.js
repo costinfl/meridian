@@ -85,6 +85,7 @@ describe("search queries (P7.T3)", () => {
     expect((await q("Maria", { fromYear: 1900, toYear: 1950 })).every((h) => h.undated)).toBe(true);   // the dated record is out of range
     expect((await q("Maria", { place: "Ploiești" })).length).toBe(1);
     expect((await q("Maria", { place: "Județul Prahova" })).length).toBe(1);        // the county contains the town
+    expect((await q("Maria", { place: "orașul Ploiești" })).length).toBe(1);        // kind words before the name are dropped
     expect((await q("Maria", { place: "Atlantis" }))).toEqual([]);
     expect((await q("Craiova", { sourceKinds: ["parish-register"] }))).toEqual([]);
     expect((await q("Craiova", { sourceKinds: ["civil-register"] })).length).toBeGreaterThan(0);

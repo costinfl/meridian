@@ -1,4 +1,5 @@
 import { searchKey, dmCodesOfName } from "../evidence/index.js";
+import { linkedPlaceId } from "../evidence/domain/placeLink.js";
 
 // Search documents (P7.T1): one per region that carries text or evidence. Built from a snapshot of the library
 // (library.searchIndex.snapshot()), so a full rebuild and an incremental update see exactly the same data (I7).
@@ -97,11 +98,14 @@ export async function documentOf(ctx, regionId, { placeAncestors } = {}) {
   for (const rec of records) widen(DATE_BOUNDS(rec.event));
   for (const a of assertions) if (/\.date$/.test(a.property)) widen(DATE_BOUNDS(a.normalizedValue));
 
+  // places: a record's own place id, and places linked from the region's place assertions (gazetteer links), each
+  // with the places above it at the record's date (a county finds its towns)
   const placeIds = new Set();
-  for (const rec of records) {
-    if (!rec.placeId) continue;
-    placeIds.add(rec.placeId);
-    if (placeAncestors) for (const p of await placeAncestors(rec.placeId, rec.event)) placeIds.add(p.id);
+  const when = records.find((r) => r.event)?.event ?? null;
+  const direct = [...records.map((r) => r.placeId).filter(Boolean), ...assertions.map(linkedPlaceId).filter(Boolean)];
+  for (const id of new Set(direct)) {
+    placeIds.add(id);
+    if (placeAncestors) for (const p of await placeAncestors(id, when)) placeIds.add(p.id);
   }
 
   const page = ctx.pageById.get(region.pageId) ?? null;

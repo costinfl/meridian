@@ -92,13 +92,22 @@ export function compareSex(p, q) {
   return p.sex === q.sex ? { value: 1, veto: null } : { value: 0, veto: "different sex" };
 }
 
+/** Place ids of a profile (a record's place, a linked residence or birth place; a tree person's linked places). */
+const idsOf = (x) => (x.placeIds?.length ? x.placeIds : x.placeId ? [x.placeId] : []);
+/** Two sets of gazetteer places: the same place, one inside the other, or (loosely) a shared place above both. */
+export function placeIdsRelate(a, b, placeAncestors = new Map(), { sharedParent = false } = {}) {
+  const up = (id) => placeAncestors.get(id) ?? new Set();
+  for (const x of a) for (const y of b) {
+    if (x === y || up(x).has(y) || up(y).has(x)) return true;
+    if (sharedParent) for (const z of up(x)) if (up(y).has(z)) return true;
+  }
+  return false;
+}
+
 /** Places: 1 when the same place (or one inside the other, or a shared word), 0.3 when both are known and differ, else unknown. */
 export function comparePlaces(p, q, placeAncestors = new Map()) {
-  if (p.placeId && q.placeId) {
-    if (p.placeId === q.placeId) return 1;
-    const up = (id) => placeAncestors.get(id) ?? new Set();
-    if (up(p.placeId).has(q.placeId) || up(q.placeId).has(p.placeId)) return 1;
-  }
+  const ia = idsOf(p), ib = idsOf(q);
+  if (ia.length && ib.length) return placeIdsRelate(ia, ib, placeAncestors) ? 1 : 0.3;   // both linked to the gazetteer: decided by it
   if (!p.places?.length || !q.places?.length) return null;
   const words = (ps) => new Set(ps.flatMap((x) => x.toLowerCase().normalize("NFD").replace(/\p{M}+/gu, "").split(/[^\p{L}]+/u).filter((t) => t.length >= 3)));
   const a = words(p.places);

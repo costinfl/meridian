@@ -81,6 +81,46 @@ export function createWikidata({ fetchImpl = (...a) => fetch(...a), cache = null
       add(born, "born"); add(died, "died");
       return [...by.values()].map((x) => ({ ...x, how: [...x.how] })).sort((a, b) => b.links - a.links).slice(0, 15);
     }),
+    /**
+     * Everything the gazetteer keeps about a place (Gazetteer G1): names (labels in ro/hu/de/en/la, Hungarian and German
+     * aliases — the historical names of Transylvanian places, e.g. Klausenburg — and official
+     * names with their dates), coordinates, kinds (P31 labels), civil parents (P131 with dates), GeoNames ids.
+     */
+    placeDetails: (qid) => cached(`wd:details:${qid}`, async () => {
+      const LANGS = '"ro","hu","de","en","la"';
+      const rows = await sparql(`SELECT ?kind ?l ?alias ?off ?offS ?offE ?coord ?typeLabel ?parent ?parentLabel ?ps ?pe ?gn WHERE {
+        { wd:${qid} rdfs:label ?l FILTER(LANG(?l) IN (${LANGS})) BIND("label" AS ?kind) }
+        UNION { wd:${qid} skos:altLabel ?alias FILTER(LANG(?alias) IN ("hu","de")) BIND("alias" AS ?kind) }
+        UNION { wd:${qid} p:P1448 ?os. ?os ps:P1448 ?off. FILTER(LANG(?off) IN (${LANGS})) OPTIONAL { ?os pq:P580 ?offS } OPTIONAL { ?os pq:P582 ?offE } BIND("official" AS ?kind) }
+        UNION { wd:${qid} wdt:P625 ?coord BIND("coord" AS ?kind) }
+        UNION { wd:${qid} wdt:P31 ?type BIND("type" AS ?kind) }
+        UNION { wd:${qid} p:P131 ?st. ?st ps:P131 ?parent. OPTIONAL { ?st pq:P580 ?ps } OPTIONAL { ?st pq:P582 ?pe } BIND("parent" AS ?kind) }
+        UNION { wd:${qid} wdt:P1566 ?gn BIND("geonames" AS ?kind) }
+        SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } }`);
+      const out = { qid, names: [], coordinates: null, types: [], parents: [], geonamesIds: [] };
+      const addName = (lit, from = null, to = null) => {
+        const name = lit?.value, language = lit?.["xml:lang"] ?? "";
+        if (name && !out.names.some((n) => n.name === name && n.language === language && n.validFrom === from && n.validTo === to)) out.names.push({ name, language, validFrom: from, validTo: to });
+      };
+      for (const b of rows) {
+        const k = b.kind?.value;
+        if (k === "label") addName(b.l);
+        else if (k === "alias") addName(b.alias);
+        else if (k === "official") addName(b.off, b.offS?.value?.slice(0, 10) ?? null, b.offE?.value?.slice(0, 10) ?? null);
+        else if (k === "coord") { const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(b.coord?.value ?? ""); if (m) out.coordinates = { lat: Number(m[2]), lon: Number(m[1]) }; }
+        else if (k === "type" && b.typeLabel?.value) out.types.push(b.typeLabel.value);
+        else if (k === "parent" && b.parent) out.parents.push({ qid: qidOf(b.parent.value), label: b.parentLabel?.value ?? "", from: b.ps?.value?.slice(0, 10) ?? null, to: b.pe?.value?.slice(0, 10) ?? null });
+        else if (k === "geonames" && b.gn?.value) out.geonamesIds.push(b.gn.value);
+      }
+      // an official name with dates makes the undated label of the same text redundant
+      out.names = out.names.filter((n) => n.validFrom || n.validTo || !out.names.some((m) => m !== n && m.name === n.name && (m.validFrom || m.validTo)));
+      return out;
+    }),
+    /** The Wikidata item that carries a GeoNames id, if any (to join GeoNames places to Wikidata ones). */
+    byGeonamesId: (gn) => cached(`wd:bygn:${gn}`, async () => {
+      const rows = await sparql(`SELECT ?item WHERE { ?item wdt:P1566 "${String(gn).replace(/\D/g, "")}" } LIMIT 1`);
+      return rows[0] ? qidOf(rows[0].item.value) : null;
+    }),
     /** Candidate items for a place name: [{ qid, label, description, settlement, sitelinks, country }] best first. */
     searchPlace: (text) => cached(`wd:search:${String(text).toLowerCase().trim()}`, async () => {
       const found = new Map();

@@ -10,6 +10,7 @@
 // Rejected or superseded assertions and rejected links are left out.
 
 import { otherCalendarNote } from "../evidence/domain/calendar.js";
+import { linkedPlaceId } from "../evidence/domain/placeLink.js";
 
 export const RELATION_PROPERTIES = ["childOf", "parentOf", "spouseOf", "godparentOf", "witnessFor", "informantFor"];
 
@@ -51,12 +52,13 @@ export function recordPart(ctx, recordId) {
       dateText = dateText || a.originalValue;
     }
   }
-  const placeText = (ctx.assertionsBySubject.get(rec.id) ?? []).find((a) => a.property === "event.place")?.originalValue ?? "";
+  const placeA = (ctx.assertionsBySubject.get(rec.id) ?? []).find((a) => a.property === "event.place");
+  const placeText = placeA?.originalValue ?? "";
   const ev = rec.event;
   const other = otherCalendarNote(ev);
   const dateLabel = ev?.earliest || ev?.latest ? `${ev.earliest === ev.latest ? ev.earliest : `${ev.earliest ?? "…"} – ${ev.latest ?? "…"}`}${ev.calendar ? ` (${ev.calendar})` : ""}${other ? ` = ${other}` : ""}` : dateText;
   const record = {
-    id: rec.id, kind: rec.kind, earliestDay, latestDay, dateText, dateLabel, placeId: rec.placeId ?? null, placeText,
+    id: rec.id, kind: rec.kind, earliestDay, latestDay, dateText, dateLabel, placeId: linkedPlaceId(placeA) ?? rec.placeId ?? null, placeText,
     regionId: rec.regionIds?.[0] ?? null, pageId: page?.id ?? null, pageIndex: page?.pageIndex ?? null, pageLabel: page?.label ?? "",
     copyId: copy?.id ?? null, fileName: copy?.fileName ?? "", sourceId: copy?.sourceId ?? null,
     personaIds: personas.map((p) => p.id),
