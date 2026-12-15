@@ -54,3 +54,4 @@ export function createEvidenceLibrary(storage) {
   };
 }
 export { convertDate, likelyCalendar, bothCalendars, otherCalendarNote, formatDay, CIVIL_SWITCH, CHURCH_SWITCH } from "./domain/calendar.js";
+export { PLACE_PROPERTIES, isPlaceProperty, linkedPlaceId } from "./domain/placeLink.js";

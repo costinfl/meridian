@@ -31,10 +31,10 @@ export function personPrint(person, acceptedPersonaIds = []) {
  */
 export function findMatches(input) {
   const { snapshot, people = [], families = [], links = [], nameVariants = snapshot.nameVariants ?? [], displayName, previous = null, full = false,
-    dismissedPairs = [], weights = DEFAULT_WEIGHTS, threshold = DEFAULT_THRESHOLD, blocking = DEFAULT_BLOCKING, placeAncestors } = input;
+    dismissedPairs = [], weights = DEFAULT_WEIGHTS, threshold = DEFAULT_THRESHOLD, blocking = DEFAULT_BLOCKING, placeAncestors, placeLinks = {} } = input;
   const t0 = Date.now();
   const personas = personaProfiles(snapshot);
-  const persons = personProfiles({ people, families, links, personaProfiles: personas, displayName });
+  const persons = personProfiles({ people, families, links, personaProfiles: personas, displayName, placeLinks });
   const acceptedPersonOf = new Map(links.filter((l) => l.status === "accepted").map((l) => [l.personaId, l.personId]));
   const acceptedOf = new Map();
   for (const l of links) if (l.status === "accepted") { if (!acceptedOf.has(l.personId)) acceptedOf.set(l.personId, []); acceptedOf.get(l.personId).push(l.personaId); }
