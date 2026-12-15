@@ -132,11 +132,42 @@ export function personaProfiles(snapshot) {
       prof.relatives = prof.relatives.map((r) => { const o = base.get(r.personaId); return { ...r, name: o.name, given: o.given, surnames: o.surnames }; });
       prof.dm = dmOf(prof.tokens);
       prof.surnameDm = dmOf(prof.surnames);
-      delete prof._as;
       out.set(prof.id, prof);
     }
   }
+  borrowFromEntries(out);
+  for (const prof of out.values()) delete prof._as;
   return out;
+}
+
+/**
+ * Stamps and margin notes (reviewer decision, 2026-12-15): a note's person you said is a person of its entry (a
+ * confirmed `noteSubjectOf`) is compared with what the entry says too: its birth window (the narrower, or both
+ * together when they overlap), its parents and spouse, and its sex, surname and places when the note has none.
+ */
+function borrowFromEntries(out) {
+  for (const prof of out.values()) {
+    const link = (prof._as ?? []).find((a) => a.property === "noteSubjectOf" && a.status === "confirmed" && a.normalizedValue?.personaId);
+    const entry = link ? out.get(link.normalizedValue.personaId) : null;
+    if (!entry || entry.recordId === prof.recordId) continue;
+    prof.noteOf = entry.id;
+    if (entry.birth) {
+      if (!prof.birth) prof.birth = entry.birth;
+      else {
+        const lo = Math.max(prof.birth[0], entry.birth[0]), hi = Math.min(prof.birth[1], entry.birth[1]);
+        prof.birth = lo <= hi ? [lo, hi] : (entry.birth[1] - entry.birth[0] < prof.birth[1] - prof.birth[0] ? entry.birth : prof.birth);
+      }
+    }
+    for (const r of entry.relatives) {
+      if (!["father", "mother", "parent", "spouse"].includes(r.relation)) continue;
+      if (!prof.relatives.some((x) => x.personaId === r.personaId || (x.relation === r.relation && r.relation !== "spouse"))) prof.relatives.push({ ...r, fromEntry: true });
+    }
+    if (!prof.sex && entry.sex) prof.sex = entry.sex;
+    if (!prof.surnames.length && entry.surnames.length) { prof.surnames = [...entry.surnames]; prof.surnameFrom = "entry"; prof.surnameDm = entry.surnameDm; }
+    prof.places = [...new Set([...prof.places, ...entry.places])];
+    prof.placeIds = [...new Set([...prof.placeIds, ...entry.placeIds])];
+    if (entry.usesProposed) prof.usesProposed = true;
+  }
 }
 
 /**

@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** transliteration PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (Old Romanian alphabets, review follow-up)
+- **Next action:** stamps-and-notes PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (stamps and margin notes, review follow-up)
 
 ## Phase overview
 
@@ -272,6 +272,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Stamps and notes review | Reviewer answers on PR #20: (a) yes: an accepted note person's event is offered for the timeline (new event, fill an empty death, or attach to the fact there; the click confirms the note's proposed date and place); (b) yes: matching reads a linked note with its entry (birth window, parents, sex, surname, places borrowed) | Reviewer answers on PR #20 | Keep the event to Attach evidence; match notes only through accepted entries |
+| 2026-12-15 | Stamps and notes start | Reviewer decisions: Meridian suggests the entry a stamp or margin note is on (nearest on the page; another entry can be picked) and you confirm; Meridian proposes whom of the entry it is about and you confirm; when that entry person is accepted for a tree person, the note's person is a strong candidate in Matches (accepted by you, I6). Implemented as two confirmed user assertions (`noteOn` { recordId }, `noteSubjectOf` { personaId }) superseded on change; no database change. "GEDCOM families" was found already done (Phase 8 review, 746a972) | Reviewer answers 2026-12-15 | Link by hand only; link the records only; accept the note's person at once |
 | 2026-12-15 | Transliteration review | Reviewer answers: (a) yes, Search also tries the other spelling of old forms (â/î inside a word, ea/ia, oie/oe, both ways; reason "other spelling of …"; matching unchanged); (b) yes, the Review text Latin pane stays on by default | Reviewer answers on PR #19 | Fold the forms into the keys (would also merge them in matching and lose â/î for typed-without-diacritics words) |
 | 2026-12-15 | Transliteration start | Reviewer decisions: text stays as written and a modern Latin reading is shown beside it (grey); a small letter palette for typing; mixed words: "Шtefan" reads "Ștefan" (the reviewer reads modern Cyrillic, not the archaic letters, so the palette shows each letter's reading). Implemented as: in a word with Latin letters, Cyrillic look-alikes are read as Latin, the period's own letters by sound. Transliteration is used only in `searchKey()` and for display; stored keys refreshed once (`refreshKeys`, device setting `evidenceKeyVersion`), search index schema 2. No database change | Reviewer answers 2026-12-15 | Replace the text by its Latin form; transliterate only for display; no palette |
 | 2026-12-15 | Gazetteer start | Reviewer decisions: places from Wikidata + GeoNames (GeoNames with the reviewer's own user name, for villages Wikidata lacks); place texts linked by suggestion and confirmation; the tree's places use the same gazetteer (replacing the context lanes' own matches); church hierarchy by hand. A record's place link is a user assertion superseding the place assertion (`normalizedValue: { placeId }`), so history is kept and no database change is needed. Live check: Wikidata gives Cluj's names over time (Cluj until 1974, Cluj-Napoca after; Kolozsvár, Klausenburg), parents Kolozs/Cluj County with dates; import takes 7–15 s per place the first time | Reviewer answers 2026-12-15 | Wikidata only; automatic links |
@@ -325,14 +327,30 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 ## Backlog ideas
 
 <!-- Ideas noticed while working that belong to later phases or are out of scope. -->
-- GEDCOM import ignores FAMC/FAMS, so imported people have no parents or spouses; after Phase 4 Family exists, importing families would be a natural improvement (changes ADR-0003 scope, needs approval).
-- Refresh `README.md` (still describes the single-file app) when the evidence layer lands (already in Backlog of the plan).
+- ~~GEDCOM import ignores FAMC/FAMS, so imported people have no parents or spouses.~~ Done in the Phase 8 review (FAM records read; re-import adds missing families).
+- ~~Refresh `README.md` (still describes the single-file app) when the evidence layer lands.~~ Done 2026-11-09 and kept up to date since.
 - Page orientation: detect sideways scans (tesseract OSD) or offer "rotate and read again". The 1866 register PDF was stored sideways and OCR'd to noise; word boxes would need converting back to unrotated coordinates (I4).
 - Phase 6: an LLM could propose a modern reading (as a proposal the user accepts), next to extraction.
 - Store per-word OCR confidence so the review page can tint doubtful words.
-- Link a stamp / margin-note record to the main entry's record ("this stamp is about that child"), e.g. as an assertion relating the two subjects.
+- ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Stamps and margin notes report
+- **Built:** a stamp or margin note read as its own record is linked to the entry it is on and to the entry person it is about; that person then reaches Matches.
+  - *N1* `src/evidence/notes.js`: `suggestEntries` (around, overlapping, beside, nearest; whole-page record last), `suggestSubject` (role, given name, surname, sex; officials never), `linkNote` / `unlinkNote` (user actions: confirmed `noteOn` { recordId } and `noteSubjectOf` { personaId } citing the note's region, superseded on change; another persona of the note that pointed somewhere is unlinked), `noteLinks` / `noteSubjects` (readers). `ANNOTATION_LABEL` moved here from `src/extract` (re-exported there).
+  - *N2* Records tab (`NoteLink.jsx`): the suggestion strip (entry, person, **Link**, **Other entry…** for the whole document, **Not now**); **Note on …** with **Show entry**, **Change**, **Unlink**; **Notes on this entry** on the entry. Note links are not shown as value rows, not counted, not indexed by search, not offered as fact evidence.
+  - *N3* `noteCandidates` (`src/conclusions/matching.js`): a candidate (score 1, `signals.note`, "Note on the entry of …") for the tree person the entry person is accepted for; called after **Link** (Evidence page) and after each matching run (`runMatching`'s apply). Matches shows *note on the entry of …*.
+- **IndexedDB:** no version change; two value properties added.
+- **Docs:** evidence model (*Stamps and margin notes*), user guide (Records), README; stale backlog ideas struck (GEDCOM families and README were already done).
+- **Tests:** 613 → **620** (`notes.test.js`: suggestions, link/change/unlink with history, refusals, candidates once, never for a rejected pair or an accepted note person; `notesUi.test.jsx`: suggestion, Link, Show entry, entry's notes, another entry and nobody, Unlink). Build passes.
+- **Real browser** (dev server; page seeded): two baptism entries and a marriage stamp of 1876 beside the first. The strip suggested *baptism · 1850 · Dumitru Hariton (beside this note)* and *Dumitru Hariton (child)*, though the father has the same name; **Link** showed *Note on …* and the entry listed the note. In Matches, **Find matches** proposed the entry's child for Dumitru D. Hariton; after **Accept**, the next run proposed the stamp's person for him at 1.00, *note on the entry of Dumitru Hariton*. Matching alone had not proposed it (a marriage "subject" gets a wide birth window). Found and fixed: the note's card counted the two hidden link assertions. No page errors.
+- **Limitations:** suggestions use the drawn boxes, so a note read on the whole page gets the page's entries in no particular order; a note is linked to one entry (a stamp naming two entries needs two boxes).
+- **Questions for the reviewer:** **Answered 2026-12-15:** (a) yes; (b) yes.
+- **Review follow-up:**
+  - *(b)* `personaProfiles` lets a linked note person borrow the entry's birth window, parents and spouse (and sex, surname, places when missing); an incremental run recompares it when the entry changes. In the browser, **Find matches** now proposed the 1876 stamp's person for Dumitru D. Hariton directly at 0.99 (born 1848–1851, father and mother from the baptism), before the entry's child was accepted; in the test, the score rises over the unlinked one.
+  - *(a)* `src/conclusions/noteFacts.js` and **Matches → From stamps and notes**: **Add to timeline** (new event, or an empty death), **Attach** (an event of the same kind within a year, or the death there; another year contradicts), **Confirm and …** when the note's date and place are still proposed (the click confirms them); **Not this one**. In the browser the sample tree already had "Marries Elena Băltăceanu" (1875), so the 1876 stamp was offered and attached as evidence of it, and the offer went.
+  - Tests 620 → **626**.
 
 ### Transliteration report (Old Romanian alphabets)
 - **Built:** Romanian Cyrillic and the transitional alphabet are read as modern Romanian where Meridian compares or shows text; the text as written is never changed.
@@ -857,3 +875,5 @@ Template for each phase:
 | 2026-12-15 | Gazetteer review follow-up | see git log | Context lanes grow with their periods, drag to resize; answers recorded (603 tests). |
 | 2026-12-15 | Transliteration T1-T5 | see git log | Old Romanian alphabets: transliterated keys, Latin reading beside the text, letter palette, one-time key refresh (612 tests); PR opened. |
 | 2026-12-15 | Transliteration review follow-up | see git log | Search tries old and modern spellings (â/î, ea/ia, oie/oe); Latin pane default kept (613 tests). |
+| 2026-12-15 | Stamps and notes N1-N4 | see git log | Link stamps and margin notes to their entries; the note's person proposed in Matches (620 tests); PR opened. |
+| 2026-12-15 | Stamps and notes review follow-up | see git log | Note's event on the timeline; matching through the note's entry (626 tests). |

@@ -4,7 +4,8 @@
 // never accepts or rejects anything (architecture rule I6).
 import { findMatches } from "../resolve/run.js";
 import { currentLinks } from "../conclusions/personaLinks.js";
-import { applyMatches, matchingState } from "../conclusions/matching.js";
+import { applyMatches, matchingState, noteCandidates } from "../conclusions/matching.js";
+import { noteSubjects } from "../evidence/index.js";
 import { displayName } from "../models/project.js";
 import { placeAncestorMap } from "../gazetteer/linking.js";
 
@@ -62,7 +63,12 @@ export async function runMatching({ library, project, client, full = false }) {
   try {
     const result = await (client ?? createResolveClient({ library, useWorker: false })).find(inputs);
     await library.runs.finishRun(run.id, "succeeded");
-    return { run, result, apply: (latest) => applyMatches(latest, result, run) };
+    const subjects = await noteSubjects(library).catch(() => []);   // stamps and margin notes linked to their entries
+    return { run, result, apply: (latest) => {
+      const r = applyMatches(latest, result, run);
+      const n = noteCandidates(r.project, subjects);
+      return { ...r, project: n.project, added: r.added + n.added };
+    } };
   } catch (e) {
     await library.runs.finishRun(run.id, "failed").catch(() => {});
     throw e;

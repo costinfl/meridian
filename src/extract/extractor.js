@@ -1,4 +1,4 @@
-import { validateExtraction, toEvidence, writeRecords, EXTRACTION_SCHEMA, SCHEMA_VERSION, normalizeText } from "../evidence/index.js";
+import { validateExtraction, toEvidence, writeRecords, EXTRACTION_SCHEMA, SCHEMA_VERSION, normalizeText, ANNOTATION_LABEL, isAnnotationRegion } from "../evidence/index.js";
 import PROMPT from "./prompts/extraction-v1.md?raw";
 import { toBase64, LlmError } from "./clients/common.js";
 
@@ -47,9 +47,8 @@ async function rejectedKeys(library, pageId) {
   return keys;
 }
 
-/** Label prefix of a region the researcher drew around a stamp or margin note (see PageRecords / TextReview). */
-export const ANNOTATION_LABEL = "Margin note / stamp";
-export const isAnnotationRegion = (r) => !!r && typeof r.label === "string" && r.label.startsWith(ANNOTATION_LABEL);
+/** Label prefix of a region the researcher drew around a stamp or margin note (defined in src/evidence/notes.js). */
+export { ANNOTATION_LABEL, isAnnotationRegion };
 
 export function userTextOf({ text, from, region, annotation = false }) {
   const parts = [];

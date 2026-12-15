@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { getStorageStatus, describeStorage } from "../../storage/persistence.js";
-import { createEvidenceLibrary } from "../../evidence/index.js";
+import { createEvidenceLibrary, noteSubjects } from "../../evidence/index.js";
 import { dryRunLegacyConversion, formatDryRun, convertLegacyFacts, confirmLegacyVerified, countLegacyVerifiedPending, LEGACY_METHOD } from "../../conclusions/legacyFacts.js";
 import { currentLinks, decideLink } from "../../conclusions/personaLinks.js";
 import { displayName } from "../../models/project.js";
@@ -16,7 +16,7 @@ import MatchesSection from "./MatchesSection.jsx";
 import PlacesSection from "./PlacesSection.jsx";
 import GeoNamesSettings from "./GeoNamesSettings.jsx";
 import { collectPlaceTexts } from "../../gazetteer/linking.js";
-import { waitingMatches, openGroups } from "../../conclusions/matching.js";
+import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/matching.js";
 
 // The Evidence page (its own page beside the timeline; loaded lazily from App.jsx; on unless the project turns it off).
 // Sections: Search, Documents (with the page workspace and the review queue), People (FAN and kinship, Phase 8), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
@@ -70,6 +70,12 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
     setMessage("Link accepted.");
   };
 
+  // a stamp or margin note linked to its entry: its person waits in Matches for the tree person of the entry (a candidate)
+  const noteLinked = async () => {
+    const subjects = await noteSubjects(library).catch(() => []);
+    onProjectChange?.((p) => noteCandidates(p, subjects).project);
+  };
+
   const toConvert = report ? Object.values(report.facts).reduce((n, f) => n + f.toConvert, 0) + report.wouldCreate.records : 0;
 
   const run = async (label, fn) => {
@@ -120,7 +126,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {section === "matches" && library && <MatchesSection library={library} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
         {section === "people" && library && <PeopleSection library={library} project={project} onOpen={openRecord} />}
         {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} />}
-        {section === "documents" && library && <DocumentsSection storage={storage} library={library} inlineWorkspace openAt={openAt} />}
+        {section === "documents" && library && <DocumentsSection storage={storage} library={library} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} />}
         {section === "ai" && library && storage?.getSetting && <><AiSettings storage={storage} /><TranskribusSettings storage={storage} /><GeoNamesSettings storage={storage} /><NameVariants library={library} /><DateConverter /></>}
         {section === "legacy" && (
           <>

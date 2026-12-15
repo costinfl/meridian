@@ -13,6 +13,7 @@ import { DEFAULT_WEIGHTS, DEFAULT_THRESHOLD } from "../../resolve/score.js";
 import { displayName } from "../../models/project.js";
 import { HitCrop } from "./SearchSection.jsx";
 import LatinHint from "./LatinHint.jsx";
+import { noteFactOffers, addNoteFact, skipNoteFact } from "../../conclusions/noteFacts.js";
 
 // Matches (P9.T4): who in the records is who in the tree. "Find matches" runs locally (no AI, no cost) and proposes
 // candidates; nothing is linked until you decide here. Rejected pairs are never proposed again.
@@ -36,6 +37,7 @@ function Signals({ signals, detail }) {
   const rel = (signals?.relativesMatched ?? detail?.relatives ?? []).map((m) => `${m.relation} ${m.a} ↔ ${m.b}`);
   return (
     <div data-testid="match-signals" style={mono}>
+      {signals?.note && <span data-testid="note-reason" style={{ color: C.ink }}>note on the entry of {signals.entryName}<LatinHint text={signals.entryName} />{parts.length ? " · " : ""}</span>}
       {parts.join(" · ")}{rel.length ? ` · ${rel.join("; ")}` : ""}
       {signals?.usesProposed && <span style={{ color: C.rel[1] }}> · based on proposed values</span>}
     </div>
@@ -125,11 +127,26 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
   const [suggest, setSuggest] = useState([]);           // name variant suggestions after accepts
   const [linkedFilter, setLinkedFilter] = useState("");
   const [linkedShown, setLinkedShown] = useState(20);
+  const [offers, setOffers] = useState([]);            // stamps' and notes' events that can go on the timeline
   const clientRef = useRef(null);
   useEffect(() => () => { clientRef.current?.close(); clientRef.current = null; }, []);
 
   const reload = async () => setSnapshot(await library.searchIndex.snapshot());
   useEffect(() => { reload().catch((e) => setError(e.message)); }, [library]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let off = false;
+    if (library && project) noteFactOffers({ library, project }).then((o) => { if (!off) setOffers(o); }).catch(() => {});
+    return () => { off = true; };
+  }, [library, project]);
+  const addOffer = async (o) => {
+    try {
+      const next = await addNoteFact({ library, project, offer: o, decidedBy: DECIDED_BY });
+      onProjectChange(() => next);
+      setMessage(o.action === "attach" ? `Attached to ${o.personName}'s ${o.factKind === "death" ? "death" : `“${o.existingLabel}”`} as evidence.` : `Added to ${o.personName}'s timeline: ${o.label}, ${o.year}.`);
+      await reload();
+    } catch (e) { setError(e.message); }
+  };
 
   const profiles = useMemo(() => (snapshot ? personaProfiles(snapshot) : new Map()), [snapshot]);
   const records = useMemo(() => {
@@ -167,7 +184,7 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
   const decide = (fn, note) => { try { onProjectChange((p) => fn(p).project); if (note) setMessage(note); } catch (e) { setError(e.message); } };
   const accept = (l) => {
     const prof = profiles.get(l.personaId), person = byId[l.personId];
-    decide((p) => acceptMatch(p, l.id, { decidedBy: DECIDED_BY }), `Accepted: “${prof?.nameAsWritten}” is ${displayName(person)}.`);
+    decide((p) => acceptMatch(p, l.id, { decidedBy: DECIDED_BY }), `Accepted: “${prof?.nameAsWritten}” is ${displayName(person)}.${l.signals?.note || prof?.noteOf ? " Its event can now go on the timeline (From stamps and notes, above)." : ""}`);
     const s = variantSuggestions(prof?.name, displayName(person), snapshot?.nameVariants ?? []);
     if (s.length) setSuggest((x) => [...x, ...s.filter((n) => !x.some((y) => y.canonical === n.canonical && y.variant === n.variant))]);
   };
@@ -206,6 +223,25 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
               <button style={mini} onClick={() => addVariant(v)}>Add name variant {v.canonical} – {v.variant}</button>
               <button style={{ ...mini, border: "none" }} aria-label={`Ignore ${v.canonical} – ${v.variant}`} onClick={() => setSuggest((x) => x.filter((y) => y !== v))}>×</button>
             </span>
+          ))}
+        </div>
+      )}
+
+      {offers.length > 0 && (
+        <div data-testid="note-facts" style={{ ...card, background: C.paperHi }}>
+          <div style={{ font: "700 12px Archivo, sans-serif", color: C.ink, marginBottom: 4 }}>From stamps and notes</div>
+          {offers.map((o) => (
+            <div key={o.key} data-testid="note-fact" style={{ ...small, color: C.ink, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "3px 0" }}>
+              <span><strong>{o.personName}</strong> — {o.label} · {o.year}{o.place ? ` · ${o.place}` : ""}<LatinHint text={o.place} />
+                {o.action === "attach" && <span style={{ color: o.stance === "contradicts" ? C.focus : C.inkSoft }}> ({o.stance === "contradicts" ? `the timeline says ${o.existingYear}: attach as contradicting evidence` : `already on the timeline${o.existingLabel ? ` as “${o.existingLabel}”` : ""}: attach as evidence`})</span>}
+                {o.action === "fill-death" && <span style={{ color: C.inkSoft }}> (no death on the timeline yet)</span>}
+              </span>
+              <button style={{ ...mini, ...btnStyle(true), padding: "2px 8px", fontSize: 11 }} onClick={() => addOffer(o)}
+                title={o.needsConfirm ? "The note's date and place are still proposed: this click also confirms them" : undefined}>
+                {o.action === "attach" ? (o.needsConfirm ? "Confirm and attach" : "Attach") : (o.needsConfirm ? "Confirm and add" : "Add to timeline")}
+              </button>
+              <button style={mini} onClick={() => decide((p) => ({ project: skipNoteFact(p, o.key) }))}>Not this one</button>
+            </div>
           ))}
         </div>
       )}

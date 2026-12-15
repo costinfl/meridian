@@ -64,7 +64,7 @@ function summarize(r) {
 }
 
 /** @param {{ storage, library, services?: () => Promise<{engines, ocr}>, picker?: Function }} props  (services/picker injectable for tests) */
-export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null }) {
+export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null, onNoteLinked = null }) {
   const [folder, setFolder] = useState(null);          // { handle, name } or null
   const [copies, setCopies] = useState([]);
   const [sources, setSources] = useState({});
@@ -230,7 +230,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
 
   const workspace = reviewing ? (
     <TextReview library={library} copy={reviewing.copy} initialPageId={reviewing.pageId} initialTab={reviewing.tab} initialRegionId={reviewing.regionId ?? null} loadImage={loadImage} onClose={closeReview}
-      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} inline={inlineWorkspace} />
+      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} inline={inlineWorkspace} onNoteLinked={onNoteLinked} />
   ) : null;
 
   const totalProposed = useMemo(() => Object.values(status).reduce((n, s) => n + (s.proposed ?? 0), 0), [status]);

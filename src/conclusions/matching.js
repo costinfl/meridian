@@ -47,6 +47,27 @@ export function applyMatches(project, result, run) {
   return { project: next, added, skipped, groups: fresh.length };
 }
 
+/**
+ * Stamps and margin notes: a note's person you said is the person of its entry is proposed (a CANDIDATE, never
+ * accepted: I6) for the tree person that entry person is accepted for. Pairs with any current link are left alone
+ * (a rejected pair stays rejected), and so is a note person already accepted for someone.
+ * @param {Array<{ notePersonaId, entryPersonaId, entryName }>} subjects  from noteSubjects(library)
+ * Returns { project, added }.
+ */
+export function noteCandidates(project, subjects = []) {
+  let next = project, added = 0;
+  const links = currentLinks(project);
+  for (const s of subjects) {
+    const person = links.find((l) => l.personaId === s.entryPersonaId && l.status === "accepted")?.personId;
+    if (!person) continue;
+    if (links.some((l) => l.personaId === s.notePersonaId && l.status === "accepted")) continue;
+    if (currentLinkFor(next, person, s.notePersonaId)) continue;
+    next = addLink(next, { personId: person, personaId: s.notePersonaId, method: MATCH_METHOD, score: 1, signals: { note: true, entryPersonaId: s.entryPersonaId, entryName: s.entryName }, rationale: `Note on the entry of ${s.entryName}` }).project;
+    added++;
+  }
+  return { project: next, added };
+}
+
 /** Candidate links proposed by matching that are still waiting for a decision. */
 export const waitingMatches = (links) => links.filter((l) => l.method === MATCH_METHOD && l.status === "candidate");
 export const openGroups = (project) => (project?.matchGroups ?? []).filter((g) => g.status === "open");

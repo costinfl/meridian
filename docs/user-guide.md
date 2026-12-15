@@ -333,6 +333,14 @@ Values found by the AI are **proposed**. Each record shows a crop of the image i
 
 Dates before 1919 are read as Julian-calendar dates (Romania's civil and church calendar until 1919), unless the record says otherwise.
 
+**Stamps and margin notes on their entry.** A record read from a stamp or margin note shows which entry it belongs to:
+
+- Meridian suggests the entry whose box is around the note or nearest to it (*beside this note*), and who of that entry the note is about (the child of a baptism, the deceased, the groom or bride; never the priest or a witness), e.g. *On the entry: baptism · 1850 · Ion Popa · Ioan Popa is Ion Popa (child)*. Choose another entry from the list, **Other entry…** for one on another page of the same document, another person, or *nobody of the entry*; then **Link**. **Not now** hides the suggestion.
+- A linked note shows **Note on: …** with **Show entry**, **Change** and **Unlink** (the earlier link is kept in its history); the entry shows **Notes on this entry**.
+- If the entry's person is linked to someone in your tree, the note's person is proposed in **Matches** for the same person, marked *note on the entry of …*. You accept it like any match; nothing is linked until you do. A person accepted later is picked up by the next **Find matches**.
+- Matching also reads a linked note with its entry: the note's person is compared with the entry's birth date and parents too, so **Find matches** can propose them before the entry's person is in your tree.
+- Once a note's person is accepted, **Matches → From stamps and notes** offers its event for the timeline: **Add to timeline** for a new event (e.g. *Marriage (stamp on the baptism of 1850)*, 1876, Ploiești) or a death the timeline does not have yet; **Attach** when the timeline already has it (an event of the same kind within a year, or the death; a death in another year is attached as *contradicting*). If the note's date and place are still proposed, the button reads **Confirm and add** / **Confirm and attach**: the click confirms them too. The date and place become the fact's evidence. **Not this one** hides the offer.
+
 ### Search
 
 **Search** (the first section of the Evidence page) finds words and names in everything read so far: the text of pages (OCR, AI and your modern readings) and the values in records.

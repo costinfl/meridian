@@ -1,4 +1,4 @@
-import { searchKey, dmCodesOfName } from "../evidence/index.js";
+import { searchKey, dmCodesOfName, NOTE_PROPERTIES } from "../evidence/index.js";
 import { linkedPlaceId } from "../evidence/domain/placeLink.js";
 
 // Search documents (P7.T1): one per region that carries text or evidence. Built from a snapshot of the library
@@ -52,7 +52,8 @@ export function prepare(snapshot) {
   const decisionOf = new Map(snapshot.decisions.map((d) => [d.assertionId, d]));
   const status = (a) => decisionOf.get(a.id)?.status ?? a.status;
   const supersededAssertions = new Set(snapshot.assertions.map((a) => a.supersedesId).filter(Boolean));
-  const liveAssertions = snapshot.assertions.filter((a) => !supersededAssertions.has(a.id) && status(a) !== "rejected").map((a) => ({ ...a, status: status(a) }));
+  const liveAssertions = snapshot.assertions.filter((a) => !supersededAssertions.has(a.id) && status(a) !== "rejected" && !NOTE_PROPERTIES.includes(a.property))   // note links are not text of the region
+    .map((a) => ({ ...a, status: status(a) }));
   return {
     snapshot,
     regionById: new Map(snapshot.regions.map((r) => [r.id, r])),

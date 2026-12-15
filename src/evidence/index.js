@@ -58,3 +58,4 @@ export { PLACE_PROPERTIES, isPlaceProperty, linkedPlaceId, placeNameCore } from 
 export { PLACE_KINDS, HIERARCHIES } from "./repositories/placeStore.js";
 export { toLatin, hasOldScript, LETTERS } from "./domain/transliterate.js";
 export { refreshKeys, KEY_VERSION } from "./maintenance.js";
+export { ANNOTATION_LABEL, isAnnotationRegion, NOTE_PROPERTIES, recordLabel, suggestEntries, suggestSubject, noteLinks, noteSubjects, linkNote, unlinkNote } from "./notes.js";
