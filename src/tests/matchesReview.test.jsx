@@ -134,6 +134,8 @@ describe("Matches section (P9.T4)", () => {
     // a second run proposes nothing new
     fireEvent.click(screen.getByRole("button", { name: "Find matches" }));
     await waitFor(() => expect(screen.getByTestId("matches-status").textContent).toMatch(/· 0 proposed/));
+    // the run reloads after its message: wait for it, or it updates React after the test environment is gone
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
   });
 });
 

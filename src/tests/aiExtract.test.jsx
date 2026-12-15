@@ -93,6 +93,8 @@ describe("AI extraction on demand, on a box only (P6.T3, review follow-up)", () 
     expect(text).toMatch(/Extract "Margin note \/ stamp 1" with AI\?/);
     await waitFor(() => expect(calls).toHaveLength(1));
     expect(calls[0].text).toMatch(/STAMP or MARGIN NOTE[\s\S]*marriage, an adoption, a death or a divorce/);
+    // the extraction stores its records after the call: wait for it, or it updates React after the environment is gone
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/^Extracted /), { timeout: 4000 });
   });
 });
 
