@@ -39,6 +39,23 @@ describe("Transkribus import (P7b.T3)", () => {
     expect(await library.textLayers.current(whole.id, "reading")).toBeNull();           // no reading made (I6)
   });
 
+  it("an export of the page turned as the researcher turned it: its line boxes go back onto the unrotated page (I4)", async () => {
+    const lib = createEvidenceLibrary(freshStorage());
+    const c = (await lib.copies.registerFile(new TextEncoder().encode("png"), { fileName: "pag32-upright.png", storage: { mode: "blob", blobKey: "a" } })).copy;
+    const { page: sideways, wholePageRegion: w } = await lib.pages.addPage({ copyId: c.id, pageIndex: 0, width: 2320, height: 1475 });   // scanned sideways
+    const exportPages = (await readExport([file("0001_pag32-upright.xml", fx("p32-2013.xml"))])).pages;
+    expect((await matchPages({ library: lib, exportPages })).matched[0].aspect).toEqual({ ok: false, rotated: true, turn: 0 });   // turn the page first
+    await lib.pages.updatePage(sideways.id, { rotation: 90 });
+    const matched = (await matchPages({ library: lib, exportPages })).matched;
+    expect(matched[0].aspect).toEqual({ ok: false, rotated: true, turn: 90 });
+    const r = await importTranskribus({ library: lib, matches: matched });
+    const words = (await lib.textLayers.current(w.id)).words;
+    // (0.088136, 0.150862)-(0.942373, 0.172414) on the turned page
+    expect(words[1].box.x0).toBeCloseTo(0.150862, 5); expect(words[1].box.y0).toBeCloseTo(0.057627, 5);
+    expect(words[1].box.x1).toBeCloseTo(0.172414, 5); expect(words[1].box.y1).toBeCloseTo(0.911864, 5);
+    expect((await lib.runs.listItems(r.runId))[0].result.turned).toBe(90);
+  });
+
   it("the same XML is not imported twice; a changed export adds a newer layer", async () => {
     await importTranskribus({ library, matches: await matchesFor() });
     const again = await importTranskribus({ library, matches: await matchesFor() });

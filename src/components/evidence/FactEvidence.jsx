@@ -3,7 +3,7 @@ import { C, btnStyle } from "../../theme.js";
 import { createEvidenceLibrary } from "../../evidence/index.js";
 import { factEvidence, searchConfirmedEvidence } from "../../conclusions/factEvidence.js";
 import { propertyLabel } from "./RecordsTab.jsx";
-import { cropStyle } from "./AssertionReview.jsx";
+import { PageCrop } from "./AssertionReview.jsx";
 import LatinHint from "./LatinHint.jsx";
 
 // Evidence of a timeline fact (P6.T5), shown in the item editor when the evidence layer is on: the assertions
@@ -29,7 +29,7 @@ function Crop({ library, prov }) {
     return () => { live = false; if (u) URL.revokeObjectURL(u); };
   }, [library, prov]);
   if (!url) return null;
-  return <div data-testid="evidence-crop" role="img" aria-label="Where it was read" style={{ ...cropStyle(url, prov.region.box, prov.page.width, prov.page.height, 240), margin: "4px 0" }} />;
+  return <PageCrop data-testid="evidence-crop" aria-label="Where it was read" url={url} box={prov.region.box} pageWidth={prov.page.width} pageHeight={prov.page.height} width={240} rotation={prov.page.rotation ?? 0} style={{ margin: "4px 0" }} />;
 }
 
 export function describeProvenance(p) {

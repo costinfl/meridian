@@ -55,8 +55,8 @@ describe("Transkribus export: reading (P7b.T2)", () => {
   it("helpers: name keys, METS order, aspect check", () => {
     expect(nameKeys("0007_Pag32-Upright.PNG")).toEqual(["0007_pag32-upright", "pag32-upright"]);
     expect(metsOrder(METS(["a.xml", "b.xml"]))).toEqual(["a.xml", "b.xml"]);
-    expect(aspectCheck({ width: 1475, height: 2320 }, { width: 1500, height: 2350 })).toEqual({ ok: true, rotated: false });
-    expect(aspectCheck({ width: 2320, height: 1475 }, { width: 1475, height: 2320 })).toEqual({ ok: false, rotated: true });
+    expect(aspectCheck({ width: 1475, height: 2320 }, { width: 1500, height: 2350 })).toEqual({ ok: true, rotated: false, turn: 0 });
+    expect(aspectCheck({ width: 2320, height: 1475 }, { width: 1475, height: 2320 })).toEqual({ ok: false, rotated: true, turn: 0 });
   });
 });
 
@@ -64,7 +64,7 @@ describe("Transkribus export: matching (P7b.T2)", () => {
   it("matches an image document by file name (with or without the Transkribus number prefix)", async () => {
     const r = await readExport([file("0001_pag32-upright.xml", fx("p32-2013.xml"))]);
     const m = await matchPages({ library, exportPages: r.pages });
-    expect(m.matched).toEqual([expect.objectContaining({ copy: expect.objectContaining({ id: png.id }), via: "file name", aspect: { ok: true, rotated: false } })]);
+    expect(m.matched).toEqual([expect.objectContaining({ copy: expect.objectContaining({ id: png.id }), via: "file name", aspect: { ok: true, rotated: false, turn: 0 } })]);
     expect(m.unmatched).toEqual([]);
   });
 
@@ -92,6 +92,6 @@ describe("Transkribus export: matching (P7b.T2)", () => {
     const c3 = (await lib3.copies.registerFile(new TextEncoder().encode("png"), { fileName: "pag32-upright.png", storage: { mode: "blob", blobKey: "a" } })).copy;
     await lib3.pages.addPage({ copyId: c3.id, pageIndex: 0, width: 2320, height: 1475 });   // stored sideways
     const m3 = await matchPages({ library: lib3, exportPages: r.pages });
-    expect(m3.matched[0].aspect).toEqual({ ok: false, rotated: true });
+    expect(m3.matched[0].aspect).toEqual({ ok: false, rotated: true, turn: 0 });
   });
 });

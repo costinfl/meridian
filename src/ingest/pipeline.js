@@ -1,4 +1,5 @@
-import { normalizeText, boxFromPixels } from "../evidence/index.js";
+import { normalizeText, boxFromPixels, unrotateBox, normalizedBox } from "../evidence/index.js";
+import { checkOrientation, readsPoorly } from "./orientation.js";
 import { assessText, DEFAULT_QUALITY } from "./quality.js";
 import { ensurePages, getPageImage, loadCopyBytes, openDocument } from "./documents.js";
 import { VERSIONS } from "./versions.js";
@@ -31,8 +32,10 @@ const errText = (e) => String(e?.message ?? e).slice(0, 500);
  * @param {string} [a.processor]   skip routing and use this text processor (for re-runs)
  * @param {(p: object) => void} [a.onProgress]   { stage, done, total, pageIndex }
  * @param {AbortSignal} [a.signal]
+ * @param {Function} [a.rotateImage]   (image, rotation, maxSide?) -> turned image; reads pages turned by page.rotation
+ *                                     and checks the orientation of pages that read poorly (without it: neither)
  */
-export async function processCopy({ library, copy, doc, ocr, pageIds, force = false, processor, quality = {}, maxSide = 2000, onProgress, signal }) {
+export async function processCopy({ library, copy, doc, ocr, pageIds, force = false, processor, quality = {}, maxSide = 2000, onProgress, signal, rotateImage = null, checkOrientationOf = true }) {
   const source = copy.sourceId ? await library.sources.get(copy.sourceId) : null;
   let pages = await ensurePages({ library, copy, doc });
   if (pageIds) pages = pages.filter((p) => pageIds.includes(p.id));
@@ -82,24 +85,37 @@ export async function processCopy({ library, copy, doc, ocr, pageIds, force = fa
     if (!batch.length || cancelled()) continue;
     if (name === "tesseract" && !ocr) { for (const b of batch) setPage(b.page.id, { status: "failed", error: "OCR is not available" }); continue; }
     const run = await library.runs.startRun(name === "tesseract"
-      ? { processor: name, processorVersion: ocr.version ?? VERSIONS.tesseractJs, modelId: ocr.model ?? VERSIONS.ronTraineddata, parameters: { languages: ocr.languages ?? ["ron"], maxSide }, schemaVersion: "tesseract-words-1" }
+      ? { processor: name, processorVersion: ocr.version ?? VERSIONS.tesseractJs, modelId: ocr.model ?? VERSIONS.ronTraineddata, parameters: { languages: ocr.languages ?? ["ron"], maxSide, rotations: Object.fromEntries(batch.filter((b) => b.page.rotation).map((b) => [b.page.id, b.page.rotation])) }, schemaVersion: "tesseract-words-1" }
       : { processor: name, processorVersion: name === "pdf-text" ? VERSIONS.pdfjs : VERSIONS.mammoth, schemaVersion: `${name}-1` });
     summary.runIds.push(run.id);
-    let failed = 0, n = 0;
+    let failed = 0, n = 0, noBetterTurn = 0;   // the orientation check stops after 3 pages in a row with no better turn
     for (const { page, embedded } of batch) {
       onProgress?.({ stage: name, done: n, total: batch.length, pageIndex: page.pageIndex });
       if (cancelled()) break;
       n++;
       const item = await library.runs.addItem({ runId: run.id, pageId: page.id, status: "running" });
+      let orientation = null;
       try {
         let layer, raw;
         if (name === "tesseract") {
           const image = await getPageImage({ library, page, doc, maxSide });
           if (!image) throw new Error("This page has no image to read");
-          const res = await ocr.recognize({ bytes: image.bytes, mimeType: image.mimeType, width: image.width, height: image.height });
+          // a page turned by the researcher (page.rotation) is read turned; its word boxes go back onto the unrotated page (I4)
+          const rotation = rotateImage ? page.rotation ?? 0 : 0;
+          const read = rotation ? await rotateImage(image, rotation) : image;
+          const res = await ocr.recognize({ bytes: read.bytes, mimeType: read.mimeType, width: read.width, height: read.height });
           const words = [];
           for (const w of res.words ?? []) {
-            try { words.push({ text: w.text, box: boxFromPixels({ x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 }, image.width, image.height) }); } catch { /* a degenerate box: keep the text, drop the box */ }
+            try {
+              const box = boxFromPixels({ x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 }, read.width, read.height);
+              words.push({ text: w.text, box: rotation ? normalizedBox(unrotateBox(box, rotation)) : box });
+            } catch { /* a degenerate box: keep the text, drop the box */ }
+          }
+          if (rotateImage && checkOrientationOf && !rotation && noBetterTurn < 3 && readsPoorly(res.text, res.confidence, qualityOptions)) {
+            try {
+              const o = await checkOrientation({ image, current: res, ocr, rotateImage, quality: qualityOptions });
+              if (o.suggested) { orientation = o; noBetterTurn = 0; } else noBetterTurn++;
+            } catch { /* the check is a courtesy: a failure leaves the reading as it is */ }
           }
           raw = await library.runs.addRawOutput({ data: res.raw ?? JSON.stringify(res), mediaType: res.rawMediaType ?? "application/json", schemaVersion: "tesseract-words-1" });
           const text = String(res.text ?? "").replace(/\s+$/, "");
@@ -111,8 +127,8 @@ export async function processCopy({ library, copy, doc, ocr, pageIds, force = fa
           layer = { originalText: got.text, words: got.words ?? null, confidence: null };
         }
         await library.textLayers.add({ regionId: page.wholePageRegionId, runId: run.id, ...layer, normalizedText: normalizeText(layer.originalText), language: name === "tesseract" ? (ocr.languages ?? ["ron"]).join("+") : "" });
-        await library.runs.updateItem(item.id, { status: "succeeded", rawOutputId: raw.id, unitsBilled: 0 });
-        setPage(page.id, { status: "succeeded" });
+        await library.runs.updateItem(item.id, { status: "succeeded", rawOutputId: raw.id, unitsBilled: 0, ...(orientation ? { result: { orientation } } : {}) });
+        setPage(page.id, { status: "succeeded", ...(orientation ? { orientation } : {}) });
       } catch (e) {
         failed++;
         await library.runs.updateItem(item.id, { status: "failed", error: errText(e) });
@@ -158,7 +174,7 @@ export async function ingestCopy({ library, storage, copyId, folderHandle, engin
   const bytes = await loadCopyBytes({ storage, copy, folderHandle });
   const doc = await openDocument({ fileName: copy.fileName, bytes, engines });
   try {
-    return await processCopy({ library, copy, doc, ocr, onProgress, signal, ...options });
+    return await processCopy({ library, copy, doc, ocr, onProgress, signal, rotateImage: engines?.rotateImage ?? null, ...options });
   } finally {
     await doc.close().catch(() => {});
   }
@@ -185,7 +201,7 @@ export async function textStatusOf({ library, copyIds }) {
   const out = {};
   for (const id of copyIds) {
     const pages = await library.pages.listPages(id);
-    let withText = 0, review = 0, withReading = 0;
+    let withText = 0, review = 0, withReading = 0, looksTurned = 0, firstTurnedPageId = null;
     for (const p of pages) {
       const whole = await library.pages.wholePageRegion(p.id);
       if (!whole) continue;
@@ -194,8 +210,28 @@ export async function textStatusOf({ library, copyIds }) {
       if (layer) withText++;
       if (reading) withReading++;
       else if (needsReview(layer)) review++;
+      if (await orientationSuggestionOf({ library, page: p })) { looksTurned++; firstTurnedPageId ??= p.id; }
     }
-    out[id] = { pages: pages.length, withText, needsReview: review, withReading };
+    out[id] = { pages: pages.length, withText, needsReview: review, withReading, looksTurned, firstTurnedPageId };
   }
   return out;
+}
+
+// processors whose items give a page its text (the router and AI extraction do not)
+const TEXT_PROCESSORS = new Set(["tesseract", "pdf-text", "docx-text", "transkribus", "llm-reading"]);
+
+/**
+ * The orientation suggestion of a page: { suggested, preview, scores } when the page's latest reading (a succeeded
+ * text run item) was OCR that read poorly and found a better turn, and the page has not been turned since. Else null.
+ */
+export async function orientationSuggestionOf({ library, page }) {
+  if (!page || (page.rotation ?? 0) !== 0) return null;
+  const items = (await library.runs.itemsForPage(page.id)).filter((i) => i.status === "succeeded")
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  for (const item of items) {
+    const run = await library.runs.getRun(item.runId);
+    if (!TEXT_PROCESSORS.has(run?.processor)) continue;
+    return run.processor === "tesseract" && item.result?.orientation?.suggested ? item.result.orientation : null;
+  }
+  return null;
 }

@@ -11,7 +11,9 @@ const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
 const primary = { ...btnStyle(true), padding: "2px 8px", fontSize: 11 };
 const input = { font: "500 12px Archivo, sans-serif", color: C.ink, background: "#fff", border: `1px solid ${C.rule}`, borderRadius: 3, padding: "2px 5px" };
 
-const aspectNote = (a) => (a.ok ? "" : a.rotated ? "the export image is the page turned by 90°" : "the export image has a different shape");
+const aspectNote = (a) => (a.ok ? "" : a.turn ? `the export image is the page turned ${a.turn}°, as you turned it: its lines are turned onto the page`
+  : a.rotated ? "the export image is the page turned by 90°: turn the page in Review text first (⟲/⟳), then import again, so its lines land in the right place"
+    : "the export image has a different shape");
 
 /** @param {{ library, copies, disabled, onDone: (message) => void }} props */
 export default function TranskribusImport({ library, copies, disabled, onDone }) {
@@ -22,7 +24,7 @@ export default function TranskribusImport({ library, copies, disabled, onDone })
 
   const rematch = async (files, read, copyId) => {
     const match = await matchPages({ library, exportPages: read.pages, copyId: copyId || null });
-    const ticked = Object.fromEntries(match.matched.map((m, i) => [i, m.aspect.ok]));
+    const ticked = Object.fromEntries(match.matched.map((m, i) => [i, m.aspect.ok || !!m.aspect.turn]));
     setState({ files, read, match, copyId, ticked });
   };
   const open = async (fileList) => {
@@ -83,7 +85,7 @@ export default function TranskribusImport({ library, copies, disabled, onDone })
                     <li key={i} style={{ ...small, color: C.ink }}>
                       <label><input type="checkbox" checked={!!state.ticked[i]} onChange={(e) => setState({ ...state, ticked: { ...state.ticked, [i]: e.target.checked } })} />{" "}
                         {m.exportPage.file} → <strong>{m.copy.fileName}</strong>, page {m.page.pageIndex + 1} <span style={mono}>({m.via}{m.exportPage.parsed.lines.length ? `, ${m.exportPage.parsed.lines.length} lines` : ", no text"})</span>
-                        {!m.aspect.ok && <span style={{ color: C.focus }}> — {aspectNote(m.aspect)}; tick only if it is the same scan</span>}
+                        {!m.aspect.ok && <span style={{ color: m.aspect.turn ? C.inkSoft : C.focus }}> — {aspectNote(m.aspect)}{m.aspect.turn ? "" : "; tick only if it is the same scan"}</span>}
                       </label>
                     </li>
                   ))}

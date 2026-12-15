@@ -284,6 +284,14 @@ A document already read is not read again unless you click **Read again**. **Can
 - **Edit whole text** lets you type freely (for example a full transcription of a handwritten page); typed changes have no source link.
 - Every save is kept as a version; **History** shows them all. Use **+** and **−** to zoom the page image, and **‹ ›** to move between pages.
 
+**Sideways and upside-down pages.** A page scanned on its side reads as nonsense. When OCR reads a page poorly, Meridian tries a small copy of it turned each way; if one reads much better, the document shows **N pages look turned** and the page says *This page looks turned 90°. Read that way: «…»* with what the turned reading starts with:
+
+- **Turn and read again** turns the page and reads it again that way. The new text is added; the earlier one stays in the history.
+- **Turn all pages of this document** does the same for every page not turned yet (a register scanned sideways is usually sideways throughout).
+- **Not now** leaves it.
+
+You can also turn any page yourself with **⟲**, **⟳** and **180°** above the image, then click **Read again**. Turning only changes how the page is shown and read: boxes you drew, records and citations stay exactly where they are on the page. Meridian gives up looking for a better turn after three pages in a row where none reads better (handwriting, for example), so a handwritten register costs little extra time.
+
 A page with a reading counts as **reviewed** in the document list.
 
 ### Settings & tools
@@ -317,7 +325,7 @@ OCR fails on handwriting. When a page has no text, OCR flagged it **needs review
 2. In Meridian, add the same scans under **Documents** and click **Read** (so the pages exist).
 3. Click **Import Transkribus export…** and choose the ZIP (or the PAGE `.xml` files).
 
-Pages are matched by the **image file name** (`0001_pag32.jpg` matches `pag32.jpg`). If you uploaded a **PDF** to Transkribus, or the names differ, choose the document under **Match by page order onto**: export page 1 goes to page 1, and so on; a different number of pages is pointed out. A page whose image has a different shape (or is turned by 90°) is listed unticked: tick it only if it is the same scan. Pages that cannot be matched are listed with the reason; nothing is guessed. **Import N pages** adds the text.
+Pages are matched by the **image file name** (`0001_pag32.jpg` matches `pag32.jpg`). If you uploaded a **PDF** to Transkribus, or the names differ, choose the document under **Match by page order onto**: export page 1 goes to page 1, and so on; a different number of pages is pointed out. A page whose image has a different shape is listed unticked: tick it only if it is the same scan. If Transkribus has the page turned by 90° (you uploaded an upright copy of a sideways scan), first turn the page the same way in Review text (**⟲** / **⟳**), then import: the lines are turned onto the page and the page is ticked. Pages that cannot be matched are listed with the reason; nothing is guessed. **Import N pages** adds the text.
 
 What you get: a new **Transkribus** transcription for each page, next to the OCR (and AI) text, which stays. Each line keeps its position: in Review text, **Transcription (as read)**, tick **Show line boxes on the image** to check them. The modern reading, corrections, records and search work with it as with any transcription. Importing the same export again changes nothing; an export with corrected text adds a newer transcription.
 

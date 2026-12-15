@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { C, btnStyle } from "../../theme.js";
 import { uncertainSpans, activeAnnotations } from "../../evidence/domain/reading.js";
 import { hasOldScript, toLatin } from "../../evidence/domain/transliterate.js";
-import { needsReview } from "../../ingest/pipeline.js";
+import { needsReview, orientationSuggestionOf } from "../../ingest/pipeline.js";
 import { currentRegionsOf } from "../../evidence/index.js";
 import RegionOverlay from "./RegionOverlay.jsx";
 import { ANNOTATION_LABEL } from "../../extract/extractor.js";
@@ -75,13 +75,29 @@ function offsetOf(container, node, offset) {
   return Number(el.dataset.start) + r.toString().length;
 }
 
+/**
+ * The page (image and everything drawn on it, all in unrotated page coordinates) shown turned clockwise by `rotation`.
+ * The outer box has the turned shape; the inner box has the page's own shape and is turned with a CSS transform.
+ */
+export function TurnedPage({ rotation = 0, width, height, zoom = 1, children }) {
+  if (!rotation || !width || !height) return <div style={{ position: "relative", width: `${zoom * 100}%` }}>{children}</div>;
+  const quarter = rotation % 180 === 90;
+  return (
+    <div data-testid="turned-page" data-rotation={rotation} style={{ position: "relative", width: `${zoom * 100}%`, aspectRatio: quarter ? `${height} / ${width}` : `${width} / ${height}`, overflow: "hidden" }}>
+      <div style={{ position: "absolute", left: "50%", top: "50%", width: quarter ? `${(width / height) * 100}%` : "100%", height: quarter ? `${(height / width) * 100}%` : "100%", transform: `translate(-50%, -50%) rotate(${rotation}deg)` }}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 const pct = (c) => (c == null ? "—" : `${Math.round(c * 100)}%`);
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : "");
 
 /**
  * @param {{ library, copy, loadImage: (page) => Promise<{bytes, mimeType}|null>, onClose: () => void }} props
  */
-export default function TextReview({ library, copy, loadImage, onClose, runExtraction, describeExtraction, runReading, runTranskribus = null, initialPageId = null, initialTab = "reading", initialRegionId = null, inline = false, onNoteLinked = null }) {
+export default function TextReview({ library, copy, loadImage, onClose, runExtraction, describeExtraction, runReading, runTranskribus = null, runOcr = null, initialPageId = null, initialTab = "reading", initialRegionId = null, inline = false, onNoteLinked = null }) {
   const [pages, setPages] = useState([]);
   const [idx, setIdx] = useState(0);
   const [data, setData] = useState(null);        // { region, transcription, transcriptionRun, reading, history }
@@ -128,10 +144,12 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
     const history = await library.textLayers.listByRegion(region.id, "reading");
     const transcriptions = [];
     for (const l of (await library.textLayers.listByRegion(region.id, "transcription")).reverse()) transcriptions.push({ layer: l, run: await library.runs.getRun(l.runId) });
-    setData({ region, transcription, transcriptionRun, reading, history, transcriptions });
+    const orientation = await orientationSuggestionOf({ library, page }).catch(() => null);
+    setData({ region, transcription, transcriptionRun, reading, history, transcriptions, orientation });
   }, [library, page]);
 
-  useEffect(() => { setSelection(null); setRewrite(null); setMessage(""); load().catch((e) => setMessage(`Failed: ${e.message}`)); }, [load]);
+  useEffect(() => { setSelection(null); setRewrite(null); setMessage(""); }, [page?.id]);   // another page (turning keeps the page)
+  useEffect(() => { load().catch((e) => setMessage(`Failed: ${e.message}`)); }, [load]);
 
   const regionsPage = useRef(null);
   const loadRegions = useCallback(async () => {
@@ -170,7 +188,39 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
       setImage({ url, state: "ready" });
     }).catch((e) => live && setImage({ url: null, state: `error: ${e.message}` }));
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
-  }, [page, loadImage]);
+  }, [page?.id, loadImage]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Page orientation: page.rotation only says how to turn the page to read it; boxes stay on the unrotated page (I4)
+  const rotation = page?.rotation ?? 0;
+  const [notNow, setNotNow] = useState(() => new Set());   // suggestions put aside in this view
+  const [ocrBusy, setOcrBusy] = useState(null);           // AbortController while OCR reads pages again
+  const reloadPages = async () => { const ps = await library.pages.listPages(copy.id); setPages(ps); return ps; };
+  const turnTo = async (r) => {
+    setMessage("");
+    try { await library.pages.updatePage(page.id, { rotation: ((r % 360) + 360) % 360 }); await reloadPages(); }
+    catch (e) { setMessage(`Not saved: ${e.message}`); }
+  };
+  const readAgain = async (pageIds, label) => {
+    const ctl = new AbortController(); setOcrBusy(ctl); setMessage(`${label}…`);
+    try {
+      const s = await runOcr({ copy, pageIds, signal: ctl.signal, onProgress: (p) => setMessage(`${label}: ${p.done + 1}/${p.total}`) });
+      const ok = s.pages.filter((p) => p.status === "succeeded").length, bad = s.pages.find((p) => p.status === "failed");
+      await reloadPages();
+      setShownLayerId(null);
+      setMessage(`${ok === 1 && pageIds.length === 1 ? "Page read again" : `${ok} pages read again`}${bad ? `; failed: ${bad.error}` : ""}. The earlier transcription stays in the history.`);
+    } catch (e) { setMessage(`Failed: ${e.message}`); }
+    finally { setOcrBusy(null); }
+  };
+  const turnAndRead = async (r) => {
+    try { await library.pages.updatePage(page.id, { rotation: r }); } catch (e) { setMessage(`Not saved: ${e.message}`); return; }
+    await readAgain([page.id], `Reading the page turned ${r}°`);
+  };
+  const turnAll = async (r) => {
+    const still = pages.filter((p) => (p.rotation ?? 0) === 0);
+    try { for (const p of still) await library.pages.updatePage(p.id, { rotation: r }); } catch (e) { setMessage(`Not saved: ${e.message}`); return; }
+    await readAgain(still.map((p) => p.id), `Reading ${still.length} pages turned ${r}°`);
+  };
+  const suggestion = data?.orientation && rotation === 0 && !notNow.has(page?.id) ? data.orientation : null;
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
@@ -332,16 +382,37 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
               <button style={mini} onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} aria-label="Zoom out">−</button>
               <span style={mono}>{Math.round(zoom * 100)}%</span>
               <button style={mini} onClick={() => setZoom((z) => Math.min(4, z + 0.25))} aria-label="Zoom in">+</button>
+              {image.state === "ready" && page && (
+                <span style={{ display: "flex", gap: 4, alignItems: "center", marginLeft: "auto" }} data-testid="turn-controls">
+                  <button style={mini} disabled={!!ocrBusy} onClick={() => turnTo(rotation - 90)} aria-label="Turn left" title="Turn the page a quarter turn to the left (display and reading; boxes stay where they are on the page)">⟲</button>
+                  <button style={mini} disabled={!!ocrBusy} onClick={() => turnTo(rotation + 90)} aria-label="Turn right" title="Turn the page a quarter turn to the right">⟳</button>
+                  <button style={mini} disabled={!!ocrBusy} onClick={() => turnTo(rotation + 180)} aria-label="Turn upside down" title="Turn the page upside down">180°</button>
+                  {rotation !== 0 && <span style={mono} data-testid="page-rotation">turned {rotation}°</span>}
+                  {runOcr && (ocrBusy
+                    ? <button style={mini} onClick={() => ocrBusy.abort()}>Stop reading</button>
+                    : <button style={mini} onClick={() => readAgain([page.id], "Reading the page again")} title="Read this page again with OCR, turned as shown. A new transcription is added; the earlier one stays in the history.">Read again</button>)}
+                </span>
+              )}
             </div>
+            {suggestion && (
+              <div data-testid="orientation-suggestion" role="status" style={{ ...small, color: C.ink, padding: "6px 10px", borderBottom: `1px solid ${C.ruleFaint}`, background: "#fff" }}>
+                <div>This page looks turned {suggestion.suggested}°. Read that way: <em>«{suggestion.preview}{suggestion.preview.length >= 200 ? "…" : ""}»</em></div>
+                <div style={{ display: "flex", gap: 6, marginTop: 4, flexWrap: "wrap" }}>
+                  {runOcr && <button style={primary} disabled={!!ocrBusy} onClick={() => turnAndRead(suggestion.suggested)}>Turn and read again</button>}
+                  {runOcr && pages.filter((p) => (p.rotation ?? 0) === 0).length > 1 && <button style={mini} disabled={!!ocrBusy} onClick={() => turnAll(suggestion.suggested)}>Turn all pages of this document</button>}
+                  <button style={mini} onClick={() => setNotNow((n) => new Set(n).add(page.id))}>Not now</button>
+                </div>
+              </div>
+            )}
             <div style={{ flex: 1, overflow: "auto", background: C.paper, padding: 8 }}>
               {image.state === "ready" && (
-                <div style={{ position: "relative", width: `${zoom * 100}%` }}>
-                  <img src={image.url} alt={`Page ${idx + 1} of ${copy.fileName}`} style={{ width: "100%", display: "block", userSelect: "none" }} draggable={false} />
-                  {tab === "records" && <RegionOverlay regions={regions} selectedId={selectedRegionId} drawing={drawing} onDraw={drawRegion} onSelect={setSelectedRegionId} />}
+                <TurnedPage rotation={rotation} width={page?.width} height={page?.height} zoom={zoom}>
+                  <img src={image.url} alt={`Page ${idx + 1} of ${copy.fileName}`} style={{ width: "100%", height: rotation ? "100%" : "auto", display: "block", userSelect: "none" }} draggable={false} />
+                  {tab === "records" && <RegionOverlay regions={regions} selectedId={selectedRegionId} drawing={drawing} onDraw={drawRegion} onSelect={setSelectedRegionId} rotation={rotation} />}
                   {tab === "transcription" && showLines && (shownWords ?? []).map((w, i) => (
                     <div key={i} data-testid="line-box" title={w.text} style={{ position: "absolute", left: `${w.box.x0 * 100}%`, top: `${w.box.y0 * 100}%`, width: `${(w.box.x1 - w.box.x0) * 100}%`, height: `${(w.box.y1 - w.box.y0) * 100}%`, border: `1px solid ${C.rel[2]}`, background: "rgba(52,99,92,.08)", boxSizing: "border-box", pointerEvents: "none" }} />
                   ))}
-                </div>
+                </TurnedPage>
               )}
               {image.state === "loading" && <div style={small}>Loading the page image…</div>}
               {image.state === "none" && <div style={small}>This document has no page image (for example a DOCX).</div>}

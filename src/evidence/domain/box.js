@@ -38,3 +38,39 @@ export function boxFromPixels({ x, y, w, h }, width, height) {
 export function boxContains(outer, inner, eps = 1e-9) {
   return inner.x0 >= outer.x0 - eps && inner.y0 >= outer.y0 - eps && inner.x1 <= outer.x1 + eps && inner.y1 <= outer.y1 + eps;
 }
+
+/*
+ * Page orientation. `page.rotation` (0, 90, 180, 270; clockwise) says how to TURN the stored page to read it; boxes
+ * stay on the unrotated page (I4). These map 0-1 coordinates between the unrotated page (x, y) and the page as
+ * turned (u, v). Clockwise by 90: the top-left corner goes to the top-right.
+ */
+const turns = (rotation) => ((((Number(rotation) || 0) % 360) + 360) % 360);
+
+/** Unrotated (x, y) -> turned (u, v). */
+export function rotatePoint(x, y, rotation) {
+  switch (turns(rotation)) {
+    case 90: return [1 - y, x];
+    case 180: return [1 - x, 1 - y];
+    case 270: return [y, 1 - x];
+    default: return [x, y];
+  }
+}
+
+/** Turned (u, v) -> unrotated (x, y). */
+export function unrotatePoint(u, v, rotation) {
+  switch (turns(rotation)) {
+    case 90: return [v, 1 - u];
+    case 180: return [1 - u, 1 - v];
+    case 270: return [1 - v, u];
+    default: return [u, v];
+  }
+}
+
+const boxOfPoints = ([a, b], [c, d]) => ({ x0: Math.min(a, c), y0: Math.min(b, d), x1: Math.max(a, c), y1: Math.max(b, d) });
+
+/** A box on the unrotated page, as it lies on the turned page. */
+export const rotateBox = (box, rotation) => boxOfPoints(rotatePoint(box.x0, box.y0, rotation), rotatePoint(box.x1, box.y1, rotation));
+/** A box on the turned page, as it lies on the unrotated page. */
+export const unrotateBox = (box, rotation) => boxOfPoints(unrotatePoint(box.x0, box.y0, rotation), unrotatePoint(box.x1, box.y1, rotation));
+/** Width and height of the page as turned. */
+export const rotatedSize = (width, height, rotation) => (turns(rotation) % 180 === 90 ? { width: height, height: width } : { width, height });

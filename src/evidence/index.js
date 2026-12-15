@@ -17,7 +17,7 @@ import { createPageCacheStore } from "./repositories/pageCacheStore.js";
 import { createSearchIndexStore } from "./repositories/searchIndexStore.js";
 
 export { EvidenceError } from "./domain/errors.js";
-export { normalizedBox, boxFromPixels, WHOLE_PAGE_BOX } from "./domain/box.js";
+export { normalizedBox, boxFromPixels, WHOLE_PAGE_BOX, rotatePoint, unrotatePoint, rotateBox, unrotateBox, rotatedSize } from "./domain/box.js";
 export { sha256Hex } from "./domain/hash.js";
 export { markOf, newerThan, STAMPED } from "./domain/snapshotMark.js";
 export { SOURCE_KINDS } from "./repositories/sourceStore.js";

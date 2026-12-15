@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** stamps-and-notes PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (stamps and margin notes, review follow-up)
+- **Next action:** page-orientation PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (page orientation)
 
 ## Phase overview
 
@@ -272,6 +272,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Page orientation start | Reviewer decisions: when OCR reads a page poorly, Meridian retries a small copy turned 90/180/270 (no extra download) and suggests the best turn; you confirm (**Turn and read again**, or **Turn all pages of this document**); a Transkribus export of the turned page is mapped the same way. Boxes stay on the unrotated page (I4); `page.rotation` only says how to show and read it. The check scores words of 3+ letters × confidence: in the browser, the sideways scan's noise had 40 "plausible tokens" (single letters) against 16 for the true reading, so plausible tokens alone could not tell them apart | Reviewer answers 2026-12-15 | Tesseract OSD (an extra 10 MB model); turn automatically; hand-turning only |
 | 2026-12-15 | Stamps and notes review | Reviewer answers on PR #20: (a) yes: an accepted note person's event is offered for the timeline (new event, fill an empty death, or attach to the fact there; the click confirms the note's proposed date and place); (b) yes: matching reads a linked note with its entry (birth window, parents, sex, surname, places borrowed) | Reviewer answers on PR #20 | Keep the event to Attach evidence; match notes only through accepted entries |
 | 2026-12-15 | Stamps and notes start | Reviewer decisions: Meridian suggests the entry a stamp or margin note is on (nearest on the page; another entry can be picked) and you confirm; Meridian proposes whom of the entry it is about and you confirm; when that entry person is accepted for a tree person, the note's person is a strong candidate in Matches (accepted by you, I6). Implemented as two confirmed user assertions (`noteOn` { recordId }, `noteSubjectOf` { personaId }) superseded on change; no database change. "GEDCOM families" was found already done (Phase 8 review, 746a972) | Reviewer answers 2026-12-15 | Link by hand only; link the records only; accept the note's person at once |
 | 2026-12-15 | Transliteration review | Reviewer answers: (a) yes, Search also tries the other spelling of old forms (â/î inside a word, ea/ia, oie/oe, both ways; reason "other spelling of …"; matching unchanged); (b) yes, the Review text Latin pane stays on by default | Reviewer answers on PR #19 | Fold the forms into the keys (would also merge them in matching and lose â/î for typed-without-diacritics words) |
@@ -329,12 +330,25 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 <!-- Ideas noticed while working that belong to later phases or are out of scope. -->
 - ~~GEDCOM import ignores FAMC/FAMS, so imported people have no parents or spouses.~~ Done in the Phase 8 review (FAM records read; re-import adds missing families).
 - ~~Refresh `README.md` (still describes the single-file app) when the evidence layer lands.~~ Done 2026-11-09 and kept up to date since.
-- Page orientation: detect sideways scans (tesseract OSD) or offer "rotate and read again". The 1866 register PDF was stored sideways and OCR'd to noise; word boxes would need converting back to unrotated coordinates (I4).
+- ~~Page orientation: detect sideways scans (tesseract OSD) or offer "rotate and read again". The 1866 register PDF was stored sideways and OCR'd to noise; word boxes would need converting back to unrotated coordinates (I4).~~ Done 2026-12-15 (see Page orientation report).
+- Read with Transkribus (API) sends the page as stored; a page turned in Meridian could be sent turned and its lines mapped back, as OCR does.
 - Phase 6: an LLM could propose a modern reading (as a proposal the user accepts), next to extraction.
 - Store per-word OCR confidence so the review page can tint doubtful words.
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Page orientation report
+- **Built:** a page scanned sideways or upside down is noticed, turned on your click and read again; any page can be turned by hand. Boxes always stay on the unrotated page (I4).
+  - *O1* `src/evidence/domain/box.js`: `rotatePoint` / `unrotatePoint`, `rotateBox` / `unrotateBox`, `rotatedSize` (clockwise quarter turns, 0–1).
+  - *O2* `src/ingest/pipeline.js`: a page with `rotation` is OCR'd turned (`engines.rotateImage`, canvas, JPEG) and its word boxes are mapped back; the run records `rotations`. `src/ingest/orientation.js`: the orientation check on poorly read pages (a ≤1000 px copy turned 90/180/270; words of 3+ letters × confidence; a turn needs twice the words, at least 5, and twice the score), stored on the run item as `result.orientation`; stops after 3 pages in a row with no better turn. `orientationSuggestionOf` and `textStatusOf` (`looksTurned`, `firstTurnedPageId`).
+  - *O3* Review text: the image, region overlay and line boxes turn together (`TurnedPage`: an outer box with the turned shape, the page turned inside it); the overlay maps the pointer back. **⟲ / ⟳ / 180°**, **Read again**; the suggestion banner (**Turn and read again**, **Turn all pages of this document**, **Not now**). Documents shows **N pages look turned** (opens the first). Crops turn with the page (`PageCrop`, `turnedCropStyle`) in records, fact evidence and search hits (which read the page's turn).
+  - *O4* Transkribus: `aspectCheck` gives `turn` (the page's 90/270) when the export is the page turned that way; the importer maps line boxes back and records `turned` on the item; the import list ticks such a page and says so. At rotation 0 it stays unticked with the advice to turn the page first.
+- **IndexedDB:** no version change (`page.rotation` already existed; run items already had `result`).
+- **Docs:** evidence model (I4 and page orientation, orientation check), user guide (Documents → sideways pages; Transkribus), README.
+- **Tests:** 626 → **639** (`orientation.test.js`: turn round trips; `pipeline.test.js`: suggestion with preview and nothing turned, turned reading with boxes mapped back, stop after 3, no check for a good page or without `rotateImage`; `transkribusImport.test.js`: turned export mapped back, advice at rotation 0; `orientationUi.test.jsx`: banner, Turn and read again, Not now, turn buttons, Turn all pages (3-page PDF), a box drawn on a turned page stored unrotated, `TurnedPage` and turned crops). Build passes.
+- **Real browser** (dev server, real OCR): `scan.png` turned a quarter left and added as a file. **Read** gave noise (confidence 48); Documents showed *1 page looks turned*; the page said *This page looks turned 90°. Read that way: «Ștefan Hariton, născut la 1850 în Ploiești, botezat de preotul loan Naș: Dumitru Văleanu, 45 ani»*. **Turn and read again** gave that text at 93% confidence, the page shown upright, and its 16 word boxes on the words. A box dragged over the upper left of the upright view was stored as (0.1, 0.5)–(0.4, 0.95) on the sideways image, as expected. Found and fixed: (1) the first scoring (plausible tokens) preferred the noise, see Decisions; (2) turning the page cleared the status message (it is now cleared only on another page). No page errors.
+- **Limitations:** the check costs three extra small OCR passes on each poorly read page (until 3 in a row find nothing); 180° cannot be told from a Transkribus export's shape, so only quarter turns are mapped; **Not now** lasts until you leave the page; Read with Transkribus (API) sends the page unturned (Backlog).
 
 ### Stamps and margin notes report
 - **Built:** a stamp or margin note read as its own record is linked to the entry it is on and to the entry person it is about; that person then reaches Matches.
@@ -877,3 +891,4 @@ Template for each phase:
 | 2026-12-15 | Transliteration review follow-up | see git log | Search tries old and modern spellings (â/î, ea/ia, oie/oe); Latin pane default kept (613 tests). |
 | 2026-12-15 | Stamps and notes N1-N4 | see git log | Link stamps and margin notes to their entries; the note's person proposed in Matches (620 tests); PR opened. |
 | 2026-12-15 | Stamps and notes review follow-up | see git log | Note's event on the timeline; matching through the note's entry (626 tests). |
+| 2026-12-15 | Page orientation O1-O5 | see git log | Sideways and upside-down pages: orientation check on poorly read pages, turn and read again, turned display and crops, Transkribus lines mapped (639 tests); PR opened. |
