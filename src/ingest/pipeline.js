@@ -108,7 +108,8 @@ export async function processCopy({ library, copy, doc, ocr, pageIds, force = fa
           for (const w of res.words ?? []) {
             try {
               const box = boxFromPixels({ x: w.bbox.x0, y: w.bbox.y0, w: w.bbox.x1 - w.bbox.x0, h: w.bbox.y1 - w.bbox.y0 }, read.width, read.height);
-              words.push({ text: w.text, box: rotation ? normalizedBox(unrotateBox(box, rotation)) : box });
+              const conf = typeof w.confidence === "number" ? Math.max(0, Math.min(1, w.confidence / 100)) : undefined;   // per-word confidence, 0-1
+              words.push({ text: w.text, box: rotation ? normalizedBox(unrotateBox(box, rotation)) : box, ...(conf !== undefined ? { confidence: conf } : {}) });
             } catch { /* a degenerate box: keep the text, drop the box */ }
           }
           if (rotateImage && checkOrientationOf && !rotation && noBetterTurn < 3 && readsPoorly(res.text, res.confidence, qualityOptions)) {
@@ -252,4 +253,31 @@ export async function setAsideOrientation({ library, page }) {
   if (!(await orientationSuggestionOf({ library, page }))) return null;
   const { item } = await latestTextItem(library, page.id);
   return library.runs.updateItem(item.id, { result: { ...item.result, orientation: { ...item.result.orientation, setAside: true, setAsideAt: new Date().toISOString() } } });
+}
+
+/**
+ * The words of a text layer with their OCR confidence (0-1): [{ text, box, confidence }], or null when the layer has
+ * none (Transkribus, AI, PDF text). Layers stored before confidences were kept get them from the run's raw output
+ * (read only; the layer is never rewritten, I1), paired with the layer's words in order by text.
+ */
+export async function wordConfidencesOf({ library, layer, pageId }) {
+  const words = layer?.words ?? [];
+  if (!words.length) return null;
+  if (words.some((w) => typeof w.confidence === "number")) return words;
+  const run = await library.runs.getRun(layer.runId);
+  if (run?.processor !== "tesseract") return null;
+  const item = (await library.runs.listItems(layer.runId)).find((i) => i.pageId === pageId && i.rawOutputId);
+  if (!item) return null;
+  let raw;
+  try { raw = JSON.parse(new TextDecoder().decode((await library.runs.getRawOutput(item.rawOutputId)).bytes)); } catch { return null; }
+  const rawWords = Array.isArray(raw?.words) ? raw.words : [];
+  const out = [];
+  let k = 0;
+  for (const w of words) {
+    while (k < rawWords.length && rawWords[k]?.text !== w.text) k++;   // skip raw words whose box was dropped
+    if (k >= rawWords.length) { out.push({ ...w, confidence: null }); continue; }
+    const c = rawWords[k++].confidence;
+    out.push({ ...w, confidence: typeof c === "number" ? Math.max(0, Math.min(1, c / 100)) : null });
+  }
+  return out.some((w) => typeof w.confidence === "number") ? out : null;
 }

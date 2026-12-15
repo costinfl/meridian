@@ -34,7 +34,10 @@ export function createTextLayerStore(storage) {
     if (!Array.isArray(words)) throw invalid("words must be an array of { text, box }");
     return words.map((w, i) => {
       if (!w || typeof w.text !== "string") throw invalid(`words[${i}].text must be a string`);
-      return { text: w.text, box: normalizedBox(w.box) }; // I4 applies to word boxes too
+      const out = { text: w.text, box: normalizedBox(w.box) }; // I4 applies to word boxes too
+      // optional OCR confidence of the word, 0-1 (anything else is stored as null)
+      if (w.confidence !== undefined) out.confidence = typeof w.confidence === "number" && Number.isFinite(w.confidence) && w.confidence >= 0 && w.confidence <= 1 ? w.confidence : null;
+      return out;
     });
   }
 

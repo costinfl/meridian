@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** page-orientation PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (page orientation, review follow-up)
+- **Next action:** doubtful-words PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (doubtful words)
 
 ## Phase overview
 
@@ -272,6 +272,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Doubtful words start | Reviewer decisions: tint the words OCR was unsure of in the transcription and in the reading for the words not changed yet (a corrected word loses its tint); hovering a tinted word outlines it on the page image. Thresholds 60% (the needs-review level) and 30%. Word confidence stored on new OCR words (no database change); older layers read it from their raw output. The reading's words are carried over by a token diff, not by searching forward: in the browser, forward search lost 71 of 95 tints after one correction of a short word | Reviewer answers 2026-12-15 | Transcription only; tint boxes on the image |
 | 2026-12-15 | Page orientation review | Reviewer answers on PR #21: (a) yes, **Not now** is remembered (stored as `setAside` on the suggestion, the OCR run item's result; the page stops counting as looking turned; a later poor OCR reading can suggest again); (b) yes, Read with Transkribus (API) sends a turned page turned and maps its lines back | Reviewer answers on PR #21 | Not now for the session only; send the page as stored |
 | 2026-12-15 | Page orientation start | Reviewer decisions: when OCR reads a page poorly, Meridian retries a small copy turned 90/180/270 (no extra download) and suggests the best turn; you confirm (**Turn and read again**, or **Turn all pages of this document**); a Transkribus export of the turned page is mapped the same way. Boxes stay on the unrotated page (I4); `page.rotation` only says how to show and read it. The check scores words of 3+ letters × confidence: in the browser, the sideways scan's noise had 40 "plausible tokens" (single letters) against 16 for the true reading, so plausible tokens alone could not tell them apart | Reviewer answers 2026-12-15 | Tesseract OSD (an extra 10 MB model); turn automatically; hand-turning only |
 | 2026-12-15 | Stamps and notes review | Reviewer answers on PR #20: (a) yes: an accepted note person's event is offered for the timeline (new event, fill an empty death, or attach to the fact there; the click confirms the note's proposed date and place); (b) yes: matching reads a linked note with its entry (birth window, parents, sex, surname, places borrowed) | Reviewer answers on PR #20 | Keep the event to Attach evidence; match notes only through accepted entries |
@@ -333,11 +334,22 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Refresh `README.md` (still describes the single-file app) when the evidence layer lands.~~ Done 2026-11-09 and kept up to date since.
 - ~~Page orientation: detect sideways scans (tesseract OSD) or offer "rotate and read again". The 1866 register PDF was stored sideways and OCR'd to noise; word boxes would need converting back to unrotated coordinates (I4).~~ Done 2026-12-15 (see Page orientation report).
 - ~~Read with Transkribus (API) sends the page as stored; a page turned in Meridian could be sent turned and its lines mapped back, as OCR does.~~ Done 2026-12-15 (Page orientation review follow-up).
-- Phase 6: an LLM could propose a modern reading (as a proposal the user accepts), next to extraction.
-- Store per-word OCR confidence so the review page can tint doubtful words.
+- ~~Phase 6: an LLM could propose a modern reading (as a proposal the user accepts), next to extraction.~~ Done in Phase 6 (P6.T6, Read with AI → Use AI reading).
+- ~~Store per-word OCR confidence so the review page can tint doubtful words.~~ Done 2026-12-15 (see Doubtful words report).
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Doubtful words report
+- **Built:** words OCR was unsure of are tinted in Review text, in the transcription and in the researcher's reading where unchanged; hovering one outlines it on the page image.
+  - *W1* `textLayerStore.checkWords` keeps an optional `confidence` (0–1, else null); the tesseract step stores it (Tesseract's 0–100 / 100). `wordConfidencesOf` (src/ingest/pipeline.js) gives a layer's words with confidences, from the raw output for layers stored before (paired in order by text, skipping dropped boxes); null for Transkribus, AI and PDF text.
+  - *W2* `src/evidence/domain/doubtful.js`: `alignWords` (in order, from a cursor), `mapWords` (token LCS between the transcription and a reading, common head and tail trimmed), `doubtfulSpans` (under 60%, "very-low" under 30%, corrected ranges excluded).
+  - *W3* Review text: amber tint with *OCR confidence 42%* on hover in both tabs; `segmentsOf` gains a `doubtful` kind (lowest priority; click to correct); `HoverOutline` on the image (turns with the page, scrolls into view); **Tint doubtful words** (per-viewer, localStorage).
+- **IndexedDB:** no version change (an optional field on stored words).
+- **Docs:** evidence model (word confidence, doubtful words), user guide (Review text). Backlog items struck (this one, and the LLM modern reading, done in P6.T6).
+- **Tests:** 641 → **649** (`doubtful.test.js`: alignment, levels, corrections, the diff with short repeated words; `textLayerStore`: confidence kept and checked; `pipeline.test.js`: stored confidences, raw-output fallback, none for PDF text; `doubtfulUi.test.jsx`: tints with titles, hover outline, switch off, reading tints and a correction removing one). Build passes.
+- **Real browser** (dev server, real OCR): `scan.png` blurred and low in contrast read correctly except *Naș:* at 54%, which was tinted in the transcription; hovering it outlined *Naș:* on the scan; the reading showed the same tint and lost it when corrected. A heavily degraded copy (speckle) gave 95 doubtful fragments: correcting the first ("a") dropped the tints to 23 with the first alignment (forward search jumped to a later "a"); with the diff, to 94. No page errors.
+- **Limitations:** only Tesseract gives word confidences; a reading started from AI or Transkribus text is not tinted; on a page OCR read as noise nearly everything is tinted (the page is flagged *needs review* anyway).
 
 ### Page orientation report
 - **Built:** a page scanned sideways or upside down is noticed, turned on your click and read again; any page can be turned by hand. Boxes always stay on the unrotated page (I4).
@@ -899,3 +911,4 @@ Template for each phase:
 | 2026-12-15 | Stamps and notes review follow-up | see git log | Note's event on the timeline; matching through the note's entry (626 tests). |
 | 2026-12-15 | Page orientation O1-O5 | see git log | Sideways and upside-down pages: orientation check on poorly read pages, turn and read again, turned display and crops, Transkribus lines mapped (639 tests); PR opened. |
 | 2026-12-15 | Page orientation review follow-up | see git log | Not now remembered; Read with Transkribus sends turned pages turned (641 tests). |
+| 2026-12-15 | Doubtful words W1-W3 | see git log | Per-word OCR confidence kept; doubtful words tinted in transcription and reading, hover outlines them on the image (649 tests); PR opened. |

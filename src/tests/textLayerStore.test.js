@@ -25,6 +25,12 @@ describe("TextLayer: creation and invariants", () => {
     expect(await texts.get(l.id)).toEqual(l);
     expect(l).toMatchObject({ originalText: "Ştefan Hariton", normalizedText: "ștefan hariton", language: "ro", confidence: 0.93, supersedesId: null });
   });
+  it("keeps an optional per-word OCR confidence (0-1; anything else is null); words without one are unchanged", async () => {
+    const box = { x0: 0.1, y0: 0.1, x1: 0.3, y1: 0.15 };
+    const l = await texts.add({ regionId: whole.id, runId: runA.id, originalText: "a b c d", words: [{ text: "a", box, confidence: 0.42 }, { text: "b", box, confidence: 1.5 }, { text: "c", box, confidence: NaN }, { text: "d", box }] });
+    expect(l.words.map((w) => w.confidence)).toEqual([0.42, null, null, undefined]);
+    expect(l.words[3]).toEqual({ text: "d", box });
+  });
   it("defaults normalised text to the original until the normaliser exists", async () => {
     expect((await texts.add({ regionId: whole.id, runId: runA.id, originalText: "abc" })).normalizedText).toBe("abc");
   });

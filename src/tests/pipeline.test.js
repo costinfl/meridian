@@ -10,7 +10,7 @@ import { openDocument } from "../ingest/documents.js";
 import { scanEntries } from "../ingest/scanner.js";
 import { walkFolder } from "../ingest/folder.js";
 import { assessText, isPlausibleToken } from "../ingest/quality.js";
-import { processCopy, listRunsWithItems, rerunTargetOf, orientationSuggestionOf, setAsideOrientation, textStatusOf } from "../ingest/pipeline.js";
+import { processCopy, listRunsWithItems, rerunTargetOf, orientationSuggestionOf, setAsideOrientation, textStatusOf, wordConfidencesOf } from "../ingest/pipeline.js";
 import { VERSIONS } from "../ingest/versions.js";
 
 let engines, storage, library;
@@ -128,6 +128,25 @@ describe("pipeline: router + text processors (P5.T4, P5.T5)", () => {
     const item = (await library.runs.listItems(run.id))[0];
     expect(new TextDecoder().decode((await library.runs.getRawOutput(item.rawOutputId)).bytes)).toContain('"engine":"stub"');
     expect((await library.pageCache.stats()).entries).toBe(1);                                           // the rendered page was cached
+  });
+
+  it("keeps each word's OCR confidence (0-1); older layers get theirs from the raw output; PDF text has none", async () => {
+    const { copy, doc } = await setup("scanned.pdf", { render: true });
+    await processCopy({ library, copy, doc, ocr: stubOcr() });
+    const [page] = await library.pages.listPages(copy.id);
+    const [layer] = await layersOf(copy);
+    expect(layer.words.map((w) => w.confidence)).toEqual([0.95, 0.94]);
+    expect((await wordConfidencesOf({ library, layer, pageId: page.id })).map((w) => w.confidence)).toEqual([0.95, 0.94]);
+    // a layer stored before confidences were kept: the raw output (as the browser engine writes it) gives them
+    const run = await library.runs.startRun({ processor: "tesseract" });
+    const raw = await library.runs.addRawOutput({ data: JSON.stringify({ words: [{ text: "Ștefan", confidence: 41 }, { text: "x", confidence: 3 }, { text: "Hariton,", confidence: 88 }] }), mediaType: "application/json", schemaVersion: "tesseract-words-1" });
+    await library.runs.addItem({ runId: run.id, pageId: page.id, status: "succeeded", rawOutputId: raw.id });
+    const old = await library.textLayers.add({ regionId: page.wholePageRegionId ?? (await library.pages.wholePageRegion(page.id)).id, runId: run.id, originalText: "Ștefan Hariton,", words: layer.words.map(({ text, box }) => ({ text, box })) });
+    expect((await wordConfidencesOf({ library, layer: old, pageId: page.id })).map((w) => w.confidence)).toEqual([0.41, 0.88]);
+    const pdf = await setup("text.pdf");
+    await processCopy({ library, copy: pdf.copy, doc: pdf.doc, ocr: stubOcr() });
+    const [pdfPage] = await library.pages.listPages(pdf.copy.id);
+    expect(await wordConfidencesOf({ library, layer: (await layersOf(pdf.copy))[0], pageId: pdfPage.id })).toBeNull();
   });
 
   it("image file: OCR reads the file itself", async () => {
