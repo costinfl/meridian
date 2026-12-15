@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install -g npm@latest
+      - run: npm install -g npm@12   # pinned major (a new major can need a newer Node and break CI)
       - run: npm ci
       - run: npm test -- --run
 
@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm install -g npm@latest
+      - run: npm install -g npm@12   # pinned major (a new major can need a newer Node and break CI)
       - run: npm ci
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
