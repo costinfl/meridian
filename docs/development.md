@@ -30,14 +30,14 @@ Runtime dependencies: `react`, `react-dom`, `jszip`, and for document reading `p
 ```bash
 git clone https://github.com/costinfl/meridian.git
 cd meridian
-npm install -g npm@latest
+npm install -g npm@12
 npm ci
 npm run dev
 ```
 
 Open <http://localhost:5173/meridian/>. The `/meridian/` path comes from `base` in `vite.config.js`, which matches the GitHub Pages address.
 
-If you cannot or do not want to update npm globally, use `npx -y npm@latest ci` instead of the two npm lines. Do not run `npm install` to "fix" the lockfile; it would rewrite `package-lock.json`.
+CI pins the same npm major (`npm@12`, Node 22.22.2 or newer), so a new npm release cannot break the build. If you cannot or do not want to update npm globally, use `npx -y npm@12 ci` instead of the two npm lines. Do not run `npm install` to "fix" the lockfile; it would rewrite `package-lock.json`.
 
 ## Commands
 
@@ -159,8 +159,8 @@ Unfinished interface stays behind the `evidenceUi` flag (`src/evidenceFlag.js`):
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `npm ci` says package.json and package-lock.json are not in sync | npm is too old. `npm install -g npm@latest`, or `npx -y npm@latest ci` |
-| `npm install -g npm@latest` fails with `EBADENGINE` | Node is older than 22.22.2. Update Node |
+| `npm ci` says package.json and package-lock.json are not in sync | npm is too old. `npm install -g npm@12`, or `npx -y npm@12 ci` |
+| `npm install -g npm@12` fails with `EBADENGINE` | Node is older than 22.22.2. Update Node |
 | Blank page at `http://localhost:5173/` | Use `http://localhost:5173/meridian/` |
 | A test file fails to parse | It contains JSX but ends in `.js`. Rename it to `.jsx` |
 | The app hangs on load after a schema change | Another tab holds the old database version. Close other Meridian tabs and reload |
