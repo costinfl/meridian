@@ -1,6 +1,7 @@
 import React from "react";
 import { C, btnStyle } from "../../theme.js";
 import { otherCalendarNote } from "../../evidence/domain/calendar.js";
+import LatinHint from "./LatinHint.jsx";
 
 // Records on this page (P6.T2 listing, P6.T4 review): one card per record with its people and every claim.
 
@@ -35,7 +36,7 @@ export default function RecordsTab({ items, selectedRegionId, onSelectRegion, re
         const row = (a) => (
           <li key={a.id} data-testid="assertion-row" style={{ ...small, display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap", color: C.ink }}>
             <span style={{ color: C.inkSoft, minWidth: 74 }}>{propertyLabel(a.property)}</span>
-            <span style={{ fontWeight: 600, textDecoration: a.status === "rejected" ? "line-through" : "none" }}>{valueOf(a, names)}</span>
+            <span style={{ fontWeight: 600, textDecoration: a.status === "rejected" ? "line-through" : "none" }}>{valueOf(a, names)}</span><LatinHint text={valueOf(a, names)} />
             <span style={{ ...mono, color: STATUS_COLOR[a.status] }}>{a.status}{a.agent === "manual" ? " · you" : ` · ${a.agent}`}{a.confidence != null ? ` · ${Math.round(a.confidence * 100)}%` : ""}</span>
             {renderActions?.(a, item)}
           </li>
@@ -58,7 +59,7 @@ export default function RecordsTab({ items, selectedRegionId, onSelectRegion, re
             {item.recordAssertions.length > 0 && <ul style={{ listStyle: "none", margin: "4px 0", padding: 0 }}>{item.recordAssertions.map(row)}</ul>}
             {item.personas.map(({ persona, assertions }) => (
               <div key={persona.id} style={{ marginTop: 4, paddingTop: 4, borderTop: `1px solid ${C.ruleFaint}` }}>
-                <div style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>{persona.nameAsWritten} <span style={mono}>{persona.role}</span></div>
+                <div style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>{persona.nameAsWritten}<LatinHint text={persona.nameAsWritten} /> <span style={mono}>{persona.role}</span></div>
                 <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{assertions.filter((a) => a.property !== "name" || a.originalValue !== persona.nameAsWritten || a.status !== "confirmed").map(row)}</ul>
               </div>
             ))}

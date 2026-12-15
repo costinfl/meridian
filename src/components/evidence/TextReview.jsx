@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { uncertainSpans, activeAnnotations } from "../../evidence/domain/reading.js";
+import { hasOldScript, toLatin } from "../../evidence/domain/transliterate.js";
 import { needsReview } from "../../ingest/pipeline.js";
 import { currentRegionsOf } from "../../evidence/index.js";
 import RegionOverlay from "./RegionOverlay.jsx";
 import { ANNOTATION_LABEL } from "../../extract/extractor.js";
 import PageRecords from "./PageRecords.jsx";
+import OldLetters from "./OldLetters.jsx";
 
 // Review text (P5.T7): the page image beside its text. The transcription is what the machine read and is never
 // changed. The modern reading is the researcher's own text: fragments in [brackets] are uncertain; selecting a
@@ -18,6 +20,20 @@ const mono = { font: "400 10.5px 'IBM Plex Mono', monospace", color: C.inkSoft }
 const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
 const primary = { ...btnStyle(true), padding: "2px 8px", fontSize: 11 };
 const field = { font: "500 12px Archivo, sans-serif", color: C.ink, background: "#fff", border: `1px solid ${C.rule}`, borderRadius: 3, padding: "3px 6px", width: "100%", boxSizing: "border-box" };
+// the modern Latin reading of a page written in Romanian Cyrillic or the transitional alphabet (display only)
+function LatinPane({ text }) {
+  const [open, setOpen] = useState(true);
+  if (!text || !hasOldScript(text)) return null;
+  return (
+    <div data-testid="latin-pane" style={{ marginTop: 6 }}>
+      <label style={{ font: "400 11.5px Archivo, sans-serif", color: C.inkSoft }}>
+        <input type="checkbox" checked={open} onChange={(e) => setOpen(e.target.checked)} /> Latin reading (Meridian's transliteration of the Cyrillic letters; the text above is kept as written)
+      </label>
+      {open && <div data-testid="latin-text" style={{ font: "italic 400 13.5px/1.7 Fraunces, Georgia, serif", color: C.inkSoft, whiteSpace: "pre-wrap", padding: "6px 12px", borderLeft: `2px solid ${C.rule}` }}>{toLatin(text)}</div>}
+    </div>
+  );
+}
+
 const textBox = { font: "400 14px/1.7 Fraunces, Georgia, serif", color: C.ink, whiteSpace: "pre-wrap", background: "#fff", border: `1px solid ${C.rule}`, borderRadius: 3, padding: "10px 12px", minHeight: 120 };
 const tabStyle = (on) => ({ ...btnStyle(on), padding: "3px 10px", fontSize: 11.5 });
 const UNCERTAIN_BG = "rgba(138,48,51,.13)";
@@ -389,6 +405,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                   </label>
                 )}
                 <div style={{ ...textBox, background: C.paper }} data-testid="transcription-text">{shown?.layer.originalText || <span style={small}>(empty)</span>}</div>
+                <LatinPane text={shown?.layer.originalText} />
                 <div style={{ ...small, marginTop: 6 }}>This is exactly what the machine read. It is never changed; corrections go into the modern reading.</div>
               </div>
             ) : !reading ? (
@@ -409,6 +426,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
               <div>
                 <textarea aria-label="Reading text" value={rewrite} onChange={(e) => setRewrite(e.target.value)} style={{ ...textBox, width: "100%", boxSizing: "border-box", minHeight: 260, resize: "vertical" }} />
                 <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
+                  <OldLetters />
                   <button style={primary} disabled={busy} onClick={saveRewrite}>Save text</button>
                   <button style={mini} disabled={busy} onClick={() => setRewrite(null)}>Cancel</button>
                 </div>
@@ -441,6 +459,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                   })}
                   {!text && <span style={small}>(empty — use Edit whole text)</span>}
                 </div>
+                <LatinPane text={text} />
 
                 {selection ? (
                   <div data-testid="correction-form" style={{ marginTop: 8, padding: 8, border: `1px solid ${C.rule}`, borderRadius: 3, background: C.paper, display: "grid", gap: 6 }}>
@@ -455,6 +474,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                       <input aria-label="Note" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} style={field} />
                     </label>
                     <div style={{ display: "flex", gap: 6 }}>
+                      <OldLetters />
                       <button style={primary} disabled={busy} onClick={saveCorrection}>Save correction</button>
                       <button style={mini} disabled={busy} onClick={() => setSelection(null)}>Cancel</button>
                     </div>

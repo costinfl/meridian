@@ -3,6 +3,7 @@ import { C, btnStyle } from "../../theme.js";
 import { RECORD_KINDS, ROLES } from "../../evidence/repositories/recordStore.js";
 import { suggestRelations, saveManualRecord } from "../../evidence/index.js";
 import { CalendarLine } from "./DateConverter.jsx";
+import OldLetters from "./OldLetters.jsx";
 
 // Manual record entry (P6.T2): what the researcher reads in the selected region, typed as written.
 // Saving confirms every claim (the researcher states it); the record cites the region.
@@ -65,7 +66,7 @@ export default function ManualRecordForm({ library, regionId, regionLabel, onSav
       </div>
       <CalendarLine year={date.year} month={date.month} day={date.day} calendar={date.calendar} />
 
-      <div style={{ font: "600 11.5px Archivo, sans-serif", color: C.ink, marginTop: 4 }}>People</div>
+      <div style={{ font: "600 11.5px Archivo, sans-serif", color: C.ink, marginTop: 4, display: "flex", gap: 8, alignItems: "center" }}>People <OldLetters /><span style={{ ...small, fontWeight: 400 }}>names and places in Cyrillic or the transitional alphabet: type them as written</span></div>
       {people.map((p, i) => (
         <div key={p.key} data-testid="person-row" style={{ display: "grid", gridTemplateColumns: "minmax(120px,2fr) minmax(80px,1fr) 70px minmax(70px,1fr) 46px minmax(80px,1fr) minmax(80px,1fr) auto", gap: 4, alignItems: "center" }}>
           <input aria-label={`Name as written ${i + 1}`} placeholder="name as written" value={p.nameAsWritten} onChange={(e) => setPerson(p.key, { nameAsWritten: e.target.value })} style={input} />

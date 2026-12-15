@@ -7,6 +7,8 @@ import { createGeoNames, getGeoNamesUsername } from "../../gazetteer/geonames.js
 import { settingsCache } from "../../context/wikidata.js";
 import { wikidataFor } from "../../hooks/useContextLanes.js";
 import { PLACE_KINDS, HIERARCHIES } from "../../evidence/index.js";
+import LatinHint from "./LatinHint.jsx";
+import OldLetters from "./OldLetters.jsx";
 
 // Places (gazetteer G4): the place texts of your records and tree, linked to one place list.
 //   To link — each text with Meridian's suggestions; you confirm (Link), look it up on Wikidata or GeoNames, or say it
@@ -112,7 +114,7 @@ function PlaceGroup({ library, group, linkedBySource, sourceTitle, version, act,
   return (
     <li data-testid="place-group" style={{ borderTop: `1px solid ${C.rule}`, padding: "8px 0" }}>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
-        <strong style={{ font: "700 13px Archivo, sans-serif", color: C.ink }}>{group.text}</strong>
+        <strong style={{ font: "700 13px Archivo, sans-serif", color: C.ink }}>{group.text}</strong><LatinHint text={group.text} />
         {group.spellings.length > 1 && <span style={small}>also {group.spellings.filter((s) => s !== group.text).join(", ")}</span>}
         <span style={small}>
           {rec.length ? `${rec.length} in records${sources.length ? ` (${sources.map(sourceTitle).join("; ")})` : ""}` : ""}
@@ -226,7 +228,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
       </div>
       <div style={h3}>Names over time</div>
       <table style={{ ...small, borderCollapse: "collapse" }}><tbody>
-        {nameRows(d.names).map((n) => <tr key={n.key} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}</td><td style={{ paddingRight: 10 }}>{n.languages.join(", ") || "—"}</td><td>{span(n.validFrom, n.validTo)}</td></tr>)}
+        {nameRows(d.names).map((n) => <tr key={n.key} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}<LatinHint text={n.name} /></td><td style={{ paddingRight: 10 }}>{n.languages.join(", ") || "—"}</td><td>{span(n.validFrom, n.validTo)}</td></tr>)}
       </tbody></table>
       <div style={{ ...small, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
         <input aria-label="New name" placeholder="name" value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} style={{ ...input, width: 140 }} />
@@ -286,6 +288,7 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
     <div>
       <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
         <input aria-label="Find a place" placeholder="find a place" value={q} onChange={(e) => setQ(e.target.value)} style={{ ...input, width: 220 }} />
+        <OldLetters />
         <span style={small}>{list ? `${list.length} place${list.length === 1 ? "" : "s"}` : ""}</span>
         <span style={{ flex: 1 }} />
         {wikidata && <button style={mini} onClick={() => setAdding(adding === "lookup" ? null : "lookup")}>Look up and import…</button>}
