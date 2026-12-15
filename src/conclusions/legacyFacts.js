@@ -28,6 +28,7 @@
 import { linkProjectSourceToLibrary } from "./linkLegacySource.js";
 import { addLink, linksOfPerson } from "./personaLinks.js";
 import { fuzzyDate } from "../evidence/domain/fuzzyDate.js";
+import { factDateOf, formatFactDate, fuzzyOfFact } from "../models/factDate.js";
 
 export const FACT_KINDS = ["birth", "death", "event", "period", "group"];
 export const LEGACY_METHOD = "legacy-import";
@@ -63,7 +64,10 @@ function specsOf(kind, f, key) {
     if (f.year != null) {
       if (validYear(f.year)) {
         const property = `${kind}.date`;
-        out.push({ property, original: String(f.year), value: fuzzyDate({ asWritten: String(f.year), year: f.year }), matches: (a) => a.property === property });
+        // a day and month, when known, go into the date (in the calendar written); a year alone stays as it was
+        const precise = factDateOf(f).month != null;
+        const original = precise ? formatFactDate(f, { both: false }) : String(f.year);
+        out.push({ property, original, value: precise ? fuzzyOfFact(f, original) : fuzzyDate({ asWritten: String(f.year), year: f.year }), matches: (a) => a.property === property });
       } else {
         out.push(keyed(`x-legacy.${kind}-date`, text(f.year), { year: f.year })); // not a usable year: kept as written
       }
@@ -74,7 +78,11 @@ function specsOf(kind, f, key) {
     }
     return out;
   }
-  if (kind === "event") return [keyed(PROPERTY.event, text(f.label), { year: f.year ?? null, label: text(f.label), type: f.type ?? "note", note: text(f.note) })];
+  if (kind === "event") {
+    const d = factDateOf(f);
+    const date = d.month != null ? { month: d.month, ...(d.day != null ? { day: d.day } : {}), calendar: d.calendar } : {};
+    return [keyed(PROPERTY.event, text(f.label), { year: f.year ?? null, ...date, label: text(f.label), type: f.type ?? "note", note: text(f.note) })];
+  }
   return [keyed(PROPERTY[kind], [years(f.start, f.end), text(f.label)].filter(Boolean).join(" "), { start: f.start ?? null, end: f.end ?? null, label: text(f.label), note: text(f.note) })];
 }
 

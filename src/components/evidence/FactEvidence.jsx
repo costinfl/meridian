@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { createEvidenceLibrary } from "../../evidence/index.js";
-import { factEvidence, searchConfirmedEvidence } from "../../conclusions/factEvidence.js";
+import { factEvidence, searchConfirmedEvidence, dateOfferFor } from "../../conclusions/factEvidence.js";
 import { propertyLabel } from "./RecordsTab.jsx";
 import { PageCrop } from "./AssertionReview.jsx";
 import LatinHint from "./LatinHint.jsx";
@@ -56,7 +56,7 @@ function Row({ library, p, action }) {
 }
 
 /** @param {{ storage, fact, defaultQuery?: string, onAttach: (assertionId) => Promise<void> }} props */
-export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach }) {
+export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null }) {
   const [library] = useState(() => createEvidenceLibrary(storage));
   const [ids, setIds] = useState(() => fact?.assertionIds ?? []);
   const [items, setItems] = useState(null);
@@ -75,11 +75,20 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
     catch (e) { setMessage(`Not attached: ${e.message}`); }
   };
 
+  // a record attached to a year-only fact may give its day and month: offered, applied only on a click
+  const offer = onUseDate && items ? dateOfferFor({ fact, assertions: items.map((p) => p.assertion) }) : null;
+
   return (
     <div data-testid="fact-evidence" style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.rule}` }}>
       <div style={{ font: "700 12px Archivo, sans-serif", color: C.ink, marginBottom: 4 }}>Evidence</div>
       {items == null ? <div style={small}>Loading…</div> : items.length === 0 ? <div style={small}>No evidence attached to this fact yet.</div> : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{items.map((p) => <Row key={p.assertion.id} library={library} p={p} />)}</ul>
+      )}
+      {offer && (
+        <div data-testid="date-offer" style={{ ...small, color: C.ink, marginTop: 6, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span>The record gives the date <strong>{offer.text}</strong>.</span>
+          <button style={mini} onClick={() => onUseDate({ year: offer.year, month: offer.month, day: offer.day, calendar: offer.calendar })}>Use the record's date</button>
+        </div>
       )}
       {onAttach && (
         <div style={{ marginTop: 8 }}>

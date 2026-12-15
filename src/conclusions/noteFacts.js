@@ -8,8 +8,11 @@
  */
 import { isAnnotationRegion, noteLinks, recordLabel } from "../evidence/index.js";
 import { currentLinks } from "./personaLinks.js";
-import { attachToProject } from "./factEvidence.js";
+import { attachToProject, preciseDateOf } from "./factEvidence.js";
 import { createEvent } from "../models/project.js";
+
+// a note's day and month on a timeline fact (only the parts known; reviewer decision, 2026-12-15)
+const dateFields = (d) => (d?.month ? { month: d.month, ...(d.day ? { day: d.day } : {}), calendar: d.calendar } : {});
 
 const DEATH_KINDS = new Set(["death", "burial"]);
 const yearOf = (iso) => (iso ? Number(String(iso).slice(0, 4)) || null : null);
@@ -43,6 +46,9 @@ export async function noteFactOffers({ library, project }) {
     const placeA = current.find((a) => a.property === "event.place") ?? null;
     const year = yearOf(dateA?.normalizedValue?.earliest) ?? yearOf(record.event?.earliest);
     if (!year) continue;                                                              // nothing to put on a timeline
+    // the day and month, when the note's date is that precise, go onto the timeline fact too (in its calendar)
+    const precise = preciseDateOf(dateA?.normalizedValue ?? record.event);
+    const date = precise && precise.year === year ? { month: precise.month, day: precise.day, calendar: precise.calendar } : null;
     const assertionIds = [dateA, placeA].filter(Boolean).map((a) => a.id);
     const facts = factsOf(person);
     if (facts.some((f) => f.fromRecordId === record.id || (f.assertionIds ?? []).some((id) => assertionIds.includes(id)))) continue;
@@ -52,7 +58,7 @@ export async function noteFactOffers({ library, project }) {
       if (entry) entryText = `${entry.kind}${entry.event?.earliest ? ` of ${yearOf(entry.event.earliest)}` : ""}`;
     }
     const base = {
-      key, personId: person.id, personName: person.name, personaId: persona.id, recordId: record.id, kind: record.kind, year,
+      key, personId: person.id, personName: person.name, personaId: persona.id, recordId: record.id, kind: record.kind, year, date,
       place: placeA?.originalValue ?? "", assertionIds, needsConfirm: [dateA, placeA].some((a) => a?.status === "proposed"),
       label: `${cap(record.kind)} (${entryText ? `stamp on the ${entryText}` : "stamp or margin note"})`,
       noteLabel: recordLabel(record, [persona]),
@@ -79,9 +85,9 @@ export async function addNoteFact({ library, project, offer, decidedBy = "user" 
   let next = project, factId = offer.factId ?? null;
   const update = (fn) => { next = { ...next, people: next.people.map((p) => (p.id === offer.personId ? fn(p) : p)) }; };
   if (offer.action === "fill-death") {
-    update((p) => ({ ...p, death: { ...(p.death ?? {}), year: offer.year, ...(offer.place ? { place: offer.place } : {}), fromRecordId: offer.recordId } }));
+    update((p) => ({ ...p, death: { ...(p.death ?? {}), year: offer.year, ...dateFields(offer.date), ...(offer.place ? { place: offer.place } : {}), fromRecordId: offer.recordId } }));
   } else if (offer.action === "new-event") {
-    const ev = { ...createEvent({ year: offer.year, label: offer.label, type: offer.kind, place: offer.place }), fromRecordId: offer.recordId };
+    const ev = { ...createEvent({ year: offer.year, ...(offer.date ?? {}), label: offer.label, type: offer.kind, place: offer.place }), fromRecordId: offer.recordId };
     factId = ev.id;
     update((p) => ({ ...p, events: [...(p.events ?? []), ev] }));
   }

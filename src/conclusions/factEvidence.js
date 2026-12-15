@@ -1,5 +1,6 @@
 import { addConclusionEvidence } from "./conclusions.js";
-import { NOTE_PROPERTIES } from "../evidence/index.js";
+import { NOTE_PROPERTIES, fromJdn } from "../evidence/index.js";
+import { factDateOf, formatFactDate } from "../models/factDate.js";
 
 // Evidence on the timeline (P6.T5): which assertions back a timeline fact, where they were read, and attaching a
 // confirmed assertion to a fact. A fact is identified like the legacy conversion does: "<personId>#birth",
@@ -78,4 +79,35 @@ export async function attachAssertionToFact({ library, project, personId, kind, 
   if (!assertion) throw new Error("that evidence no longer exists");
   if (assertion.status !== "confirmed") throw new Error("only confirmed evidence can be attached to a fact; confirm it first");
   return attachToProject(project, { personId, kind, factId, assertionId, stance });
+}
+
+/** The plain date of a FuzzyDate precise to a day or a month: { year, month, day, calendar }, else null. */
+export function preciseDateOf(fd) {
+  if (!fd || fd.earliestDay == null || fd.latestDay == null || !fd.calendar) return null;
+  if (fd.precision !== "day" && fd.precision !== "month") return null;
+  const a = fromJdn(fd.earliestDay, fd.calendar);
+  if (fd.precision === "day") return fd.earliestDay === fd.latestDay ? { ...a, calendar: fd.calendar } : null;
+  const b = fromJdn(fd.latestDay, fd.calendar);
+  return a.year === b.year && a.month === b.month ? { year: a.year, month: a.month, day: null, calendar: fd.calendar } : null;
+}
+
+/**
+ * "Use the record's date" (reviewer decision, 2026-12-15): among a fact's attached confirmed assertions, the newest
+ * date precise to a day or month in the fact's year. Returned as { year, month, day, calendar, text, assertionId }
+ * when it would add to (or differ from) the fact's own date; else null. Nothing changes until the researcher clicks.
+ * @param {{ fact, assertions: object[] }} a   assertions: the attached ones (e.g. from factEvidence(...).assertion)
+ */
+export function dateOfferFor({ fact, assertions }) {
+  const own = factDateOf(fact);
+  if (own.year == null) return null;
+  const dated = (assertions ?? []).filter((a) => a?.status === "confirmed")
+    .map((a) => ({ a, d: preciseDateOf(a.normalizedValue) }))
+    .filter(({ d }) => d && d.year === own.year)
+    .sort((x, y) => (x.a.createdAt < y.a.createdAt ? 1 : x.a.createdAt > y.a.createdAt ? -1 : 0));
+  const best = dated[0];
+  if (!best) return null;
+  const { d } = best;
+  if (own.month === d.month && (own.day ?? null) === (d.day ?? null) && own.calendar === d.calendar) return null;   // already the fact's date
+  if (own.day != null && d.day == null && own.month === d.month) return null;                                       // the fact is more precise
+  return { ...d, text: formatFactDate(d), assertionId: best.a.id };
 }

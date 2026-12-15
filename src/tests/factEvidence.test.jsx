@@ -5,7 +5,7 @@ import path from "node:path";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, toEvidence, writeRecords } from "../evidence/index.js";
-import { attachAssertionToFact, attachToProject, factEvidence, searchConfirmedEvidence, factRefOf } from "../conclusions/factEvidence.js";
+import { attachAssertionToFact, attachToProject, factEvidence, searchConfirmedEvidence, factRefOf, dateOfferFor } from "../conclusions/factEvidence.js";
 import FactEvidence from "../components/evidence/FactEvidence.jsx";
 import { ItemModal } from "../components/ItemModal.jsx";
 import { checkUserActionOnly } from "./archRules.js";
@@ -87,5 +87,57 @@ describe("evidence on timeline facts (P6.T5)", () => {
     const box = await screen.findByTestId("fact-evidence", {}, { timeout: 4000 });
     await waitFor(() => expect(within(box).getAllByTestId("evidence-row")).toHaveLength(1));
     expect(within(box).getByRole("button", { name: "Attach evidence…" })).toBeTruthy();
+  });
+});
+
+describe("Use the record's date (reviewer decision, 2026-12-15)", () => {
+  it("offers the day of an attached confirmed record in the same year, not another year, not when the fact has it", async () => {
+    const date = await library.assertions.get(deathDate.id);                    // 26 March 1866, Julian
+    expect(dateOfferFor({ fact: { year: 1866 }, assertions: [date] })).toMatchObject({ year: 1866, month: 3, day: 26, calendar: "julian", text: "26 March 1866 (Julian) = 7 April 1866 (Gregorian)", assertionId: deathDate.id });
+    expect(dateOfferFor({ fact: { year: 1866, month: 3, calendar: "julian" }, assertions: [date] })).toMatchObject({ day: 26 });   // adds the day
+    expect(dateOfferFor({ fact: { year: 1867 }, assertions: [date] })).toBeNull();
+    expect(dateOfferFor({ fact: { year: 1866, month: 3, day: 26, calendar: "julian" }, assertions: [date] })).toBeNull();
+    expect(dateOfferFor({ fact: { year: 1866 }, assertions: [{ ...date, status: "proposed" }] })).toBeNull();
+  });
+
+  it("the item editor shows the offer; the click saves the record's day and month on the fact", async () => {
+    const descriptor = { mode: "edit", kind: "death", id: undefined, laneKey: "p:i1", laneId: "i1", laneIsPerson: true, item: { year: 1866, place: "Craiova", assertionIds: [deathDate.id] } };
+    const onSave = vi.fn();
+    render(<ItemModal descriptor={descriptor} storage={storage} onSave={onSave} onDelete={() => {}} onClose={() => {}} evidence={{ onAttach: async () => {}, defaultQuery: "Loti" }} />);
+    const offer = await screen.findByTestId("date-offer", {}, { timeout: 4000 });
+    expect(offer.textContent).toContain("26 March 1866 (Julian) = 7 April 1866 (Gregorian)");
+    fireEvent.click(within(offer).getByRole("button", { name: "Use the record's date" }));
+    expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ kind: "death", mode: "edit", laneId: "i1", values: expect.objectContaining({ year: 1866, month: 3, day: 26, calendar: "julian" }) }));
+  });
+});
+
+describe("the date fields of the item editor", () => {
+  const open = (onSave, item = { year: 1850, place: "Ploiești" }) => render(<ItemModal descriptor={{ mode: "edit", kind: "birth", laneKey: "p:i1", laneId: "i1", laneIsPerson: true, item }} storage={storage} onSave={onSave} onDelete={() => {}} onClose={() => {}} />);
+
+  it("a day and month are saved with the calendar guessed from the year, and previewed in both calendars", () => {
+    const onSave = vi.fn();
+    open(onSave);
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "3" } });
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "12" } });
+    expect(screen.getByLabelText("Calendar").value).toBe("julian");
+    expect(screen.getByTestId("date-preview").textContent).toBe("12 March 1850 (Julian) = 24 March 1850 (Gregorian)");
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave.mock.calls[0][0].values).toMatchObject({ year: 1850, month: 3, day: 12, calendar: "julian", place: "Ploiești" });
+  });
+
+  it("a day that does not exist is refused with a message; clearing the month clears the day", () => {
+    const onSave = vi.fn();
+    open(onSave, { year: 1850, month: 4, day: 2, calendar: "gregorian", place: "" });
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert").textContent).toBe("April 1850 has no day 31 in the Gregorian calendar.");
+    fireEvent.change(screen.getByLabelText("Day"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const v = onSave.mock.calls[0][0].values;
+    expect(v.year).toBe(1850);
+    expect(v.month).toBeUndefined();
+    expect(v.calendar).toBeUndefined();
   });
 });

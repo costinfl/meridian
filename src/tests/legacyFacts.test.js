@@ -248,6 +248,18 @@ describe("editing a converted fact creates superseding assertions (Phase 4 revie
     expect((await library.runs.getRun(date.runId))).toMatchObject({ processor: "manual", status: "succeeded" });
   });
 
+  it("adding a day and month supersedes the year-only date with a day-precise one; the old reading is kept", async () => {
+    const project = await converted();
+    const before = project.people[1].birth;                    // 1818, Ploiești, unverified
+    const patch = await applyFactEdit({ library, kind: "birth", personId: "i2", before, after: { ...before, month: 3, day: 12, calendar: "julian" } });
+    const date = await library.assertions.get(patch.preferredAssertionId);
+    expect(date).toMatchObject({ property: "birth.date", supersedesId: before.preferredAssertionId, originalValue: "12 March 1818 (Julian)" });
+    expect(date.normalizedValue).toMatchObject({ precision: "day", calendar: "julian" });
+    expect((await library.assertions.getStored(before.preferredAssertionId)).originalValue).toBe("1818");
+    const again = await applyFactEdit({ library, kind: "birth", personId: "i2", before: { ...before, month: 3, day: 12, calendar: "julian", ...patch }, after: { ...before, month: 3, day: 12, calendar: "julian", ...patch } });
+    expect(again.preferredAssertionId).toBe(patch.preferredAssertionId);   // the same date again creates nothing
+  });
+
   it("changing only the place supersedes only the place; an unchanged save creates nothing", async () => {
     const project = await converted();
     const before = project.people[1].birth;

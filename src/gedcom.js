@@ -1,5 +1,44 @@
 import { createEvent, createPeriod, createGroup, createSource } from "./models/project.js";
 import { createFamily, derivePeopleFromFamilies } from "./models/families.js";
+import { factDateOf, checkFactDate, factDateFields } from "./models/factDate.js";
+import { likelyCalendar } from "./evidence/domain/calendar.js";
+
+const GED_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+
+/**
+ * A fact's date as a GEDCOM DATE value: "1850", "MAR 1850", "12 MAR 1850", "@#DJULIAN@ 12 MAR 1850". A Julian date
+ * always says so (other programs read a plain date as Gregorian); a Gregorian date says so where Meridian would
+ * guess Julian on import (before the 1919 switch), so Meridian's own files read back unchanged.
+ */
+export function gedcomDate(fact) {
+  const d = factDateOf(fact);
+  if (!d.month) return String(d.year);
+  const body = `${d.day ? d.day + " " : ""}${GED_MONTHS[d.month - 1]} ${d.year}`;
+  if (d.calendar === "julian") return `@#DJULIAN@ ${body}`;
+  return likelyCalendar(d.year, d.month, d.day) === "julian" ? `@#DGREGORIAN@ ${body}` : body;
+}
+
+/**
+ * Read a GEDCOM DATE value. A plain "[@#DJULIAN@|@#DGREGORIAN@] [day] [MON] year" keeps its day,
+ * month and calendar; anything else (ranges, ABT, BEF…) keeps the year only, as before.
+ * Without an escape the calendar is guessed as the editor does (PR #23 review, a): Julian before the 1919 switch,
+ * Gregorian after, since other programs often leave Julian dates unmarked. An impossible day keeps the year only.
+ */
+export function parseGedcomDate(val) {
+  const text = String(val ?? "").trim();
+  const m = text.match(/^(?:@#D(JULIAN|GREGORIAN)@\s*)?(?:(\d{1,2})\s+)?(?:([A-Za-z]{3})\s+)?(\d{3,4})$/);
+  if (m) {
+    const month = m[3] ? GED_MONTHS.indexOf(m[3].toUpperCase()) + 1 : 0;
+    if (m[3] && !month) return yearOnly(text);
+    if (m[2] && !month) return yearOnly(text);
+    if (!month) return { year: +m[4] };
+    const r = checkFactDate({ year: +m[4], month, day: m[2] ? +m[2] : null, calendar: m[1] === "JULIAN" ? "julian" : m[1] === "GREGORIAN" ? "gregorian" : null });
+    return r.ok ? Object.fromEntries(Object.entries(factDateFields(r.value)).filter(([, v]) => v !== undefined)) : { year: +m[4] };
+  }
+  return yearOnly(text);
+}
+const yearOnly = (text) => { const y = text.match(/\d{3,4}/); return y ? { year: +y[0] } : {}; };
+
 
 /* ============================================================
    GEDCOM 5.5.1 — standard, verified-only export + import.
@@ -69,8 +108,8 @@ export function exportGedcom(people, { sources = [] } = {}) {
     const surname = parts.pop() || "";
     L.push(`0 @${p.id.toUpperCase()}@ INDI`, `1 NAME ${parts.join(" ")} /${surname}/`, `1 SEX ${p.sex || "U"}`);
 
-    if (p.birth?.year && p.birth.verified) { L.push("1 BIRT", `2 DATE ${p.birth.year}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`); }
-    if (p.death?.year && p.death.verified) { L.push("1 DEAT", `2 DATE ${p.death.year}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`); }
+    if (p.birth?.year && p.birth.verified) { L.push("1 BIRT", `2 DATE ${gedcomDate(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`); }
+    if (p.death?.year && p.death.verified) { L.push("1 DEAT", `2 DATE ${gedcomDate(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`); }
 
     // roles / occupations → OCCU with a date range
     (p.periods || []).filter((r) => r.verified).forEach((r) => {
@@ -82,7 +121,7 @@ export function exportGedcom(people, { sources = [] } = {}) {
 
     // events → generic EVEN + TYPE
     (p.events || []).filter((e) => e.verified).forEach((e) => {
-      L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${e.year}`);
+      L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${gedcomDate(e)}`);
       if (e.place) L.push(`2 PLAC ${e.place}`);
       if (e.note) pushText(L, 2, "NOTE", e.note);
       cite(e.sourceId);
@@ -138,7 +177,7 @@ export function parseGedcom(text) {
         const r = createPeriod({ start: sub.start ?? sub.year, end: sub.end ?? sub.year, label: sub.label || "", note: sub.note || "", place: sub.place || "" });
         r._srcXref = sub.srcXref; cur.periods.push(r);
       } else if (sub.tag === "EVEN") {
-        const e = createEvent({ year: sub.year, label: sub.label || "", type: sub.type || "note", note: sub.note || "", place: sub.place || "" });
+        const e = createEvent({ ...(sub.date ?? {}), year: sub.year, label: sub.label || "", type: sub.type || "note", note: sub.note || "", place: sub.place || "" });
         e._srcXref = sub.srcXref; cur.events.push(e);
       } else if (sub.tag === "NOTE") {
         const m = String(sub.text || "").match(/^(.*?)\s*\((\d{3,4})\s*[–-]\s*(\d{3,4})\)\s*\.?\s*(.*)$/);
@@ -212,14 +251,15 @@ export function parseGedcom(text) {
     if (lvl >= 2 && sub) {
       if (tag === "DATE") {
         if (sub.tag === "BIRT" || sub.tag === "DEAT") {
-          const y = val.match(/\d{3,4}/);
-          if (y) cur[sub.tag === "BIRT" ? "birth" : "death"].year = +y[0];
+          const d = parseGedcomDate(val);
+          if (d.year) Object.assign(cur[sub.tag === "BIRT" ? "birth" : "death"], d);
         } else if (sub.tag === "OCCU") {
           const range = val.match(/FROM\s+(\d{3,4}).*?TO\s+(\d{3,4})/i);
           if (range) { sub.start = +range[1]; sub.end = +range[2]; }
           else { const y = val.match(/\d{3,4}/); if (y) { sub.start = +y[0]; sub.end = +y[0]; } }
         } else if (sub.tag === "EVEN") {
-          const y = val.match(/\d{3,4}/); if (y) sub.year = +y[0];
+          const d = parseGedcomDate(val);
+          if (d.year) { sub.year = d.year; sub.date = d; }
         }
       } else if (tag === "PLAC") {
         if (sub.tag === "BIRT" || sub.tag === "DEAT") cur[sub.tag === "BIRT" ? "birth" : "death"].place = val;

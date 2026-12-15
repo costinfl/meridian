@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** doubtful-words PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (doubtful words, review follow-up)
+- **Next action:** day-and-month-dates PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (day and month dates, review follow-up)
 
 ## Phase overview
 
@@ -272,6 +272,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-02 | P0 | Phase 0 work done on the session-designated branch `ccr-adaa4345-wbnkkm` (synced to master `8bd5f41`), not on `evidence/p0`; no pull request opened | The cloud session may push only to the designated branch; the system rules say not to open a PR unless asked | Create `evidence/p0` and open a PR (needs push permission and your go-ahead) |
 | 2026-11-02 | P0 | Earlier Phase 0 draft (Java/Postgres assumptions) and its `tech-stack-assessment.md` discarded; superseded by the reviewed plan | Reviewer replaced the stack; started over | none |
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
+| 2026-12-15 | Day and month dates review | Reviewer answers on PR #23: (a) a GEDCOM date without a calendar marker is guessed as in the editor (Julian before the 1919 switch); export marks Julian dates and pre-1919 Gregorian ones so files read back unchanged; (b) a fact with a day or month sits at its moment within the year (from its Gregorian equal), a year alone at the start of the year; the crosshair age counts from the birth day | Reviewer answers on PR #23 | Plain dates as Gregorian (the GEDCOM default); facts at the start of their year |
+| 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
 | 2026-12-15 | Doubtful words start | Reviewer decisions: tint the words OCR was unsure of in the transcription and in the reading for the words not changed yet (a corrected word loses its tint); hovering a tinted word outlines it on the page image. Thresholds 60% (the needs-review level) and 30%. Word confidence stored on new OCR words (no database change); older layers read it from their raw output. The reading's words are carried over by a token diff, not by searching forward: in the browser, forward search lost 71 of 95 tints after one correction of a short word | Reviewer answers 2026-12-15 | Transcription only; tint boxes on the image |
 | 2026-12-15 | Page orientation review | Reviewer answers on PR #21: (a) yes, **Not now** is remembered (stored as `setAside` on the suggestion, the OCR run item's result; the page stops counting as looking turned; a later poor OCR reading can suggest again); (b) yes, Read with Transkribus (API) sends a turned page turned and maps its lines back | Reviewer answers on PR #21 | Not now for the session only; send the page as stored |
@@ -336,10 +338,24 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Page orientation: detect sideways scans (tesseract OSD) or offer "rotate and read again". The 1866 register PDF was stored sideways and OCR'd to noise; word boxes would need converting back to unrotated coordinates (I4).~~ Done 2026-12-15 (see Page orientation report).
 - ~~Read with Transkribus (API) sends the page as stored; a page turned in Meridian could be sent turned and its lines mapped back, as OCR does.~~ Done 2026-12-15 (Page orientation review follow-up).
 - ~~Phase 6: an LLM could propose a modern reading (as a proposal the user accepts), next to extraction.~~ Done in Phase 6 (P6.T6, Read with AI → Use AI reading).
+- ~~Dates are years: days and months are not stored on the timeline.~~ Done 2026-12-15 (see Day and month dates report).
 - ~~Store per-word OCR confidence so the review page can tint doubtful words.~~ Done 2026-12-15 (see Doubtful words report).
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Day and month dates report
+- **Built:** births, deaths and events keep an optional day and month in the calendar they were written in; both calendars are shown for a Julian date; a record's precise date can be put on a fact with one click.
+  - *D1* `src/models/factDate.js`: `factDateOf`, `checkFactDate` (the day must exist in that month and calendar; a day needs a month), `factDateFields`, `formatFactDate` (*12 March 1850 (Julian) = 24 March 1850 (Gregorian)*), `fuzzyOfFact`. `createEvent` takes `month`, `day`, `calendar`.
+  - *D2* Item editor: **Day**, **Month**, **Year**, **Calendar** (shown with a month; guessed by `likelyCalendar`), an inline message for an impossible day, and a preview in both calendars. Board hovers and the read-only view show the full date; the family panel shows the person's full dates and a relative's on hover. `legacyFacts.specsOf` writes a day-precise date assertion, so adding a day supersedes the year assertion (I1); year-only facts are unchanged.
+  - *D3* `dateOfferFor` (`src/conclusions/factEvidence.js`) and **Use the record's date** in the fact's Evidence section, saved through the usual edit (so the evidence records it). `noteFacts` keeps a stamp's day and month on a new event or a filled death.
+  - *D4* GEDCOM: `2 DATE 12 MAR 1850`, `@#DJULIAN@ 12 MAR 1850`, `MAR 1850`; import reads that form for BIRT, DEAT and EVEN (no escape = Gregorian, as GEDCOM says); ranges, approximations and impossible days keep the year.
+- **IndexedDB:** no change (fields on facts in the project JSON; older projects need nothing).
+- **Docs:** user guide (editor, hover, family panel, GEDCOM, evidence offer, Limits entry rewritten), evidence model (a fact's date), README.
+- **Tests:** 650 → **664** (`factDate.test.js`; `gedcom.test.js` round trips and old forms; `legacyFacts` supersede with a day; `factEvidence` offer and its button, editor save, impossible day, clearing the month; `noteFacts` day and month kept).
+- **Limitations:** a date given as a range or "about" in GEDCOM keeps its year only; days on roles, groups and eras are not stored.
+- **Questions for the reviewer:** **Answered 2026-12-15:** (a) yes, guess the calendar of unmarked GEDCOM dates; (b) yes, place facts within the year.
+- **Review follow-up:** `parseGedcomDate` guesses an unmarked date with `likelyCalendar`; `gedcomDate` writes `@#DGREGORIAN@` for a Gregorian date the guess would take for Julian. `boardYearOf` and `ageAt` (`src/models/factDate.js`) place birth, death, the life line and events at their moment and count the crosshair age from the birth day. Tests 664 → **668**.
 
 ### Doubtful words report
 - **Built:** words OCR was unsure of are tinted in Review text, in the transcription and in the researcher's reading where unchanged; hovering one outlines it on the page image.
@@ -916,3 +932,5 @@ Template for each phase:
 | 2026-12-15 | Page orientation review follow-up | see git log | Not now remembered; Read with Transkribus sends turned pages turned (641 tests). |
 | 2026-12-15 | Doubtful words W1-W3 | see git log | Per-word OCR confidence kept; doubtful words tinted in transcription and reading, hover outlines them on the image (649 tests); PR opened. |
 | 2026-12-15 | Doubtful words review follow-up | see git log | Doubtful word counts in Documents and Search (650 tests). |
+| 2026-12-15 | Day and month dates D1-D4 | see git log | Day, month and calendar on births, deaths and events; both calendars shown; Use the record's date; GEDCOM dates (664 tests); PR opened. |
+| 2026-12-15 | Day and month dates review follow-up | see git log | Unmarked GEDCOM dates guessed Julian before 1919; facts placed within the year; age from the birth day (668 tests). |
