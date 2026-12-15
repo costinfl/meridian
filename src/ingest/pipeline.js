@@ -1,4 +1,4 @@
-import { normalizeText, boxFromPixels, unrotateBox, normalizedBox } from "../evidence/index.js";
+import { normalizeText, boxFromPixels, unrotateBox, normalizedBox, doubtfulSpans } from "../evidence/index.js";
 import { checkOrientation, readsPoorly } from "./orientation.js";
 import { assessText, DEFAULT_QUALITY } from "./quality.js";
 import { ensurePages, getPageImage, loadCopyBytes, openDocument } from "./documents.js";
@@ -202,7 +202,7 @@ export async function textStatusOf({ library, copyIds }) {
   const out = {};
   for (const id of copyIds) {
     const pages = await library.pages.listPages(id);
-    let withText = 0, review = 0, withReading = 0, looksTurned = 0, firstTurnedPageId = null;
+    let withText = 0, review = 0, withReading = 0, looksTurned = 0, firstTurnedPageId = null, doubtfulWords = 0, mostDoubtful = null;
     for (const p of pages) {
       const whole = await library.pages.wholePageRegion(p.id);
       if (!whole) continue;
@@ -212,8 +212,10 @@ export async function textStatusOf({ library, copyIds }) {
       if (reading) withReading++;
       else if (needsReview(layer)) review++;
       if (await orientationSuggestionOf({ library, page: p })) { looksTurned++; firstTurnedPageId ??= p.id; }
+      const d = await doubtfulCountOf({ library, page: p, whole, layer, reading }).catch(() => null);
+      if (d?.count) { doubtfulWords += d.count; if (!mostDoubtful || d.count > mostDoubtful.count) mostDoubtful = { pageId: p.id, count: d.count, tab: d.inReading ? "reading" : "transcription" }; }
     }
-    out[id] = { pages: pages.length, withText, needsReview: review, withReading, looksTurned, firstTurnedPageId };
+    out[id] = { pages: pages.length, withText, needsReview: review, withReading, looksTurned, firstTurnedPageId, doubtfulWords, mostDoubtful };
   }
   return out;
 }
@@ -280,4 +282,25 @@ export async function wordConfidencesOf({ library, layer, pageId }) {
     out.push({ ...w, confidence: typeof c === "number" ? Math.max(0, Math.min(1, c / 100)) : null });
   }
   return out.some((w) => typeof w.confidence === "number") ? out : null;
+}
+
+/**
+ * How many doubtful words a page has (review answer b): the words OCR was unsure of that are still in the text you
+ * check, i.e. in the reading when there is one (unchanged words only, as Review text tints them), else in the current
+ * transcription. Returns { count, inReading } (count 0 when the text has no word confidences).
+ * `whole`, `layer` and `reading` may be passed when the caller has them already.
+ */
+export async function doubtfulCountOf({ library, page, whole, layer, reading }) {
+  const region = whole ?? await library.pages.wholePageRegion(page.id);
+  if (!region) return { count: 0, inReading: false };
+  const transcription = layer !== undefined ? layer : await library.textLayers.current(region.id);
+  const rd = reading !== undefined ? reading : await library.textLayers.current(region.id, "reading");
+  if (rd) {
+    const source = rd.startedFromLayerId ? await library.textLayers.get(rd.startedFromLayerId) : transcription;
+    const conf = source ? await wordConfidencesOf({ library, layer: source, pageId: page.id }) : null;
+    if (!conf) return { count: 0, inReading: true };
+    return { count: doubtfulSpans(rd.originalText, conf, { source: source.originalText, exclude: (rd.annotations ?? []).filter((a) => !a.replacedBy) }).length, inReading: true };
+  }
+  const conf = transcription ? await wordConfidencesOf({ library, layer: transcription, pageId: page.id }) : null;
+  return { count: conf ? doubtfulSpans(transcription.originalText, conf).length : 0, inReading: false };
 }

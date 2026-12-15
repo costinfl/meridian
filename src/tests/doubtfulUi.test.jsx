@@ -5,6 +5,8 @@ import { freshStorage } from "./evidenceHelpers.js";
 import { fakeFile, memoryDeviceStorage, fixtureBytes } from "./ingestHelpers.js";
 import { createEvidenceLibrary } from "../evidence/index.js";
 import DocumentsSection from "../components/evidence/DocumentsSection.jsx";
+import { DoubtfulBadge } from "../components/evidence/SearchSection.jsx";
+import { doubtfulCountOf } from "../ingest/pipeline.js";
 
 const WORDS = [["Anulu", 92], ["una", 90], ["mie", 45], ["Lati", 20], ["Catolică", 88]];
 const TEXT = WORDS.map(([t]) => t).join(" ");
@@ -81,5 +83,32 @@ describe("doubtful words in Review text", () => {
     await reviewStatus(/Correction saved/);
     await waitFor(() => expect(tinted(within(dialog).getByTestId("reading-text"))).toEqual([["mie", "OCR confidence 45%"]]));
     expect(within(dialog).getByTestId("reading-text").textContent).toBe("Anulu una mie Șfatu Catolică");
+  });
+
+  it("Documents and Search show how many doubtful words a page still has; correcting one lowers the count", async () => {
+    const dialog = await openReview();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    const docBadge = await screen.findByTestId("doubtful-words");
+    expect(docBadge.textContent).toBe("2 doubtful words");
+    const page = (await library.pages.listPages((await library.copies.listCurrent())[0].id))[0];
+    expect(await doubtfulCountOf({ library, page })).toEqual({ count: 2, inReading: false });
+    const { unmount } = render(<DoubtfulBadge library={library} pageId={page.id} />);
+    expect((await screen.findByTestId("hit-doubtful")).textContent).toBe("2 doubtful words");
+    unmount();
+
+    fireEvent.click(docBadge);                                                                // opens the page with the most
+    const again = await screen.findByTestId("text-review");
+    fireEvent.click(within(again).getByRole("tab", { name: "Modern reading" }));
+    fireEvent.click(await within(again).findByRole("button", { name: "Start reading from transcription" }));
+    await reviewStatus(/Reading started/);
+    const rd = await within(again).findByTestId("reading-text");
+    await waitFor(() => expect(within(rd).getAllByTestId("doubtful")).toHaveLength(2));
+    fireEvent.click(within(rd).getAllByTestId("doubtful")[0]);
+    fireEvent.change(within(again).getByLabelText("Correct text"), { target: { value: "mii" } });
+    fireEvent.click(within(again).getByRole("button", { name: "Save correction" }));
+    await reviewStatus(/Correction saved/);
+    expect(await doubtfulCountOf({ library, page })).toEqual({ count: 1, inReading: true });
+    fireEvent.click(within(again).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.getByTestId("doubtful-words").textContent).toBe("1 doubtful word"));
   });
 });
