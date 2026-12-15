@@ -32,7 +32,7 @@ export default function NoteLink({ library, page, item, items, links, onSelectRe
   const [hidden, setHidden] = useState(false);
   const [others, setOthers] = useState(null);         // entries of the copy, when "Other entry…" is open
   const [entryId, setEntryId] = useState(null);
-  const [entryPersonaId, setEntryPersonaId] = useState("");
+  const [picked, setPicked] = useState(null);         // the person you chose; null = the suggested one, "" = nobody
   const [linkedEntry, setLinkedEntry] = useState(null); // { record, personas } of the linked entry (any page)
   const suggestions = useMemo(() => (isNote ? suggestEntries(item, items) : []), [isNote, item, items]);
   const notePersonas = item.personas.map((p) => p.persona);
@@ -41,7 +41,7 @@ export default function NoteLink({ library, page, item, items, links, onSelectRe
   const chosen = choices.find((c) => c.item.record.id === entryId) ?? choices[0] ?? null;
   const entryPersonas = chosen ? chosen.item.personas.map((p) => p.persona) : [];
   const proposal = useMemo(() => suggestSubject(notePersonas, entryPersonas), [chosen?.item.record.id, item]);   // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { setEntryPersonaId(proposal.entryPersonaId ?? ""); }, [proposal.entryPersonaId]);
+  const entryPersonaId = picked ?? proposal.entryPersonaId ?? "";
 
   useEffect(() => {
     let off = false;
@@ -74,7 +74,7 @@ export default function NoteLink({ library, page, item, items, links, onSelectRe
     try {
       await linkNote({ library, noteRecordId: item.record.id, entryRecordId: chosen.item.record.id,
         notePersonaId: entryPersonaId ? proposal.notePersonaId : null, entryPersonaId: entryPersonaId || null });
-      setEditing(false); setOthers(null);
+      setEditing(false); setOthers(null); setPicked(null);
       onDone(`Linked: this note is on ${recordLabel(chosen.item.record, entryPersonas)}.`, { linked: true });
     } catch (e) { onDone(`Not linked: ${e.message}`); }
   };
@@ -104,13 +104,13 @@ export default function NoteLink({ library, page, item, items, links, onSelectRe
       ) : (
         <>
           <span>On the entry:</span>
-          <select aria-label="Entry this note is on" style={select} value={chosen.item.record.id} onChange={(e) => setEntryId(e.target.value)}>
+          <select aria-label="Entry this note is on" style={select} value={chosen.item.record.id} onChange={(e) => { setEntryId(e.target.value); setPicked(null); }}>
             {choices.map((c) => <option key={c.item.record.id} value={c.item.record.id}>{recordLabel(c.item.record, c.item.personas.map((p) => p.persona))}{c.why ? ` (${c.why})` : c.pageLabel ? ` (${c.pageLabel})` : ""}</option>)}
           </select>
           {entryPersonas.length > 0 && proposal.notePersonaId && (
             <>
               <span>· {notePersonas.find((p) => p.id === proposal.notePersonaId)?.nameAsWritten} is</span>
-              <select aria-label="Who the note is about" style={select} value={entryPersonaId} onChange={(e) => setEntryPersonaId(e.target.value)}>
+              <select aria-label="Who the note is about" style={select} value={entryPersonaId} onChange={(e) => setPicked(e.target.value)}>
                 {entryPersonas.map((p) => <option key={p.id} value={p.id}>{p.nameAsWritten} ({p.role})</option>)}
                 <option value="">nobody of the entry</option>
               </select>
