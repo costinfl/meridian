@@ -7,6 +7,7 @@ import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
+import { formatFactDate } from "./models/factDate.js";
 import PersonPanel from "./components/PersonPanel.jsx";
 import { createPerson } from "./models/personEdit.js";
 import { exportProjectZip, importProjectBundle } from "./share.js";
@@ -90,7 +91,7 @@ function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOp
   const c = e.color || et.color || color;
   return (
     <React.Fragment>
-      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${e.year} · ${et.label}`])} onMouseLeave={onLeave}
+      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`])} onMouseLeave={onLeave}
         style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }) }} />
       {showLabel && (
         <div style={{ position: "absolute", left: px + 6, top: cy + 7 + labelRow * 13, font: "500 9.5px Archivo, sans-serif", color: C.inkSoft, whiteSpace: "nowrap", zIndex: 2 }}>
@@ -179,11 +180,11 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
         }} />
       )}
       {person.birth?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${person.birth.year}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || ""])} onMouseLeave={onLeave}
+        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || ""])} onMouseLeave={onLeave}
           style={{ position: "absolute", left: x(person.birth.year) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }) }} />
       )}
       {person.death?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${person.death.year}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || ""])} onMouseLeave={onLeave}
+        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || ""])} onMouseLeave={onLeave}
           style={{ position: "absolute", left: x(person.death.year) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }) }} />
       )}
 

@@ -63,8 +63,10 @@ export const displayName = (person) => person?.displayNameChoice?.name || person
    Every timeline item carries a stable `id` so it can be edited/deleted, plus
    optional `color`, `note`, and `sourceId` (a reference into project.sources). */
 
-export function createEvent({ year, label = "", type = "note", note = "", color = null, sourceId = null, verified = false, place = "" } = {}) {
-  return { id: crypto.randomUUID(), year, label, type, note, color, sourceId, verified, ...(place ? { place } : {}) };
+// `month`, `day` and `calendar` are optional (models/factDate.js): the board places the event by `year`.
+export function createEvent({ year, month = null, day = null, calendar = null, label = "", type = "note", note = "", color = null, sourceId = null, verified = false, place = "" } = {}) {
+  const date = Number.isInteger(month) ? { month, ...(Number.isInteger(day) ? { day } : {}), ...(calendar ? { calendar } : {}) } : {};
+  return { id: crypto.randomUUID(), year, ...date, label, type, note, color, sourceId, verified, ...(place ? { place } : {}) };
 }
 
 // Role / occupation bar (person.periods) — e.g. "Mayor of Ploiești".

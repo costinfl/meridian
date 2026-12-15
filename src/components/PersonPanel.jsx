@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { C, btnStyle } from "../theme.js";
 import { Modal } from "./Modal.jsx";
 import { displayName } from "../models/project.js";
+import { formatFactDate } from "../models/factDate.js";
 import { createPerson, updatePersonBasics, setParent, addSpouse, removeSpouse, addChild, familyOf } from "../models/personEdit.js";
 
 // Person panel (Phase 9 review, d): name, sex, father, mother, spouses and children, edited in the app. Families stay
@@ -13,6 +14,8 @@ const input = { font: "500 12px Archivo, sans-serif", color: C.ink, background: 
 const row = { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 };
 const head = { font: "700 11px Archivo, sans-serif", letterSpacing: ".06em", textTransform: "uppercase", color: C.inkSoft, width: 70 };
 const years = (p) => (p ? `${p.birth?.year ?? "?"}–${p.death?.year ?? "…"}` : "");
+/** Full birth and death dates, for a hover title (day and month when known). */
+const fullDates = (p) => [p?.birth?.year && `born ${formatFactDate(p.birth)}`, p?.death?.year && `died ${formatFactDate(p.death)}`].filter(Boolean).join("; ");
 const NEW = "__new__";
 
 /** A picker of people, with "+ new person…" (asks for a name). */
@@ -67,11 +70,12 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
           </select>
           <button style={mini} disabled={basics.name.trim() === fam.person.name && basics.sex === fam.person.sex} onClick={() => apply((p) => updatePersonBasics(p, personId, basics))}>Save</button>
         </div>
+        {fullDates(fam.person) && <div style={{ ...small, margin: "-2px 0 6px 76px" }} data-testid="panel-dates">{fullDates(fam.person)}</div>}
 
         {[["father", "Father", fam.father, "M"], ["mother", "Mother", fam.mother, "F"]].map(([role, title, current, sex]) => (
           <div key={role} style={row} data-testid={`panel-${role}`}>
             <span style={head}>{title}</span>
-            {current ? <span>{link(current)} <span style={small}>{years(current)}</span></span> : <span style={small}>not known</span>}
+            {current ? <span>{link(current)} <span style={small} title={fullDates(current)}>{years(current)}</span></span> : <span style={small}>not known</span>}
             <PickPerson label={current ? `Change ${role}` : `Set ${role}`} people={people} exclude={[personId]} sex={sex}
               onPick={(pick) => confirmReplace(current, role) && withPick(pick, sex, (p, id) => setParent(p, personId, role, id))} />
             {current && <button style={mini} onClick={() => apply((p) => setParent(p, personId, role, null))}>Remove</button>}
@@ -91,7 +95,7 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
 
         <div style={row} data-testid="panel-children">
           <span style={head}>Children</span>
-          {fam.children.length ? fam.children.map((c) => <span key={c.id}>{link(c)} <span style={small}>{years(c)}</span></span>) : <span style={small}>none</span>}
+          {fam.children.length ? fam.children.map((c) => <span key={c.id}>{link(c)} <span style={small} title={fullDates(c)}>{years(c)}</span></span>) : <span style={small}>none</span>}
           <PickPerson label="Add child" people={people} exclude={[personId, ...fam.children.map((c) => c.id)]}
             onPick={(pick) => withPick(pick, "U", (p, id) => addChild(p, personId, id))} />
         </div>

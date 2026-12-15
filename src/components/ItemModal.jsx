@@ -1,6 +1,8 @@
 import React, { useState, useEffect, Suspense, lazy } from "react";
 import { Modal } from "./Modal.jsx";
 import { C, btnStyle, hexA, ITEM_COLORS, EVENT_TYPES, eventType } from "../theme.js";
+import { MONTH_NAMES, checkFactDate, factDateFields, formatFactDate, factDateOf } from "../models/factDate.js";
+import { likelyCalendar } from "../evidence/domain/calendar.js";
 
 /* Metadata per timeline-item kind. `point` items live at a single year;
    the rest span start→end. `titleField` is where the display name is stored. */
@@ -22,6 +24,9 @@ const FactEvidence = lazy(() => import("./evidence/FactEvidence.jsx"));
 
 // Kinds that carry a `verified` flag (i.e. can flow into standard GEDCOM export).
 const VERIFIABLE = new Set(["event", "period", "group", "birth", "death"]);
+
+// Kinds whose date may have a day and month (reviewer decision, 2026-12-15); the board places them by year.
+const DATED = new Set(["event", "birth", "death"]);
 
 const PERSON_KINDS = ["event", "period", "group", "annotation", "era", "media"];
 const CONTEXT_KINDS = ["ctxEvent", "ctxPeriod", "era"];   // on a context lane: your own context event or period, or an era band
@@ -50,6 +55,7 @@ function initForm(kind, item) {
     verified: !!item?.verified,
     place: item?.place ?? "",
     chip: item?.chip ?? "",
+    ...(() => { const d = factDateOf(item); return { month: d.month ? String(d.month) : "", day: d.day ? String(d.day) : "", calendar: d.calendar ?? "" }; })(),
   };
 }
 
@@ -94,6 +100,7 @@ function SourceView({ source, storage }) {
 
 export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete, onClose, evidence = null }) {
   const [kind, setKind] = useState(descriptor.kind);
+  const [dateError, setDateError] = useState("");
   const [form, setForm] = useState(() => initForm(descriptor.kind, descriptor.scopes?.length && !descriptor.item?.chip ? { ...descriptor.item, chip: descriptor.scopes[0].value } : descriptor.item));
 
   const meta = KIND_META[kind];
@@ -111,8 +118,19 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     const num = (v) => { const n = parseInt(v, 10); return isNaN(n) ? null : n; };
     const emit = (values) => onSave({ kind, mode, id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values });
 
-    if (meta2.fact) { // birth / death — year + place + verified only
-      emit({ year: num(form.year), place: form.title.trim(), verified: form.verified });
+    // a date with an optional day and month, in the calendar it was written in
+    let date = null;
+    if (DATED.has(kind)) {
+      if (meta2.fact && !String(form.year).trim()) date = { year: null };             // a birth or death may have no year yet
+      else {
+        const c = checkFactDate({ year: form.year, month: form.month, day: form.day, calendar: form.calendar || null });
+        if (!c.ok) { setDateError(c.error); return; }
+        date = factDateFields(c.value);
+      }
+      setDateError("");
+    }
+    if (meta2.fact) { // birth / death — date + place + verified only
+      emit({ ...date, place: form.title.trim(), verified: form.verified });
       return;
     }
     const values = { [meta2.titleField]: form.title.trim(), note: form.note.trim() || "", color: form.color, sourceId: form.sourceId || null };
@@ -121,7 +139,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     if (meta2.context) values.chip = form.chip || null;
     if (VERIFIABLE.has(kind)) values.verified = form.verified;
     if (meta2.point) {
-      values.year = num(form.year);
+      if (date) Object.assign(values, date);
+      else values.year = num(form.year);
       if (values.year == null) return;
       if (kind === "media" && !values.sourceId) return;
     } else {
@@ -137,6 +156,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
   const evidenceBlock = evidence && VERIFIABLE.has(kind) && mode !== "create" && descriptor.item ? (
     <Suspense fallback={null}>
       <FactEvidence storage={storage} fact={descriptor.item} defaultQuery={evidence.defaultQuery}
+        onUseDate={mode === "edit" && DATED.has(kind) ? (d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: factDateFields(d) }) : null}
         onAttach={mode === "edit" ? (assertionId) => evidence.onAttach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionId }) : null} />
     </Suspense>
   ) : null;
@@ -152,7 +172,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
 
   /* ---- read-only detail view ---- */
   if (mode === "view") {
-    const dateText = meta.point ? String(descriptor.item?.year ?? "") : `${descriptor.item?.start ?? ""} – ${descriptor.item?.end ?? ""}`;
+    const dateText = DATED.has(kind) ? formatFactDate(descriptor.item) : meta.point ? String(descriptor.item?.year ?? "") : `${descriptor.item?.start ?? ""} – ${descriptor.item?.end ?? ""}`;
     const et = meta.hasType ? eventType(descriptor.item?.type) : null;
     return (
       <Modal title={title} onClose={onClose}>
@@ -220,8 +240,42 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
 
       {meta.point ? (
         <>
-          <label style={labelStyle}>Year</label>
-          <input value={form.year} onChange={(e) => set({ year: e.target.value })} placeholder="1893" style={{ ...fieldStyle, width: 120 }} />
+          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+            {DATED.has(kind) && (
+              <>
+                <div>
+                  <label style={labelStyle}>Day</label>
+                  <input aria-label="Day" value={form.day} onChange={(e) => set({ day: e.target.value })} placeholder="12" style={{ ...fieldStyle, width: 56 }} />
+                </div>
+                <div>
+                  <label style={labelStyle}>Month</label>
+                  <select aria-label="Month" value={form.month} onChange={(e) => set({ month: e.target.value, calendar: e.target.value ? form.calendar || likelyCalendar(parseInt(form.year, 10), +e.target.value) : "" })} style={{ ...fieldStyle, width: 130 }}>
+                    <option value="">—</option>
+                    {MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
+                  </select>
+                </div>
+              </>
+            )}
+            <div>
+              <label style={labelStyle}>Year</label>
+              <input aria-label="Year" value={form.year} onChange={(e) => set({ year: e.target.value })} placeholder="1893" style={{ ...fieldStyle, width: 90 }} />
+            </div>
+            {DATED.has(kind) && form.month && (
+              <div>
+                <label style={labelStyle}>Calendar</label>
+                <select aria-label="Calendar" value={form.calendar || likelyCalendar(parseInt(form.year, 10), +form.month)} onChange={(e) => set({ calendar: e.target.value })} style={{ ...fieldStyle, width: 120 }}
+                  title="Romanian civil records used the Julian calendar until 31 March 1919, church registers until 1924">
+                  <option value="julian">Julian</option>
+                  <option value="gregorian">Gregorian</option>
+                </select>
+              </div>
+            )}
+          </div>
+          {DATED.has(kind) && (dateError
+            ? <div role="alert" style={{ font: "500 11px Archivo, sans-serif", color: C.focus, marginTop: 4 }}>{dateError}</div>
+            : form.month && checkFactDate({ ...form, calendar: form.calendar || null }).ok
+              ? <div data-testid="date-preview" style={{ font: "500 11px 'IBM Plex Mono', monospace", color: C.inkSoft, marginTop: 4 }}>{formatFactDate(checkFactDate({ ...form, calendar: form.calendar || null }).value)}</div>
+              : <div style={{ font: "italic 500 10.5px Archivo, sans-serif", color: C.inkSoft, marginTop: 4 }}>Day and month are optional; the timeline places the fact by its year.</div>)}
         </>
       ) : (
         <div style={{ display: "flex", gap: 10 }}>

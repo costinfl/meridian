@@ -183,3 +183,39 @@ describe("GEDCOM round-trip", () => {
     expect(q.events[0].verified).toBe(false);
   });
 });
+
+describe("day and month dates in GEDCOM (reviewer decision, 2026-12-15)", () => {
+  const person = (birth, death, ev) => [{ id: "i1", name: "Ion Popescu", sex: "M", birth: { ...birth, verified: true }, death: { ...death, verified: true },
+    events: [createEvent({ ...ev, label: "Baptism", type: "religious", verified: true })], periods: [], groups: [], spouseIds: [] }];
+
+  it("writes a Julian day with its escape, a Gregorian day plainly, and a month alone", () => {
+    const ged = exportGedcom(person({ year: 1850, month: 3, day: 12, calendar: "julian" }, { year: 1925, month: 3, day: 12, calendar: "gregorian" }, { year: 1850, month: 4, calendar: "gregorian" }), { sources: [] });
+    expect(ged).toContain("1 BIRT\n2 DATE @#DJULIAN@ 12 MAR 1850");
+    expect(ged).toContain("1 DEAT\n2 DATE 12 MAR 1925");
+    expect(ged).toMatch(/1 EVEN Baptism\n2 TYPE religious\n2 DATE APR 1850/);
+  });
+
+  it("reads them back unchanged (round trip)", () => {
+    const ged = exportGedcom(person({ year: 1850, month: 3, day: 12, calendar: "julian" }, { year: 1925, month: 3, day: 12, calendar: "gregorian" }, { year: 1850, month: 4, calendar: "gregorian" }), { sources: [] });
+    const [p] = parseGedcom(ged).people;
+    expect(p.birth).toMatchObject({ year: 1850, month: 3, day: 12, calendar: "julian" });
+    expect(p.death).toMatchObject({ year: 1925, month: 3, day: 12, calendar: "gregorian" });
+    expect(p.events[0]).toMatchObject({ year: 1850, month: 4, calendar: "gregorian" });
+    expect(p.events[0]).not.toHaveProperty("day");
+  });
+
+  it("year-only dates, ranges and approximations keep the year only, as before", () => {
+    const ged = exportGedcom(person({ year: 1850 }, { year: 1921 }, { year: 1888 }), { sources: [] });
+    expect(ged).toContain("2 DATE 1850");
+    const [p] = parseGedcom(ged).people;
+    expect(p.birth).not.toHaveProperty("month");
+    const odd = ["0 HEAD", "0 @I1@ INDI", "1 NAME Ana /Pop/", "1 BIRT", "2 DATE ABT 12 MAR 1850", "1 DEAT", "2 DATE 31 APR 1900", "1 EVEN Moved", "2 DATE BET 1880 AND 1885", "0 TRLR"].join("\n");
+    const [q] = parseGedcom(odd).people;
+    expect(q.birth).toEqual(expect.objectContaining({ year: 1850 }));
+    expect(q.birth).not.toHaveProperty("month");
+    expect(q.death.year).toBe(1900);
+    expect(q.death).not.toHaveProperty("day");                                  // 31 April does not exist
+    expect(q.events[0]).toMatchObject({ year: 1880 });
+    expect(q.events[0]).not.toHaveProperty("month");
+  });
+});

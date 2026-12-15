@@ -6,7 +6,7 @@ import { addLink, decideLink } from "../conclusions/personaLinks.js";
 import { noteFactOffers, addNoteFact, skipNoteFact } from "../conclusions/noteFacts.js";
 
 /** The stamp of notePage read by the AI (date and place proposed), its person accepted for tree person t1. */
-async function setup({ person = {}, kind } = {}) {
+async function setup({ person = {}, kind, parts = {} } = {}) {
   const fx = await notePage();
   const { library, N, A } = fx;
   if (kind) { /* a death stamp instead of the marriage */
@@ -17,7 +17,7 @@ async function setup({ person = {}, kind } = {}) {
   const llm = await library.runs.startRun({ processor: "llm-extraction" });
   const regionId = fx.N.record.regionIds[0];
   const year = kind ? 1890 : 1872;
-  const date = await library.assertions.propose({ subjectType: "record", subjectId: fx.N.record.id, property: "event.date", originalValue: `${year}`, normalizedValue: fuzzyDate({ year }), runId: llm.id, citation: { regionId } });
+  const date = await library.assertions.propose({ subjectType: "record", subjectId: fx.N.record.id, property: "event.date", originalValue: `${year}`, normalizedValue: fuzzyDate({ year, ...parts }), runId: llm.id, citation: { regionId } });
   const place = await library.assertions.propose({ subjectType: "record", subjectId: fx.N.record.id, property: "event.place", originalValue: "Ploiești", runId: llm.id, citation: { regionId } });
   await linkNote({ library, noteRecordId: fx.N.record.id, entryRecordId: A.record.id, notePersonaId: fx.N.personas[0].id, entryPersonaId: by(A, "Ion Popa").id });
   let project = normalizeProject({ ...createProject("T"), people: [{ id: "t1", name: "Ion Popa", sex: "M", birth: { year: 1850 }, events: [], periods: [], groups: [], ...person }] });
@@ -40,6 +40,17 @@ describe("a note's event on the timeline (PR #20 review, a)", () => {
     expect(next.conclusionEvidence.filter((c) => c.conclusion.id.startsWith("t1#event:"))).toHaveLength(2);
     expect(await noteFactOffers({ library, project: next })).toEqual([]);               // never twice
     expect(await noteFactOffers({ library, project: normalizeProject(next) })).toEqual([]); // fromRecordId survives
+  });
+
+  it("a stamp with a day and month keeps them, in its calendar, on the new event", async () => {
+    const { library, project, N } = await setup({ parts: { month: 5, day: 14, calendar: "julian" } });
+    const [offer] = await noteFactOffers({ library, project });
+    expect(offer).toMatchObject({ year: 1872, date: { month: 5, day: 14, calendar: "julian" } });
+    const next = await addNoteFact({ library, project, offer });
+    expect(next.people[0].events.find((e) => e.fromRecordId === N.record.id)).toMatchObject({ year: 1872, month: 5, day: 14, calendar: "julian" });
+    const d = await setup({ kind: "death" });
+    const [o2] = await noteFactOffers({ library: d.library, project: d.project });
+    expect((await addNoteFact({ library: d.library, project: d.project, offer: o2 })).people[0].death).not.toHaveProperty("month");   // a year only stays a year
   });
 
   it("an event of the same kind within a year is attached to instead; Not this one hides the offer", async () => {
