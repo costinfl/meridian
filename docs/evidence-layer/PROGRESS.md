@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** npm-pin PR in review; waiting for the reviewer.
-- **Last updated:** 2026-12-15 (npm pinned in CI)
+- **Next action:** recheck-after-unlink PR in review; waiting for the reviewer.
+- **Last updated:** 2026-12-15 (recheck after Unlink)
 
 ## Phase overview
 
