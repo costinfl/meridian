@@ -3,6 +3,7 @@ import { C, hexA, clamp, btnStyle, EVENT_TYPES, eventType, verifiedTick, verifie
 import { SAMPLE_PEOPLE, SAMPLE_ANNOTATIONS, SAMPLE_ERAS } from "./sampleData.js";
 import { LANES } from "./context/lanes.js";
 import { useContextLanes } from "./hooks/useContextLanes.js";
+import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
@@ -38,7 +39,6 @@ const ARR_KEY = { event: "events", period: "periods", group: "groups", media: "m
    ============================================================ */
 
 const HEADER_W = 216;
-const CTX_H = 56;
 const AXIS_H = 32;
 const FOCUS_H = 152;
 const REL_H = 116;
@@ -214,12 +214,29 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
   );
 }
 
-function ContextLane({ lane, x, ppy, viewRange, onHover, onLeave, onOpenOwn }) {
+// The bottom edge of a context lane: drag to resize (whole rows), ↑/↓ by a row, double-click for automatic.
+function LaneResizer({ label, height, auto, onChange, onReset }) {
+  const [drag, setDrag] = useState(null);   // { y0, h0, h } while dragging
+  const shown = drag?.h ?? height;
+  return (
+    <div role="separator" aria-orientation="horizontal" aria-label={`Height of the ${label} lane`} aria-valuenow={shown} tabIndex={0}
+      data-testid={`ctx-resize-${label.toLowerCase()}`}
+      title={`Drag to resize${auto ? "" : " · double-click: automatic height"}`}
+      onPointerDown={(e) => { e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); setDrag({ y0: e.clientY, h0: height, h: height }); }}
+      onPointerMove={(e) => { if (drag) setDrag({ ...drag, h: clampHeight(drag.h0 + e.clientY - drag.y0) }); }}
+      onPointerUp={(e) => { if (!drag) return; const h = clampHeight(drag.h0 + e.clientY - drag.y0); setDrag(null); if (h !== height || auto) onChange(h); }}
+      onDoubleClick={onReset}
+      onKeyDown={(e) => { if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); onChange(clampHeight(height + (e.key === "ArrowDown" ? ROW : -ROW))); } }}
+      style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 6, cursor: "row-resize", zIndex: 12, background: drag ? hexA(C.slate, 0.25) : "transparent" }} />
+  );
+}
+
+function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpenOwn }) {
+  const H = layout.height;
   // items come computed from the board (src/context/lanes.js): each with its opacity (there then / not / chip off);
   // your own context events are drawn in the focus colour and open in the editor
   const visible = (s, e) => e >= viewRange[0] && s <= viewRange[1];
   const showLabels = ppy >= 3.4;
-  const periods = useMemo(() => lane.items.filter((i) => i.end && i.end > i.year).map((i) => ({ ...i, start: i.year })), [lane]);
   const points = lane.items.filter((i) => !(i.end && i.end > i.year));
   // labels only where they fit: your own events first, then the most notable (Wikidata sitelinks), then the rest;
   // a label that would overlap one already placed is left out (its dot stays, the label shows on hover)
@@ -236,7 +253,7 @@ function ContextLane({ lane, x, ppy, viewRange, onHover, onLeave, onOpenOwn }) {
     }
     return out;
   }, [points, x, showLabels, viewRange[0], viewRange[1]]); // eslint-disable-line react-hooks/exhaustive-deps
-  const { placed } = useMemo(() => packRows(periods, 2), [periods]);
+  const placed = layout.shown;   // periods in the rows that fit; the others are counted in "+N more"
   const tone = (it) => (it.own ? C.focus : C.slate);
   const open = (it) => (it.own && onOpenOwn ? (e) => { e.stopPropagation(); onOpenOwn(it); } : undefined);
   return (
@@ -253,19 +270,25 @@ function ContextLane({ lane, x, ppy, viewRange, onHover, onLeave, onOpenOwn }) {
         <React.Fragment key={"e" + e.id}>
           {e.kind === "person" ? (
             <div data-testid="ctx-person" onMouseEnter={(ev) => onHover(ev, [e.label, "notable person of this place (Wikidata)"])} onMouseLeave={onLeave}
-              style={{ position: "absolute", left: x(e.year) - 5, top: CTX_H - 22, font: "500 11px Archivo, sans-serif", lineHeight: "12px", color: C.rel[1], opacity: e.opacity, zIndex: 2 }}>☆</div>
+              style={{ position: "absolute", left: x(e.year) - 5, top: H - 22, font: "500 11px Archivo, sans-serif", lineHeight: "12px", color: C.rel[1], opacity: e.opacity, zIndex: 2 }}>☆</div>
           ) : (
           <div data-testid="ctx-event" onMouseEnter={(ev) => onHover(ev, [e.label, String(e.year), e.source === "wikidata" ? "Wikidata" : e.own ? "your event" : ""])} onMouseLeave={onLeave}
             onPointerDown={e.own ? stopPD : undefined} onClick={open(e)}
-            style={{ position: "absolute", left: x(e.year) - 3, top: CTX_H - 17, width: 6, height: 6, borderRadius: "50%", background: tone(e), opacity: e.opacity, zIndex: 2, cursor: e.own ? "pointer" : "default" }} />
+            style={{ position: "absolute", left: x(e.year) - 3, top: H - 17, width: 6, height: 6, borderRadius: "50%", background: tone(e), opacity: e.opacity, zIndex: 2, cursor: e.own ? "pointer" : "default" }} />
           )}
           {labelled.has(e.id) && (
-            <div style={{ position: "absolute", left: x(e.year) + 6, top: CTX_H - 21, font: "500 9px Archivo, sans-serif", color: e.own ? C.focus : C.inkSoft, whiteSpace: "nowrap", opacity: e.opacity, pointerEvents: "none" }}>
+            <div style={{ position: "absolute", left: x(e.year) + 6, top: H - 21, font: "500 9px Archivo, sans-serif", color: e.own ? C.focus : C.inkSoft, whiteSpace: "nowrap", opacity: e.opacity, pointerEvents: "none" }}>
               <span style={{ font: "500 8.5px 'IBM Plex Mono', monospace", color: tone(e), marginRight: 3 }}>{e.year}</span>{e.label}
             </div>
           )}
         </React.Fragment>
       ))}
+      {layout.hidden.length > 0 && (
+        <div data-testid="ctx-more" onMouseEnter={(ev) => onHover(ev, [`${layout.hidden.length} more period${layout.hidden.length === 1 ? "" : "s"} (make the lane taller to see them)`, ...layout.hidden.map((p) => `${p.label} ${p.start}–${p.end}`).slice(0, 12)])} onMouseLeave={onLeave}
+          style={{ position: "absolute", right: 6, top: 2, font: "600 9px Archivo, sans-serif", color: C.inkSoft, background: hexA(C.paperHi, 0.9), border: `1px solid ${C.rule}`, borderRadius: 7, padding: "0 5px", lineHeight: "12px", zIndex: 3 }}>
+          +{layout.hidden.length} more
+        </div>
+      )}
       {lane.empty && !lane.items.length && (
         <div style={{ position: "absolute", left: 12, top: 18, font: "italic 500 11px Fraunces, Georgia, serif", color: C.inkSoft, pointerEvents: "none" }}>
           Add birth places, or places on life events and roles, to see their local history here.
@@ -347,6 +370,8 @@ export default function App() {
   // built-in sample and your own events)
   const ctx = useContextLanes({ project, people: [focus, ...relatives], storage, updateProject });
   const ctxLanes = ctx.lanes.filter((l) => ctxOn[l.id]);
+  // each lane's height: grows with its overlapping periods, or the height you dragged it to (settings.ctxLaneHeights)
+  const ctxLayouts = Object.fromEntries(ctxLanes.map((l) => [l.id, laneLayout(l.items.filter((i) => i.end && i.end > i.year).map((i) => ({ ...i, start: i.year })), project?.settings?.ctxLaneHeights?.[l.id] ?? null)]));
   const [placesOpen, setPlacesOpen] = useState(false);
   const setCtxSetting = (key, value) => updateProject((p) => ({ ...p, settings: { ...p.settings, [key]: typeof value === "function" ? value(p.settings?.[key]) : value } }));
   const toggleChip = (laneId, chip) => setCtxSetting("ctxFilters", (f = {}) => ({ ...f, [laneId]: { ...(f[laneId] ?? {}), [chip]: f[laneId]?.[chip] === false } }));
@@ -632,7 +657,7 @@ export default function App() {
     return { major, minor };
   }, [view, trackW]);
 
-  const ctxAreaH = ctxLanes.length * CTX_H;
+  const ctxAreaH = ctxLanes.reduce((h, l) => h + ctxLayouts[l.id].height, 0);
   const laneFor = (key) => annotations.filter((a) => a.laneKey === key);
   const relColor = (i) => C.rel[i % C.rel.length];
 
@@ -826,13 +851,16 @@ export default function App() {
                       ))}
                     </div>
                   ) : <div style={{ font: "500 9.5px Archivo, sans-serif", color: C.inkSoft }}>{lane.id === "global" ? "World" : "no places yet"}</div>}
-                </React.Fragment>, CTX_H, i === 0 ? "Context" : null
+                </React.Fragment>, ctxLayouts[lane.id].height, i === 0 ? "Context" : null
               )}
-              {track("ctx:" + lane.id, CTX_H,
-                <ContextLane lane={lane} x={x} ppy={view.ppy} viewRange={viewRange} onHover={showTip} onLeave={hideTip}
+              {track("ctx:" + lane.id, ctxLayouts[lane.id].height,
+                <ContextLane lane={lane} layout={ctxLayouts[lane.id]} x={x} ppy={view.ppy} viewRange={viewRange} onHover={showTip} onLeave={hideTip}
                   onOpenOwn={(it) => openItem({ kind: it.end && it.end > it.year ? "ctxPeriod" : "ctxEvent", laneKey: "ctx:" + lane.id, laneId: lane.id, scopes: ctxScopes(lane.id),
                     item: { ...it, start: it.year, end: it.end ?? it.year } })} />
               )}
+              <LaneResizer label={lane.label} height={ctxLayouts[lane.id].height} auto={ctxLayouts[lane.id].auto}
+                onChange={(h) => setCtxSetting("ctxLaneHeights", (m = {}) => ({ ...m, [lane.id]: h }))}
+                onReset={() => setCtxSetting("ctxLaneHeights", (m = {}) => { const n = { ...m }; delete n[lane.id]; return n; })} />
             </div>
           ))}
 

@@ -165,4 +165,29 @@ describe("Context lanes on the timeline (B3)", () => {
     expect(within(panel).getAllByTestId("place-row").length).toBeGreaterThanOrEqual(2);
     expect(panel.textContent).toMatch(/Built-in only: nothing is looked up/);
   });
+
+  it("a context lane grows with its periods; drag its bottom edge to resize, double-click for automatic (gazetteer review)", async () => {
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    await screen.findByTestId("ctx-chips-local");
+    const track = () => document.querySelector('[data-lane="ctx:global"]');
+    const auto = parseFloat(track().style.height);
+    expect(auto).toBeGreaterThanOrEqual(56);
+    // the periods drawn never reach the dots row
+    const handle = screen.getByTestId("ctx-resize-global");
+    fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientY: 160, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientY: 160, pointerId: 1 });
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(Math.min(auto + 60, 56 + 12 * 15)));
+    // smallest: what does not fit is counted
+    fireEvent.pointerDown(handle, { clientY: 300, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientY: 0, pointerId: 1 });
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(56));
+    if (auto > 56) expect(within(track()).getByTestId("ctx-more").textContent).toMatch(/^\+\d+ more$/);
+    // keys, then double-click: automatic again
+    fireEvent.keyDown(handle, { key: "ArrowDown" });
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(71));
+    fireEvent.doubleClick(handle);
+    await waitFor(() => expect(parseFloat(track().style.height)).toBe(auto));
+  });
 });
