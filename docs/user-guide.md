@@ -134,7 +134,7 @@ The editor has these fields, depending on the type:
 
 Birth and death have only date, place and verification.
 
-The board still places every fact by its **year**; hover a marker to see its full date. The family panel shows a person's full birth and death dates under their name, and on hover over a relative's years.
+A fact with a day or month sits at its date within the year (zoom in to see it; a Julian date sits at its real day, so 25 December 1850 (Julian) is just after 1851 begins); a fact with a year alone sits at the start of its year. Hover a marker to see its full date. The age shown at the crosshair counts from the birth day when it is known. The family panel shows a person's full birth and death dates under their name, and on hover over a relative's years.
 
 Turn research mode off to pan by dragging again. With it off, clicking an item shows a read-only view with its source.
 
@@ -208,12 +208,12 @@ GEDCOM is the common exchange format of genealogy programs. Meridian reads and w
 
 - every person with name and sex;
 - family links (parents, spouses, children);
-- **only verified** births, deaths, events, roles and groups; a day and month are written as GEDCOM dates (`12 MAR 1850`, or `@#DJULIAN@ 12 MAR 1850` for a Julian date; `MAR 1850` for a month alone);
+- **only verified** births, deaths, events, roles and groups; a day and month are written as GEDCOM dates (`@#DJULIAN@ 12 MAR 1850` for a Julian date, `@#DGREGORIAN@ 12 MAR 1850` for a Gregorian date before 1919, plain `12 MAR 1925` after; `MAR 1850` for a month alone), so other programs and Meridian read them the same way;
 - source records for verified sources cited by those facts.
 
 Roles are written as occupations with a date range, events as generic events with a type, and groups as notes. Colours, brackets, eras, media pins and unverified facts are not part of GEDCOM; use a bundle to keep them.
 
-**Import** (**Import**, choosing a `.ged` file) adds the people in the file to the open project, with their birth and death date and place (a plain day, month and year is kept, with `@#DJULIAN@` read as Julian and no escape as Gregorian; ranges and approximate dates keep the year only), occupations, events, notes and sources, and their **families** (parents, spouses, children, and the marriage date and place). Add them to the board with **+ relative**: their relationship to the focus person is shown (father, grandparent, first cousin, husband of the aunt…).
+**Import** (**Import**, choosing a `.ged` file) adds the people in the file to the open project, with their birth and death date and place (a plain day, month and year is kept; `@#DJULIAN@` and `@#DGREGORIAN@` say the calendar, and a date without either is guessed as in the editor, Julian before 1919 and Gregorian after, since many programs leave Julian dates unmarked; ranges and approximate dates keep the year only), occupations, events, notes and sources, and their **families** (parents, spouses, children, and the marriage date and place). Add them to the board with **+ relative**: their relationship to the focus person is shown (father, grandparent, first cousin, husband of the aunt…).
 
 Importing the same file again does not duplicate anyone: people already in the project are kept as they are, and families that are missing are added. If you imported a file before families were read (they all showed "relative"), import it again to add the families. A child who already has parents in Meridian keeps them. Custom tags of other programs (those starting with `_`) are ignored. Imported facts are always unverified, even from a file that Meridian exported: tick **Verified** again once you have checked them.
 
@@ -444,7 +444,7 @@ With the evidence layer on, the editor of a birth, death, event, role or group s
 ## Limits you should know about
 
 - **No way to delete a person.** People can be added (+ relative → Add new person, the family panel, Matches) but not deleted.
-- **The board places facts by year.** A day and month are kept on births, deaths and events and shown on hover, but the board does not spread facts within a year. Roles, groups and eras have years only.
+- **Roles, groups and eras have years only.** Births, deaths and events with a day or month sit at their date; with a year alone, at the start of the year.
 - **Wikidata knows little about small places.** The Local lane of a village may show only what you add yourself and notable things founded nearby.
 - **One browser, one device.** There is no sync. Move data with bundles.
 - **Desktop only.** The board needs a mouse or trackpad and a wide window.

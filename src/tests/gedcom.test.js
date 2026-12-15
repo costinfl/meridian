@@ -192,7 +192,7 @@ describe("day and month dates in GEDCOM (reviewer decision, 2026-12-15)", () => 
     const ged = exportGedcom(person({ year: 1850, month: 3, day: 12, calendar: "julian" }, { year: 1925, month: 3, day: 12, calendar: "gregorian" }, { year: 1850, month: 4, calendar: "gregorian" }), { sources: [] });
     expect(ged).toContain("1 BIRT\n2 DATE @#DJULIAN@ 12 MAR 1850");
     expect(ged).toContain("1 DEAT\n2 DATE 12 MAR 1925");
-    expect(ged).toMatch(/1 EVEN Baptism\n2 TYPE religious\n2 DATE APR 1850/);
+    expect(ged).toMatch(/1 EVEN Baptism\n2 TYPE religious\n2 DATE @#DGREGORIAN@ APR 1850/);   // Gregorian before 1919 says so
   });
 
   it("reads them back unchanged (round trip)", () => {
@@ -217,5 +217,28 @@ describe("day and month dates in GEDCOM (reviewer decision, 2026-12-15)", () => 
     expect(q.death).not.toHaveProperty("day");                                  // 31 April does not exist
     expect(q.events[0]).toMatchObject({ year: 1880 });
     expect(q.events[0]).not.toHaveProperty("month");
+  });
+});
+
+describe("a date without a calendar marker is guessed as the editor does (PR #23 review, a)", () => {
+  const read = (date) => parseGedcom(["0 HEAD", "0 @I1@ INDI", "1 NAME Ana /Pop/", "1 BIRT", `2 DATE ${date}`, "0 TRLR"].join("\n")).people[0].birth;
+
+  it("plain dates: Julian before the 1919 switch, Gregorian after; a marker wins", () => {
+    expect(read("12 MAR 1850")).toMatchObject({ year: 1850, month: 3, day: 12, calendar: "julian" });
+    expect(read("12 MAR 1925")).toMatchObject({ calendar: "gregorian" });
+    expect(read("@#DGREGORIAN@ 12 MAR 1850")).toMatchObject({ calendar: "gregorian" });
+    expect(read("@#DJULIAN@ 12 MAR 1925")).toMatchObject({ calendar: "julian" });
+    expect(read("29 FEB 1900")).toMatchObject({ day: 29, calendar: "julian" });         // a Julian-only day, read as Julian
+  });
+
+  it("every calendar and era reads back unchanged", () => {
+    const dates = [[1850, "julian"], [1850, "gregorian"], [1925, "julian"], [1925, "gregorian"]];
+    for (const [year, calendar] of dates) {
+      const people = [{ id: "i1", name: "Ion Pop", sex: "M", birth: { year, month: 3, day: 12, calendar, verified: true }, events: [], periods: [], groups: [], spouseIds: [] }];
+      const ged = exportGedcom(people, { sources: [] });
+      expect(parseGedcom(ged).people[0].birth, `${year} ${calendar}`).toMatchObject({ year, month: 3, day: 12, calendar });
+    }
+    const ged = exportGedcom([{ id: "i1", name: "Ion Pop", sex: "M", birth: { year: 1925, month: 3, day: 12, calendar: "gregorian", verified: true }, events: [], periods: [], groups: [], spouseIds: [] }], { sources: [] });
+    expect(ged).toContain("2 DATE 12 MAR 1925");                                     // no marker where none is needed
   });
 });

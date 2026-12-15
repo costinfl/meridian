@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { factDateOf, checkFactDate, factDateFields, formatFactDate, fuzzyOfFact } from "../models/factDate.js";
+import { factDateOf, checkFactDate, factDateFields, formatFactDate, fuzzyOfFact, boardYearOf, ageAt } from "../models/factDate.js";
 import { createEvent } from "../models/project.js";
 import { fromJdn } from "../evidence/index.js";
 
@@ -43,5 +43,24 @@ describe("a fact's day and month (reviewer decision, 2026-12-15)", () => {
     expect(fromJdn(fd.earliestDay, "gregorian")).toMatchObject({ year: 1850, month: 3, day: 24 });
     expect(fuzzyOfFact({ year: 1850, month: 3, calendar: "gregorian" })).toMatchObject({ precision: "month" });
     expect(fuzzyOfFact({ year: 1850 })).toMatchObject({ precision: "year" });
+  });
+});
+
+describe("a fact's place on the board (PR #23 review, b)", () => {
+  it("a year alone sits at the start of the year; a day or month at its moment", () => {
+    expect(boardYearOf({ year: 1850 })).toBe(1850);
+    expect(boardYearOf({ year: 1925, month: 7, day: 2, calendar: "gregorian" })).toBeCloseTo(1925.5, 2);
+    expect(boardYearOf({ year: 1925, month: 1, calendar: "gregorian" })).toBeCloseTo(1925 + 15.5 / 365, 3);   // middle of January
+    expect(boardYearOf({ year: 1850, month: 12, day: 25, calendar: "julian" })).toBeGreaterThan(1851);        // = 6 January 1851
+    expect(boardYearOf({ year: 1850, month: 12, day: 25, calendar: "julian" })).toBeLessThan(1851.05);
+    const order = [{ month: 3, day: 12 }, { month: 3, day: 13 }, { month: 10, day: 1 }].map((d) => boardYearOf({ year: 1875, calendar: "julian", ...d }));
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it("the age at a point counts from the birth's day", () => {
+    const birth = { year: 1850, month: 3, day: 12, calendar: "gregorian" };
+    expect(ageAt(birth, 1851.1)).toBe(0);                                             // February 1851: not yet one
+    expect(ageAt(birth, 1851.3)).toBe(1);
+    expect(ageAt({ year: 1850 }, 1851.1)).toBe(1);                                    // a year alone: as before
   });
 });

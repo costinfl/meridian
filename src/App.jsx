@@ -7,7 +7,7 @@ import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
-import { formatFactDate } from "./models/factDate.js";
+import { formatFactDate, boardYearOf, ageAt } from "./models/factDate.js";
 import PersonPanel from "./components/PersonPanel.jsx";
 import { createPerson } from "./models/personEdit.js";
 import { exportProjectZip, importProjectBundle } from "./share.js";
@@ -86,7 +86,7 @@ function PeriodBar({ p, x, ppy, color, top, onOpen }) {
 }
 
 function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOpen }) {
-  const px = x(e.year);
+  const px = x(boardYearOf(e));
   const et = eventType(e.type);
   const c = e.color || et.color || color;
   return (
@@ -148,8 +148,10 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
   const { placed } = useMemo(() => packRows(person.periods || []), [person]);
   const visible = (s, e) => e >= viewRange[0] && s <= viewRange[1];
   const showLabels = ppy >= 4.5;
-  const lifeEnd = person.death?.year || new Date().getFullYear();
-  const events = useMemo(() => [...(person.events || [])].sort((a, b) => a.year - b.year), [person]);
+  // facts with a day or month sit at their date within the year (PR #23 review, b); year-only facts at its start
+  const birthAt = person.birth?.year ? boardYearOf(person.birth) : null;
+  const lifeEnd = person.death?.year ? boardYearOf(person.death) : new Date().getFullYear();
+  const events = useMemo(() => [...(person.events || [])].sort((a, b) => boardYearOf(a) - boardYearOf(b)), [person]);
   const laneKey = "p:" + person.id;
   const open = (kind, item) => onOpenItem({ kind, item, laneKey, laneId: person.id });
 
@@ -169,7 +171,7 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
 
       {person.birth?.year && visible(person.birth.year, lifeEnd) && (
         <div title={`${displayName(person)} · ${person.birth.year}–${person.death?.year || "…"}`} style={{
-          position: "absolute", left: x(person.birth.year), top: lifeY, width: Math.max(2, (lifeEnd - person.birth.year) * ppy), height: 6,
+          position: "absolute", left: x(birthAt), top: lifeY, width: Math.max(2, (lifeEnd - birthAt) * ppy), height: 6,
           borderRadius: person.death?.year ? 3 : "3px 0 0 3px", zIndex: 1, background: hexA(color, 0.75),
         }} />
       )}
@@ -181,11 +183,11 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
       )}
       {person.birth?.year && (
         <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || ""])} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(person.birth.year) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }) }} />
+          style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }) }} />
       )}
       {person.death?.year && (
         <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || ""])} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(person.death.year) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }) }} />
+          style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }) }} />
       )}
 
       {placed.filter((p) => visible(p.start, p.end)).map((p) => (
@@ -206,9 +208,9 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
           onDelete={() => onDeleteAnn(a.id)} />
       ))}
 
-      {crosshairYear != null && person.birth?.year && crosshairYear >= person.birth.year && crosshairYear <= lifeEnd && (
+      {crosshairYear != null && birthAt != null && crosshairYear >= birthAt && crosshairYear <= lifeEnd && (
         <div style={{ position: "absolute", left: x(crosshairYear) + 7, top: lifeY - 22, background: C.ink, color: C.paperHi, font: "500 10px 'IBM Plex Mono', monospace", padding: "1px 5px", borderRadius: 2, zIndex: 8, pointerEvents: "none" }}>
-          {Math.floor(crosshairYear - person.birth.year)}
+          {ageAt(person.birth, crosshairYear)}
         </div>
       )}
     </React.Fragment>

@@ -2,7 +2,7 @@
 // `year`; they may also keep a `month` (1-12) and `day` (1-31) in the calendar they were written in (`calendar`:
 // "julian" | "gregorian", set only with a month). Both calendars are shown for a Julian day. Pure helpers; they
 // import only the pure date modules of the evidence layer, so the timeline bundle stays small.
-import { daysInMonth, fuzzyDate } from "../evidence/domain/fuzzyDate.js";
+import { daysInMonth, fuzzyDate, toJdn } from "../evidence/domain/fuzzyDate.js";
 import { convertDate, likelyCalendar } from "../evidence/domain/calendar.js";
 
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -60,3 +60,28 @@ export function fuzzyOfFact(fact, asWritten = null) {
   if (f.year == null || f.year < 1 || f.year > 9999) return null;
   return fuzzyDate({ asWritten: asWritten ?? formatFactDate(fact, { both: false }), year: f.year, month: f.month, day: f.day, calendar: f.calendar ?? "gregorian" });
 }
+
+/**
+ * Where a fact sits on the board's year axis (review answer b on PR #23). A year-only fact sits at the start of its
+ * year, as before; a fact with a month sits at its real moment, read from its Gregorian equal (so a Julian
+ * 25 December 1850, which is 6 January 1851, sits just after 1851): the middle of the day, or of the month alone.
+ */
+export function boardYearOf(fact) {
+  const f = factDateOf(fact);
+  if (f.year == null) return fact?.year ?? null;
+  if (f.month == null) return f.year;
+  const jdnOf = (y, m, d) => toJdn(y, m, d, f.calendar);
+  const from = f.day != null ? jdnOf(f.year, f.month, f.day) : jdnOf(f.year, f.month, 1);
+  const to = f.day != null ? from + 1 : from + daysInMonth(f.year, f.month, f.calendar);
+  const mid = (from + to) / 2;                                    // in days (JDN), calendar-independent
+  const g = convertDate({ year: f.year, month: f.month, day: f.day ?? 1 }, f.calendar, "gregorian");
+  // the Gregorian year containing the moment: try g.year and its neighbours (a month can straddle a year)
+  for (const y of [g.year - 1, g.year, g.year + 1]) {
+    const start = toJdn(y, 1, 1, "gregorian"), end = toJdn(y + 1, 1, 1, "gregorian");
+    if (mid >= start && mid < end) return y + (mid - start) / (end - start);
+  }
+  return f.year;
+}
+
+/** Whole years of age at a board position (as boardYearOf gives), from the birth's position. */
+export const ageAt = (birth, at) => Math.floor(at - boardYearOf(birth) + 1e-9);

@@ -1,21 +1,28 @@
 import { createEvent, createPeriod, createGroup, createSource } from "./models/project.js";
 import { createFamily, derivePeopleFromFamilies } from "./models/families.js";
 import { factDateOf, checkFactDate, factDateFields } from "./models/factDate.js";
+import { likelyCalendar } from "./evidence/domain/calendar.js";
 
 const GED_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
-/** A fact's date as a GEDCOM DATE value: "1850", "MAR 1850", "12 MAR 1850", "@#DJULIAN@ 12 MAR 1850". */
+/**
+ * A fact's date as a GEDCOM DATE value: "1850", "MAR 1850", "12 MAR 1850", "@#DJULIAN@ 12 MAR 1850". A Julian date
+ * always says so (other programs read a plain date as Gregorian); a Gregorian date says so where Meridian would
+ * guess Julian on import (before the 1919 switch), so Meridian's own files read back unchanged.
+ */
 export function gedcomDate(fact) {
   const d = factDateOf(fact);
   if (!d.month) return String(d.year);
   const body = `${d.day ? d.day + " " : ""}${GED_MONTHS[d.month - 1]} ${d.year}`;
-  return d.calendar === "julian" ? `@#DJULIAN@ ${body}` : body;
+  if (d.calendar === "julian") return `@#DJULIAN@ ${body}`;
+  return likelyCalendar(d.year, d.month, d.day) === "julian" ? `@#DGREGORIAN@ ${body}` : body;
 }
 
 /**
  * Read a GEDCOM DATE value. A plain "[@#DJULIAN@|@#DGREGORIAN@] [day] [MON] year" keeps its day,
  * month and calendar; anything else (ranges, ABT, BEF…) keeps the year only, as before.
- * Without an escape the date is Gregorian (the GEDCOM default). An impossible day keeps the year only.
+ * Without an escape the calendar is guessed as the editor does (PR #23 review, a): Julian before the 1919 switch,
+ * Gregorian after, since other programs often leave Julian dates unmarked. An impossible day keeps the year only.
  */
 export function parseGedcomDate(val) {
   const text = String(val ?? "").trim();
@@ -25,7 +32,7 @@ export function parseGedcomDate(val) {
     if (m[3] && !month) return yearOnly(text);
     if (m[2] && !month) return yearOnly(text);
     if (!month) return { year: +m[4] };
-    const r = checkFactDate({ year: +m[4], month, day: m[2] ? +m[2] : null, calendar: m[1] === "JULIAN" ? "julian" : "gregorian" });
+    const r = checkFactDate({ year: +m[4], month, day: m[2] ? +m[2] : null, calendar: m[1] === "JULIAN" ? "julian" : m[1] === "GREGORIAN" ? "gregorian" : null });
     return r.ok ? Object.fromEntries(Object.entries(factDateFields(r.value)).filter(([, v]) => v !== undefined)) : { year: +m[4] };
   }
   return yearOnly(text);
