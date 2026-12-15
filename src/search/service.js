@@ -1,5 +1,7 @@
 import { loadIndex, rebuildIndex, updateIndex } from "./indexer.js";
 import { runQuery } from "./query.js";
+import { placeNameCore } from "../evidence/domain/placeLink.js";
+import { searchKey } from "../evidence/domain/normalize.js";
 
 // One search service per library: keeps the index in memory, loads it from the store, rebuilds it when missing.
 // Used inside the search worker (src/workers/search.worker.js) or, without workers, directly in the page.
@@ -36,7 +38,11 @@ export function createSearchService(library, { now = () => Date.now() } = {}) {
       let placeIds = null;
       if (String(place).trim()) {
         // documents list their place AND its ancestors, so matching the named place also finds places below it
-        placeIds = new Set((await library.places.findByName(place)).map((p) => p.id));
+        // "Județul Dolj" also finds the county named "Dolj" (and "com. Săhăteni" the village)
+        let named = await library.places.findByName(place);
+        const core = placeNameCore(searchKey(place));
+        if (!named.length && core && core !== searchKey(place)) named = await library.places.findByName(core);
+        placeIds = new Set(named.filter((p) => !p.mergedInto).map((p) => p.id));
         if (!placeIds.size) return { hits: [], placeNotFound: true };
       }
       const t = now();

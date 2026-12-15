@@ -36,6 +36,7 @@ describe("Gazetteer linking (G2)", () => {
     expect(craiova).toMatchObject({ linked: 0, unlinked: 5, skipped: false });
     expect(groups.find((g) => g.key === "sahateni").occurrences).toHaveLength(1);
     expect(cleanPlaceText("com. Săhăteni")).toBe("sahateni");
+    expect(collectPlaceTexts({ assertions: [], decisions: [], records: [], personas: [], regions: [], pages: [], copies: [] }, { people: [{ id: "u", birth: { place: "unknown" } }] })).toEqual([]);
     expect(cleanPlaceText("orașul Ploiești, jud. Prahova")).toBe("ploiesti");
   });
 

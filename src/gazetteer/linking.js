@@ -3,15 +3,15 @@
 //     assertion with the same text and `normalizedValue: { placeId }` (history kept, I1);
 //   - a place of the tree (birth, death, life events, roles, groups) is linked per folded text in
 //     project.settings.placeLinks ({ [key]: placeId | "none" }), shared with the context lanes.
-import { PLACE_PROPERTIES, linkedPlaceId } from "../evidence/domain/placeLink.js";
+import { PLACE_PROPERTIES, linkedPlaceId, placeNameCore } from "../evidence/domain/placeLink.js";
 import { searchKey } from "../evidence/domain/normalize.js";
+import { placeKey } from "../context/residence.js";
 import { fromJdn, isoOf } from "../evidence/domain/fuzzyDate.js";
 
-/** The key of a place text: folded, first part before a comma ("Cluj, Transilvania" → "cluj"). */
-export const placeTextKey = (text) => searchKey(String(text ?? "").split(",")[0]);
-// words before a place name in registers, dropped when looking a name up ("com. Săhăteni", "orașul Ploiești")
-const PREFIXES = /^(com(una)?|comuna|jud(etul)?|judet|oras(ul)?|municipiul|mun|satul|sat|targul|targ|parohia|plasa|plaiul|catunul|catun|cartierul|mahalaua)\s+/;
-export const cleanPlaceText = (text) => { let k = placeTextKey(text); for (let i = 0; i < 2; i++) k = k.replace(PREFIXES, ""); return k.trim(); };
+/** The key of a place text: folded, first part before a comma ("Cluj, Transilvania" → "cluj"); "" for a placeholder
+ * such as "unknown" (as the context lanes). */
+export const placeTextKey = (text) => placeKey(text);
+export const cleanPlaceText = (text) => placeNameCore(placeTextKey(text));
 
 /**
  * Every place text of the library and the project, grouped by key: [{ key, text, occurrences, linked, unlinked }].

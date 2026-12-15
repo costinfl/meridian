@@ -181,6 +181,17 @@ function ToLink({ library, groups, snap, project, onProjectChange, version, act,
   );
 }
 
+// one row per name and period, with its languages ("Craiova — ro, en, de — always")
+const nameRows = (names) => {
+  const rows = new Map();
+  for (const n of names) {
+    const key = `${n.name}|${n.validFrom ?? ""}|${n.validTo ?? ""}`;
+    const r = rows.get(key) ?? { key, name: n.name, validFrom: n.validFrom, validTo: n.validTo, languages: [] };
+    if (n.language && !r.languages.includes(n.language)) r.languages.push(n.language);
+    rows.set(key, r);
+  }
+  return [...rows.values()].map((r) => ({ ...r, languages: r.languages.sort((a, b) => (a === "ro" ? -1 : b === "ro" ? 1 : a.localeCompare(b))) }));
+};
 const span = (from, to) => (from || to ? `${from ?? "…"} – ${to ?? "…"}` : "always");
 
 function PlaceDetail({ library, placeId, groups, project, onProjectChange, version, act, wikidata, onClose }) {
@@ -215,7 +226,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
       </div>
       <div style={h3}>Names over time</div>
       <table style={{ ...small, borderCollapse: "collapse" }}><tbody>
-        {d.names.map((n) => <tr key={n.id} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}</td><td style={{ paddingRight: 10 }}>{n.language || "—"}</td><td>{span(n.validFrom, n.validTo)}</td></tr>)}
+        {nameRows(d.names).map((n) => <tr key={n.key} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}</td><td style={{ paddingRight: 10 }}>{n.languages.join(", ") || "—"}</td><td>{span(n.validFrom, n.validTo)}</td></tr>)}
       </tbody></table>
       <div style={{ ...small, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
         <input aria-label="New name" placeholder="name" value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} style={{ ...input, width: 140 }} />
@@ -242,7 +253,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
       </div>
       <div style={h3}>Linked</div>
       <div style={small} data-testid="place-usage">
-        {used.records.length ? `${used.records.length} in records: ${[...new Set(used.records.map((o) => o.text))].join("; ")}` : "No records."}
+        {used.records.length ? `${used.records.length} in records: ${[...new Set(used.records.map((o) => o.text))].join("; ")}.` : "No records."}
         {" "}{used.tree.length ? `Tree: ${used.tree.join(", ")}.` : "Not in the tree."}
       </div>
       <div style={h3}>The same place as another?</div>
