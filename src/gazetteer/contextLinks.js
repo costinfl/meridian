@@ -5,6 +5,8 @@
 //   - the old per-project matches (settings.contextPlaces: key → { qid, label, … } | "none") move into the gazetteer
 //     once, without the network (a place with the item and its label; Refresh from Wikidata fills in the rest).
 import { placeByWikidataId } from "./importer.js";
+import { placeNameCore } from "../evidence/domain/placeLink.js";
+import { searchKey } from "../evidence/domain/normalize.js";
 
 /** The gazetteer place for a Wikidata choice { qid, label, description }: the one with that item, or a new one. */
 export async function placeForChoice(library, choice) {
@@ -55,7 +57,9 @@ export async function resolvedFromLinks(library, settings = {}) {
     const up = await library.places.ancestorsAt(id, today).catch(() => []);
     const top = up[up.length - 1];
     const country = top ? ((await library.places.nameAt(top.id, today))?.name ?? "") : "";
-    out[key] = { qid: place.wikidataId ?? null, label, description: "", country, placeId: id, auto: !!settings.placeLinkAuto?.[key] };
+    // the cores of its names ("Comuna Săhăteni" → "sahateni"): a board text written another way joins its chip
+    const cores = [...new Set(names.map((n) => placeNameCore(searchKey(n.name))).filter(Boolean))];
+    out[key] = { qid: place.wikidataId ?? null, label, description: "", country, placeId: id, auto: !!settings.placeLinkAuto?.[key], cores };
   }
   return out;
 }

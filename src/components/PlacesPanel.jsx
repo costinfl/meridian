@@ -83,7 +83,7 @@ export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose
                     {onReviewPlaces && <button style={mini} onClick={() => onReviewPlaces(c)} title="Open Evidence → Places on these texts: you link them there, source by source">Review in Places</button>}
                   </div>
                 )}
-                {changing === c.key && <ChangePlace place={c.title || c.label} wikidata={wikidata} onChoose={(choice) => { onChoose(c.key, choice); setChanging(null); }} />}
+                {changing === c.key && <ChangePlace place={c.place || c.label} wikidata={wikidata} onChoose={(choice) => { onChoose(c.key, choice); setChanging(null); }} />}
               </li>
             );
           })}

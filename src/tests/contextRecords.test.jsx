@@ -102,8 +102,20 @@ describe("your records on the Local lane", () => {
     const focus = await screen.findByTestId("places-focus", {}, { timeout: 6000 });
     expect(focus.textContent).toMatch(/Showing the place texts of the timeline's Săhăteni/);
     await waitFor(() => expect(screen.getAllByTestId("place-group").map((g) => g.querySelector("strong").textContent)).toEqual(["com. Săhăteni"]), { timeout: 6000 });
+    expect(within(focus).getByRole("button", { name: "← Back to the timeline" })).toBeTruthy();
     fireEvent.click(within(focus).getByRole("button", { name: "Show all" }));
     await waitFor(() => expect(screen.getAllByTestId("place-group").length).toBeGreaterThan(1));
     expect(screen.queryByTestId("places-focus")).toBeNull();
+  }, 20000);
+
+  it("← Back to the timeline from the filtered Places", async () => {
+    await seed();
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Places" }, { timeout: 6000 }));
+    fireEvent.click(within(await screen.findByTestId("place-unlinked", {}, { timeout: 6000 })).getByRole("button", { name: "Review in Places" }));
+    fireEvent.click(within(await screen.findByTestId("places-focus", {}, { timeout: 6000 })).getByRole("button", { name: "← Back to the timeline" }));
+    await waitFor(() => expect(window.location.hash).toBe(""));
+    expect(await screen.findByTestId("ctx-chips-local")).toBeTruthy();
   }, 20000);
 });

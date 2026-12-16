@@ -5,6 +5,7 @@
 // the combined range. Each item has an opacity: 1 when someone on the board was there then, 0.38 when not (as today's
 // lanes dim what is outside the focus person's life), 0.12 when its chip is switched off (faded, not hidden).
 import { placesOfBoard } from "./residence.js";
+import { placeNameCore } from "../evidence/domain/placeLink.js";
 import { statesOfPlace, statesDuring, lineOf } from "./historicalStates.js";
 import { BUILTIN } from "./builtin.js";
 
@@ -23,16 +24,56 @@ export function boardRange(people, thisYear = THIS_YEAR) {
 }
 
 /**
+ * One place, one chip (review answer b on PR #33): which board place texts join another's chip. A text joins
+ *   - the chip of another text linked to the same gazetteer place (a confirmed link's text is kept, else the first);
+ *   - when it is not linked itself, the chip of the one linked place whose names have its core ("com. Săhăteni"
+ *     joins "Săhăteni"); not when two linked places carry that name, nor when you chose "none" for it.
+ * @param keys      the board's place keys, in board order
+ * @param resolved  { [placeKey]: { placeId, auto, cores } | "none" }
+ * @returns {{ [key]: chipKey }}  only the keys that join another
+ */
+export function chipAliases(keys, resolved = {}) {
+  const out = {};
+  const linked = keys.filter((k) => resolved[k] && resolved[k] !== "none" && resolved[k].placeId);
+  const keep = new Map();   // placeId → the key whose chip it is
+  for (const k of [...linked.filter((k) => !resolved[k].auto), ...linked.filter((k) => resolved[k].auto)]) if (!keep.has(resolved[k].placeId)) keep.set(resolved[k].placeId, k);
+  for (const k of linked) { const c = keep.get(resolved[k].placeId); if (c !== k) out[k] = c; }
+  for (const k of keys) {
+    if (k in resolved) continue;
+    const core = placeNameCore(k);
+    const places = [...keep.keys()].filter((id) => resolved[keep.get(id)].cores?.includes(core));
+    if (places.length === 1) out[k] = keep.get(places[0]);
+  }
+  return out;
+}
+
+/** placesOfBoard with the texts that join another's chip merged into it (`also`: the other spellings). */
+function boardPlaces(people, resolved, thisYear) {
+  const places = placesOfBoard(people, { thisYear });
+  const aliases = chipAliases([...places.keys()], resolved);
+  if (!Object.keys(aliases).length) return places;
+  const out = new Map();
+  for (const [key, p] of places) {
+    const to = aliases[key] ?? key;
+    if (!out.has(to)) out.set(to, { key: to, place: places.get(to).place, spans: [], keys: [to], also: [] });
+    const m = out.get(to);
+    m.spans.push(...p.spans);
+    if (to !== key) { m.keys.push(key); m.also.push(p.place); }
+  }
+  return out;
+}
+
+/**
  * Where each place and country chip comes from: Map chipKey -> { key, label, spans: [{ personId, from, to }], qids? }.
  * @param resolved  { [placeKey]: { qid, label } | "none" }
  * @param histories { [qid]: placeHistory } from wikidata.js
  */
 export function chipsOfBoard(people, { resolved = {}, histories = {}, thisYear } = {}) {
-  const places = placesOfBoard(people, { thisYear });
+  const places = boardPlaces(people, resolved, thisYear);
   const local = new Map(), national = new Map();
   for (const [key, p] of places) {
     const r = resolved[key];
-    local.set(key, { key, label: r && r !== "none" ? r.label || p.place : p.place, place: p.place, qid: r && r !== "none" ? r.qid : null, spans: p.spans });
+    local.set(key, { key, label: r && r !== "none" ? r.label || p.place : p.place, place: p.place, qid: r && r !== "none" ? r.qid : null, spans: p.spans, keys: p.keys ?? [key], also: p.also ?? [] });
     const h = r && r !== "none" ? histories[r.qid] : null;
     // no history (offline, or not looked up yet): a place known to be Romanian counts as Romania, so the built-in
     // national events still show
@@ -55,7 +96,7 @@ export function chipsOfBoard(people, { resolved = {}, histories = {}, thisYear }
 
 /** The Wikidata lookups the board needs (deduplicated, ranges rounded to decades so the cache is reused). */
 export function lookupsFor(people, { resolved = {}, histories = {}, thisYear } = {}) {
-  const places = placesOfBoard(people, { thisYear });
+  const places = boardPlaces(people, resolved, thisYear);   // a text that joins a linked place's chip is not searched
   const unresolved = [...places.values()].filter((p) => !(p.key in resolved)).map((p) => ({ key: p.key, place: p.place }));
   const history = [], placeEvents = [], placePeople = [], stateEvents = new Map();
   for (const [key, p] of places) {
@@ -102,9 +143,9 @@ export function buildLanes({ people, resolved = {}, histories = {}, fetched = {}
   const useWd = source === "wikidata";
   const lanes = [];
   const chipList = (map, laneId) => [...map.values()].map((c) => ({
-    key: c.key, label: c.label, on: filters[laneId]?.[c.key] !== false,
+    key: c.key, label: c.label, place: c.place, on: filters[laneId]?.[c.key] !== false,
     people: [...new Set(c.spans.map((s) => names[s.personId]).filter(Boolean))],
-    title: c.states ? [...c.states.values()].sort((a, b) => a.from - b.from).map((s) => `${s.label} ${s.from}–${s.to}`).join(" · ") : c.place,
+    title: c.states ? [...c.states.values()].sort((a, b) => a.from - b.from).map((s) => `${s.label} ${s.from}–${s.to}`).join(" · ") : `${c.place}${c.also?.length ? ` (also written ${c.also.join(", ")})` : ""}`,
   }));
   const finish = (laneId, chips, raw, chipSpans) => {
     const on = Object.fromEntries(chips.map((c) => [c.key, c.on]));
@@ -136,15 +177,21 @@ export function buildLanes({ people, resolved = {}, histories = {}, fetched = {}
         raw.push({ id: `${p.id}:${c.key}`, label: `${p.name} (${p.born ?? "?"}–${p.died ?? ""})`, year, end: null, links: p.links, kind: "person", source: "wikidata", chip: c.key,
           presence: { year: p.born ?? year, end: p.died ?? (p.born ? p.born + 80 : year) } });
       }
-      for (const e of BUILTIN.local.filter((x) => x.chip === c.key)) raw.push(e);
+      for (const e of BUILTIN.local.filter((x) => c.keys.includes(x.chip))) raw.push({ ...e, chip: c.key });
     }
+    // a text that joined another's chip: what was keyed by it goes to that chip
+    const chipOf = new Map([...local.values()].flatMap((c) => c.keys.map((k) => [k, c.key])));
+    const onChip = (e) => (chipOf.has(e.chip) && chipOf.get(e.chip) !== e.chip ? { ...e, chip: chipOf.get(e.chip) } : e);
     // your records at the chip's place, one mark a year (src/context/recordMarks.js); no network, any source
-    for (const e of records) if (local.has(e.chip)) raw.push(e);
-    for (const e of own.filter((x) => x.lane === "local")) raw.push({ ...e, own: true, end: e.end ?? null });
+    for (const e of records) if (chipOf.has(e.chip)) raw.push(onChip(e));
+    for (const e of own.filter((x) => x.lane === "local")) raw.push(onChip({ ...e, own: true, end: e.end ?? null }));
     const items = finish("local", chips, raw, (chip) => local.get(chip)?.spans ?? []);
     for (const c of chips) {
-      if (undatedRecords[c.key]) c.undated = undatedRecords[c.key];     // your records with no date to place them
-      if (unlinkedRecords[c.key]) c.unlinked = unlinkedRecords[c.key];  // read here, not linked yet (src/context/unlinkedRecords.js)
+      const keys = local.get(c.key).keys;
+      const undated = keys.reduce((n, k) => n + (undatedRecords[k] ?? 0), 0);
+      if (undated) c.undated = undated;                                  // your records with no date to place them
+      const unlinked = keys.map((k) => unlinkedRecords[k]).find(Boolean);
+      if (unlinked) c.unlinked = unlinked;                               // read here, not linked yet (src/context/unlinkedRecords.js)
     }
     lanes.push({ id: "local", label: "Local", sub: chips.map((c) => c.label).join(" · "), chips, items, empty: !chips.length });
   }

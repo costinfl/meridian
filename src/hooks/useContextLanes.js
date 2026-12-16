@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildLanes, lookupsFor } from "../context/lanes.js";
+import { buildLanes, lookupsFor, chipAliases } from "../context/lanes.js";
+import { placesOfBoard } from "../context/residence.js";
 import { recordMarksFor } from "../context/recordMarks.js";
 import { createWikidata, settingsCache } from "../context/wikidata.js";
 
@@ -158,7 +159,12 @@ export function useContextLanes({ project, people, storage, library = null, upda
 
   // your records at the linked places of the board (reviewer's choices, 2026-12-16): read from the library, no network
   const [records, setRecords] = useState({ items: [], undated: {}, unlinked: {} });
-  const linkedChips = useMemo(() => Object.entries(shown ?? {}).filter(([, r]) => r && r !== "none" && r.placeId).map(([key, r]) => ({ key, placeId: r.placeId, label: r.label })), [shown]);
+  // the board's own Local chips linked to a place (a text that joins another's chip is not one; lanes.js chipAliases)
+  const linkedChips = useMemo(() => {
+    const keys = [...placesOfBoard(board, {}).keys()];
+    const aliases = chipAliases(keys, shown ?? {});
+    return keys.filter((k) => !(k in aliases) && shown?.[k] && shown[k] !== "none" && shown[k].placeId).map((key) => ({ key, placeId: shown[key].placeId, label: shown[key].label }));
+  }, [shown, boardKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const chipsKey = JSON.stringify(linkedChips);
   useEffect(() => {
     if (!withRecords || !linkedChips.length) { setRecords((r) => (r.items.length || Object.keys(r.unlinked).length ? { items: [], undated: {}, unlinked: {} } : r)); return undefined; }

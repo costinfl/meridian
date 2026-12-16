@@ -1186,7 +1186,7 @@ export default function App() {
         <PlacesPanel lanes={ctx.lanes} resolved={ctx.resolved} wikidata={ctx.wikidata} error={ctx.error} onClose={() => setPlacesOpen(false)}
           notablePeople={ctx.notablePeople} onToggleNotable={(on) => setCtxSetting("ctxNotablePeople", on)} onRefresh={ctx.refresh}
           onChoose={(key, choice) => ctx.choose(key, choice)}
-          onReviewPlaces={evidenceOn ? (chip) => { setPlacesOpen(false); setEvidenceOpen({ places: chip.unlinked.keys, placesLabel: chip.title || chip.label }); goTo("evidence"); } : null} />
+          onReviewPlaces={evidenceOn ? (chip) => { setPlacesOpen(false); setEvidenceOpen({ places: chip.unlinked.keys, placesLabel: chip.label }); goTo("evidence"); } : null} />
       )}
 
       {/* family panel */}

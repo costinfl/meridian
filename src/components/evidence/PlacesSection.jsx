@@ -326,7 +326,7 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
 }
 
 /** @param {{ library, project, onProjectChange, storage, wikidata?, geonames? (a client, for tests) }} props */
-export default function PlacesSection({ library, project, onProjectChange, storage = null, wikidata: wdProp = null, geonames: gnProp = undefined, focusKeys = null, focusLabel = "" }) {
+export default function PlacesSection({ library, project, onProjectChange, storage = null, wikidata: wdProp = null, geonames: gnProp = undefined, focusKeys = null, focusLabel = "", onBack = null }) {
   // opened from the timeline's Places panel on the texts of one place (unlinked records): only those, until Show all
   const [focus, setFocus] = useState(focusKeys?.length ? focusKeys : null);
   const [tab, setTab] = useState("link");
@@ -364,6 +364,7 @@ export default function PlacesSection({ library, project, onProjectChange, stora
       {tab === "link" && focus && (
         <div data-testid="places-focus" style={{ ...small, color: C.ink, marginBottom: 6 }}>
           Showing the place texts of the timeline's {focusLabel || "place"}. <button style={mini} onClick={() => setFocus(null)}>Show all</button>
+          {onBack && <> <button style={mini} onClick={onBack} title="Back to the timeline: what you linked shows on the lane">← Back to the timeline</button></>}
         </div>
       )}
       {tab === "link" && <ToLink library={library} groups={focus ? groups.filter((g) => focus.includes(g.key)) : groups} snap={snap} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} geonames={geonames} />}

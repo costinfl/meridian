@@ -128,7 +128,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {section === "search" && library && <SearchSection library={library} project={project} onOpen={openHit} />}
         {section === "matches" && library && <MatchesSection library={library} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
         {section === "people" && library && <PeopleSection library={library} project={project} onOpen={openRecord} />}
-        {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} />}
+        {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} onBack={placesFocus ? onClose : null} />}
         {section === "documents" && library && <DocumentsSection storage={storage} library={library} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} />}
         {section === "ai" && library && storage?.getSetting && <><AiSettings storage={storage} /><TranskribusSettings storage={storage} /><GeoNamesSettings storage={storage} /><NameVariants library={library} /><DateConverter /></>}
         {section === "legacy" && (
