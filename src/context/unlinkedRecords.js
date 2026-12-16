@@ -12,7 +12,7 @@ export const nameCores = (names) => [...new Set((names ?? []).map((n) => placeNa
 /**
  * @param groups  collectPlaceTexts(snapshot, null): [{ key, text, occurrences, skipped }]
  * @param chips   [{ key, placeId, names: [core] }]: the Local chips linked to a gazetteer place
- * @returns {{ [chipKey]: { count, keys: string[], texts: string[] } }}  count = distinct records not linked
+ * @returns {{ [chipKey]: { count, keys: string[], texts: string[], recordIds: string[] } }}  count = distinct records not linked
  */
 export function unlinkedFor(groups, chips) {
   const owners = new Map();   // core → chip keys whose place carries that name
@@ -29,6 +29,6 @@ export function unlinkedFor(groups, chips) {
     for (const r of records) cur.records.add(r);
     cur.keys.push(g.key); cur.texts.push(g.text);
   }
-  for (const v of Object.values(out)) { v.count = v.records.size; delete v.records; }
+  for (const v of Object.values(out)) { v.count = v.records.size; v.recordIds = [...v.records]; delete v.records; }
   return out;
 }

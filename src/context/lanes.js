@@ -188,6 +188,7 @@ export function buildLanes({ people, resolved = {}, histories = {}, fetched = {}
     const items = finish("local", chips, raw, (chip) => local.get(chip)?.spans ?? []);
     for (const c of chips) {
       const keys = local.get(c.key).keys;
+      c.keys = keys;                                                     // the texts merged into this chip (one place, one chip)
       const undated = keys.reduce((n, k) => n + (undatedRecords[k] ?? 0), 0);
       if (undated) c.undated = undated;                                  // your records with no date to place them
       const unlinked = keys.map((k) => unlinkedRecords[k]).find(Boolean);

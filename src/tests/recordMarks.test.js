@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { recordMarksFor, countLabel } from "../context/recordMarks.js";
+import { recordMarksFor, countLabel, recordEntriesFor, placeRecordList } from "../context/recordMarks.js";
 import { buildLanes } from "../context/lanes.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
 import { searchLibrary } from "./searchHelpers.js";
@@ -37,6 +37,28 @@ describe("Your records on the Local lane (recordMarks)", () => {
     expect(y1850[2].names).toEqual(["Ion", "Maria"]);
     expect(items[1].records[0].names).toEqual(["Anica"]);   // no principal: the first persona
     expect(y1850[0].open).toEqual({ copyId: "c1", pageId: "pg1", regionId: "r1" });
+
+    // the place's whole list (PR #37): by date, undated last, the others as "name (role)"
+    const { lists } = recordMarksFor(s, CHIPS);
+    expect(lists.sahateni.map((r) => `${r.year}:${r.recordId}:${r.confirmed}`)).toEqual(["1850:a:true", "1850:c:true", "1850:b:false", "1866:d:true", "null:f:false"]);
+    expect(lists.sahateni[0].others).toEqual(["Iohannes (father)"]);
+    expect(lists.sahateni[4].when).toBe("baptism f");
+  });
+
+  it("placeRecordList: a chip's keys merged, each record once, kinds counted; the unlinked ones apart", () => {
+    const e = (recordId, kind, day, year = day ? 1850 : null) => ({ recordId, kind, day, year, when: recordId });
+    const lists = { sahateni: [e("a", "baptism", 10), e("c", "marriage", 30), e("u", "death", null)], "com sahateni": [e("a", "baptism", 10), e("b", "baptism", 20)] };
+    const out = placeRecordList(lists, ["sahateni", "com sahateni"], { sahateni: [e("a", "baptism", 10), e("z", "baptism", 5)] });
+    expect(out.list.map((r) => r.recordId)).toEqual(["a", "b", "c", "u"]);
+    expect(out.kinds).toEqual([{ kind: "baptism", n: 2, label: "baptisms" }, { kind: "marriage", n: 1, label: "marriages" }, { kind: "death", n: 1, label: "deaths" }]);
+    expect(out.undated).toBe(1);
+    expect(out.unlinkedList.map((r) => r.recordId)).toEqual(["z"]);   // "a" is already linked here
+    expect(placeRecordList({}, ["x"]).list).toEqual([]);
+  });
+
+  it("recordEntriesFor: entries for any records, by date, with no place confirmation", () => {
+    const s = snap({ records: [rec("b", "baptism", day(1851, 1, 1)), rec("a", "baptism", day(1850, 1, 1))], personas: [{ recordId: "a", nameAsWritten: "Ion", role: "child" }] });
+    expect(recordEntriesFor(s, ["b", "a", "nope"]).map((r) => [r.recordId, r.year, r.names, r.confirmed])).toEqual([["a", 1850, ["Ion"], undefined], ["b", 1851, [], undefined]]);
   });
 
   it("leaves out rejected and superseded readings; a later link wins over the record's placeId", () => {

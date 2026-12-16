@@ -20,7 +20,7 @@ describe("records read at a chip's place but not linked (unlinkedRecords)", () =
       group("buzau", "Buzău", [{ kind: "tree", personId: "i1" }]),
     ];
     const out = unlinkedFor(groups, [{ key: "sahateni", placeId: "P1", names: ["sahateni", "sihateni"] }]);
-    expect(out).toEqual({ sahateni: { count: 3, keys: ["sahateni", "com sahateni", "sihateni"], texts: ["Săhăteni", "com. Săhăteni", "Sihăteni"] } });
+    expect(out).toEqual({ sahateni: { count: 3, keys: ["sahateni", "com sahateni", "sihateni"], texts: ["Săhăteni", "com. Săhăteni", "Sihăteni"], recordIds: ["r1", "r3", "r4"] } });
   });
 
   it("leaves out linked texts, skipped ones, and a name two chips share", () => {

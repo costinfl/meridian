@@ -29,9 +29,9 @@ export function countLabel(records) {
  *   residents: the names of the people in the record who lived at the place, when it counts there by residence only
  */
 export function recordMarksFor(snapshot, chips) {
-  const items = [], undated = {};
+  const items = [], undated = {}, lists = {};
   const want = new Map(chips.filter((c) => c.placeId).map((c) => [c.placeId, c]));
-  if (!snapshot || !want.size) return { items, undated };
+  if (!snapshot || !want.size) return { items, undated, lists };
   const decisionOf = new Map((snapshot.decisions ?? []).map((d) => [d.assertionId, d.status]));
   const superseded = new Set((snapshot.assertions ?? []).map((a) => a.supersedesId).filter(Boolean));
   // the current place reading of each record: { placeId, confirmed }
@@ -65,7 +65,7 @@ export function recordMarksFor(snapshot, chips) {
     if (!cur.residents.includes(p.nameAsWritten)) cur.residents.push(p.nameAsWritten);
     m.set(chip.key, cur);
   }
-  const regions = new Map((snapshot.regions ?? []).map((r) => [r.id, r])), pages = new Map((snapshot.pages ?? []).map((p) => [p.id, p]));
+  const entryOf = entryMaker(snapshot, personasOf);
   const groups = new Map();   // `${chip}|${year}` → { chip, year, records }
   for (const rec of snapshot.records ?? []) {
     const reading = placeOf.get(rec.id);
@@ -77,21 +77,14 @@ export function recordMarksFor(snapshot, chips) {
     if (eventChip) at.set(eventChip.key, { confirmed: reading ? reading.confirmed : true, residents: [] });
     for (const [key, home] of livedAt.get(rec.id) ?? []) if (!at.has(key)) at.set(key, home);
     if (!at.size) continue;
-    const day = rec.event?.earliestDay ?? rec.eventEarliestDay;
-    if (!Number.isInteger(day)) { for (const key of at.keys()) undated[key] = (undated[key] ?? 0) + 1; continue; }
-    const year = fromJdn(day, "gregorian").year;
-    const people = personasOf.get(rec.id) ?? [];
-    const principal = people.filter((p) => PRINCIPAL.includes(p.role));
-    const region = regions.get(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
+    const base = entryOf(rec);
     for (const [key, how] of at) {
-      const k = `${key}|${year}`;
-      if (!groups.has(k)) groups.set(k, { chip: key, year, records: [] });
-      groups.get(k).records.push({
-        recordId: rec.id, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
-        names: (principal.length ? principal : people.slice(0, 1)).map((p) => p.nameAsWritten),
-        residents: how.residents, confirmed: how.confirmed,
-        open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null,
-      });
+      const e = { ...base, residents: how.residents, confirmed: how.confirmed };
+      (lists[key] ??= []).push(e);   // the place's whole list (PR #37), undated ones too
+      if (e.year == null) { undated[key] = (undated[key] ?? 0) + 1; continue; }
+      const k = `${key}|${e.year}`;
+      if (!groups.has(k)) groups.set(k, { chip: key, year: e.year, records: [] });
+      groups.get(k).records.push(e);
     }
   }
   for (const g of groups.values()) {
@@ -99,5 +92,53 @@ export function recordMarksFor(snapshot, chips) {
     items.push({ id: `rec:${g.chip}:${g.year}`, kind: "records", year: g.year, end: null, chip: g.chip, source: "records",
       label: countLabel(g.records), proposed: g.records.filter((r) => !r.confirmed).length, records: g.records });
   }
-  return { items: items.sort((a, b) => a.year - b.year || a.chip.localeCompare(b.chip)), undated };
+  for (const k of Object.keys(lists)) lists[k].sort(byDay);
+  return { items: items.sort((a, b) => a.year - b.year || a.chip.localeCompare(b.chip)), undated, lists };
+}
+
+const byDay = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.day ?? 0) || String(a.when).localeCompare(String(b.when));
+
+// one record as a list entry: kind, date, its principal names, the others as "name (role)", where to open it
+function entryMaker(snapshot, personasOf) {
+  const regions = new Map((snapshot.regions ?? []).map((r) => [r.id, r])), pages = new Map((snapshot.pages ?? []).map((p) => [p.id, p]));
+  return (rec) => {
+    const d = rec.event?.earliestDay ?? rec.eventEarliestDay;
+    const day = Number.isInteger(d) ? d : null, year = day == null ? null : fromJdn(day, "gregorian").year;
+    const people = personasOf.get(rec.id) ?? [];
+    const principal = people.filter((p) => PRINCIPAL.includes(p.role));
+    const named = principal.length ? principal : people.slice(0, 1);
+    const region = regions.get(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
+    return {
+      recordId: rec.id, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || (year == null ? "no date" : String(year)), year, day,
+      names: named.map((p) => p.nameAsWritten),
+      others: [...new Set(people.filter((p) => !named.includes(p) && p.nameAsWritten).map((p) => `${p.nameAsWritten}${p.role ? ` (${p.role})` : ""}`))],
+      residents: [], confirmed: true,
+      open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null,
+    };
+  };
+}
+
+/** List entries for any records (the ones read at a place but not linked to it yet): no place confirmation. */
+export function recordEntriesFor(snapshot, recordIds) {
+  if (!snapshot) return [];
+  const personasOf = new Map();
+  for (const p of snapshot.personas ?? []) { if (!personasOf.has(p.recordId)) personasOf.set(p.recordId, []); personasOf.get(p.recordId).push(p); }
+  const records = new Map((snapshot.records ?? []).map((r) => [r.id, r]));
+  const entryOf = entryMaker(snapshot, personasOf);
+  return (recordIds ?? []).map((id) => records.get(id)).filter(Boolean).map((rec) => ({ ...entryOf(rec), confirmed: undefined })).sort(byDay);
+}
+
+/**
+ * The list of a chip's place (PR #37): its keys merged (one place, one chip), each record once, by date, undated last;
+ * the kinds with their counts, and the records read there but not linked yet.
+ * @returns {{ list, kinds: [{ kind, label, n }], undated: number, unlinkedList }}
+ */
+export function placeRecordList(lists, keys, unlinked = {}) {
+  const seen = new Set(), list = [], unl = new Set(), unlinkedList = [];
+  for (const k of keys ?? []) for (const e of lists?.[k] ?? []) if (!seen.has(e.recordId)) { seen.add(e.recordId); list.push(e); }
+  for (const k of keys ?? []) for (const e of unlinked?.[k] ?? []) if (!seen.has(e.recordId) && !unl.has(e.recordId)) { unl.add(e.recordId); unlinkedList.push(e); }
+  list.sort(byDay); unlinkedList.sort(byDay);
+  const kinds = KINDS.map(([kind, plural]) => ({ kind, n: list.filter((e) => e.kind === kind).length, plural }))
+    .filter((k) => k.n).map(({ kind, n, plural }) => ({ kind, n, label: plural }));
+  return { list, kinds, undated: list.filter((e) => e.year == null).length, unlinkedList };
 }

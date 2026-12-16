@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** detach-evidence PR in review (PR #35 merged and deployed); waiting for the reviewer.
-- **Last updated:** 2026-12-16 (detach evidence)
+- **Next action:** place-records PR in review (PR #36 merged and deployed); waiting for the reviewer.
+- **Last updated:** 2026-12-16 (records per place list)
 
 ## Phase overview
 
@@ -289,6 +289,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-16 | Review of PR #35 | (a) yes: a person's records list from a lane mark has **Show all records…**, which opens their Family panel scrolled to Records (the hover says so); (b) yes: every record row of a person also lists the record's **other people** as plain names with their role (*also in it: …*), also in the lane's list | One click from a year to the whole list; a baptism read with its godparents | A link in the hover itself (a hover cannot be clicked); names as links to people |
 | 2026-12-16 | Detach evidence | Reviewer's choices after PR #35: **Detach** in the fact editor's Evidence list and **Detach from Birth** on record rows (Family panel, a person's lane list), research mode / editing only; **keep a trail**: the `conclusionEvidence` entry gets `detachedAt` (not erased), shown as *Detached earlier (n)* with **Attach again**; **Undo line** instead of a confirmation. Only evidence attached with Attach is detachable: the fact's own legacy assertions keep it in sync | Wrong attachments could not be undone (Phase 6 limitation 5) | Fact editor only; erase the entry; ask first |
 | 2026-12-16 | Review of PR #36 | (a) yes: when the fact's day and month came from a detached record (a detached assertion gives exactly that date and no attached one does), the editor offers **Go back to the year only** (per end for roles and groups), applied only on a click; (b) yes: record rows show the trail, *once evidence for: Birth (detached)* | Detaching a wrong record should not leave its date behind unnoticed; the panel shows what was once used | Clearing the date automatically on detach; the trail only in the editor |
+| 2026-12-16 | Records per place list | Reviewer's choices after PR #36: opened from **Records here (n)…** on a place's row in Places and **Show all records here…** in a Local mark's list; **linked records + an unlinked group** (*Read here, not linked yet (n)* with Review in Places); **by date with a kind filter** and counts per kind | The place-side counterpart of the Family panel's records | Places panel only; linked only; no filter or grouped by kind |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -363,6 +364,16 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Records per place list report
+- **Built:** every record of a place in one list.
+  - *D1* `src/context/recordMarks.js`: `recordMarksFor` also returns `lists` (every record counted at a chip, undated too, by date; entries gain `year`, `day`, `others`); the marks come from the same entries (`entryMaker`). `recordEntriesFor(snapshot, ids)` (entries for any records) and `placeRecordList(lists, keys, unlinked)` (a chip's keys merged, each record once, sorted, kinds counted, the unlinked apart).
+  - *D2* `unlinkedFor` keeps `recordIds`; `useContextLanes` stores the lists and the unlinked entries and exposes `placeRecords(chip)`; local chips carry their merged `keys`. I5 kept: `context/` does not import `gazetteer/`, the hook joins them.
+  - *D3* `src/components/PlaceRecords.jsx` (new): *Records at Săhăteni*, *N records · 1 baptism, … · K undated*, kind buttons, `RecordRow` rows with their year, the group *Read here, not linked yet (n)* with **Review in Places**. Opened from **Records here (n)…** in `PlacesPanel` and **Show all records here…** in a Local mark's list (App `placeRecordsKey`; `reviewPlaces` shared).
+- **IndexedDB:** no change. Read-only (I7), no network.
+- **Docs:** user guide (*Your records* on the Local lane).
+- **Tests:** 731 → **734** (`recordMarks.test.js`: lists, others, `placeRecordList`, `recordEntriesFor`; `unlinkedRecords.test.js` recordIds; `contextRecords.test.jsx`: Places → Records here (3), counts, date order, also in it, lived here, the kind filter, the unlinked group, Show all records here…, Review in Places).
+- **Browser check:** Places → **Records here (1)…** → *1 record · 1 baptism*, the 1850 baptism, then *Read here, not linked yet (2)* (1853 baptism, 1858 death read as *com. Săhăteni*); a mark's **Show all records here…** opened the same list; **Review in Places** opened Evidence → Places on Săhăteni's texts. No page errors.
 
 ### Detach evidence report
 - **Built:** evidence attached to a fact can be detached, with a trail.
@@ -1062,3 +1073,4 @@ Template for each phase:
 | 2026-12-16 | Review follow-up (PR #35) | see git log | Answers (a) yes, (b) yes: Show all records… from a lane mark's list; the other people of a record (725 tests). |
 | 2026-12-16 | Detach evidence | see git log | PR #35 merged and deployed. Detach in the fact editor and on record rows, a trail with Attach again, Undo (729 tests); PR opened. |
 | 2026-12-16 | Review follow-up (PR #36) | see git log | Answers (a) yes, (b) yes: Go back to the year only; once evidence for … (detached) on record rows (731 tests). |
+| 2026-12-16 | Records per place list | see git log | PR #36 merged and deployed. Every record of a place by date with a kind filter, and the unlinked ones apart (734 tests); PR opened. |

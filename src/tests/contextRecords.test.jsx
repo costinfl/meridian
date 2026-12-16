@@ -108,6 +108,39 @@ describe("your records on the Local lane", () => {
     expect(screen.queryByTestId("places-focus")).toBeNull();
   }, 20000);
 
+  it("every record of a place (PR #37): Places → Records here, by date, undated last, the kind filter, the unlinked group; Show all records here… from a mark", async () => {
+    await seed();
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Places" }, { timeout: 6000 }));
+    const open = await screen.findByRole("button", { name: "Records here (3)…" }, { timeout: 6000 });
+    fireEvent.click(open);
+    let dialog = await screen.findByRole("dialog", { name: "Records at Săhăteni" });
+    expect(within(dialog).getByTestId("place-records-count").textContent).toBe("3 records · 1 baptism, 1 marriage, 1 death · 1 undated");
+    const rows = () => within(dialog).getAllByTestId("records-row").filter((r) => !within(dialog).getByTestId("place-records-unlinked").contains(r));
+    expect(rows().map((r) => r.textContent.slice(0, 4))).toEqual(["1850", "1852", "—mar"]);   // by date, undated last
+    expect(rows()[0].textContent).toMatch(/also in it: Ioan Hariton \(father\)/);
+    expect(rows()[0].textContent).toMatch(/place not yet confirmed/);
+    expect(rows()[1].textContent).toMatch(/lived here: Radu Hariton/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "deaths (1)" }));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toMatch(/death · 3 Mai 1852/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "all" }));
+    const unlinked = within(dialog).getByTestId("place-records-unlinked");
+    expect(unlinked.textContent).toMatch(/Read here, not linked yet \(1\)/);
+    expect(unlinked.textContent).toMatch(/1855burial/);
+    expect(unlinked.textContent).not.toMatch(/place not yet confirmed/);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    // from a mark's list
+    fireEvent.click(screen.getAllByTestId("ctx-records")[0]);
+    dialog = await screen.findByRole("dialog", { name: "Your records · Săhăteni · 1850" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Show all records here…" }));
+    dialog = await screen.findByRole("dialog", { name: "Records at Săhăteni" });
+    fireEvent.click(within(within(dialog).getByTestId("place-records-unlinked")).getByRole("button", { name: "Review in Places" }));
+    await waitFor(() => expect(window.location.hash).toBe("#evidence"));
+    expect((await screen.findByTestId("places-focus", {}, { timeout: 6000 })).textContent).toMatch(/Săhăteni/);
+  }, 25000);
+
   it("← Back to the timeline from the filtered Places", async () => {
     await seed();
     const { default: App } = await import("../App.jsx");
