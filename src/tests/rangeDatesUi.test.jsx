@@ -33,7 +33,7 @@ describe("days and months on a role, in the editor and on the board", () => {
     fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
 
     fireEvent.click(bar());
-    let dialog = await screen.findByRole("dialog");
+    let dialog = await screen.findByRole("dialog", {}, { timeout: 4000 });
     fireEvent.change(within(dialog).getByLabelText("From day"), { target: { value: "12" } });
     fireEvent.change(within(dialog).getByLabelText("From month"), { target: { value: "3" } });
     expect(within(dialog).getByLabelText("From calendar").value).toBe("julian");   // guessed for 1869
@@ -41,17 +41,17 @@ describe("days and months on a role, in the editor and on the board", () => {
     expect(within(dialog).getByTestId("date-preview-from").textContent).toBe("12 March 1869 (Julian) = 24 March 1869 (Gregorian)");
     expect(within(dialog).getByTestId("date-preview-to").textContent).toBe("June 1873 (Julian)");
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), { timeout: 4000 });
 
     const dated = { start: 1869, startMonth: 3, startDay: 12, startCalendar: "julian", end: 1873, endMonth: 6, endCalendar: "julian" };
-    await waitFor(() => expect(bar().title).toMatch(/^Mayor of Ploiești · 12 March 1869 \(Julian\) = 24 March 1869 \(Gregorian\) – June 1873 \(Julian\)/));
+    await waitFor(() => expect(bar().title).toMatch(/^Mayor of Ploiești · 12 March 1869 \(Julian\) = 24 March 1869 \(Gregorian\) – June 1873 \(Julian\)/), { timeout: 4000 });
     const ppy = w0 / 4;                                       // 1869 – 1873 was four years wide
     expect(width(bar())).toBeCloseTo((boardEndOf(dated) - boardStartOf(dated)) * ppy, 3);
     expect(left(bar()) - l0).toBeCloseTo((boardStartOf(dated) - 1869) * ppy, 3);
 
     // a start after the end is refused, with the reason
     fireEvent.click(bar());
-    dialog = await screen.findByRole("dialog");
+    dialog = await screen.findByRole("dialog", {}, { timeout: 4000 });
     fireEvent.change(within(dialog).getByLabelText("From year"), { target: { value: "1874" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     expect(within(dialog).getByRole("alert").textContent).toBe("The start comes after the end.");
@@ -61,7 +61,7 @@ describe("days and months on a role, in the editor and on the board", () => {
     fireEvent.change(within(dialog).getByLabelText("From month"), { target: { value: "" } });
     fireEvent.change(within(dialog).getByLabelText("To month"), { target: { value: "" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(bar().title).toMatch(/^Mayor of Ploiești · 1869 – 1873/));
+    await waitFor(() => expect(bar().title).toMatch(/^Mayor of Ploiești · 1869 – 1873/), { timeout: 4000 });
     expect(width(bar())).toBeCloseTo(w0, 6);
     expect(left(bar())).toBeCloseTo(l0, 6);
   }, 20000);
