@@ -1,0 +1,115 @@
+// Records on a person's lane (reviewer's choices, 2026-12-16): every record where a persona accepted for the person
+// appears, in any role (their baptism, but also as father, witness, godparent), one mark per year. A record behind
+// one of their facts (a fact's assertionIds hold an assertion about the record or one of its personas) is "used";
+// the others are not used yet. Records of personas still waiting in Matches (candidate links) come apart, as
+// `waiting` marks (shown in research mode only; review answer b on PR #34). Pure, read-only (I7).
+import { currentLinks } from "./personaLinks.js";
+import { fromJdn } from "../evidence/domain/fuzzyDate.js";
+
+/** Every fact of a person with a label and how to open it: [{ label, kind, item, assertionIds }]. */
+export function allFactsOf(person) {
+  if (!person) return [];
+  const out = [];
+  if (person.birth?.year) out.push({ label: "Birth", kind: "birth", item: person.birth, assertionIds: person.birth.assertionIds ?? [] });
+  if (person.death?.year) out.push({ label: "Death", kind: "death", item: person.death, assertionIds: person.death.assertionIds ?? [] });
+  for (const e of person.events ?? []) out.push({ label: e.label || e.type || "Event", kind: "event", item: e, assertionIds: e.assertionIds ?? [] });
+  for (const p of person.periods ?? []) out.push({ label: p.label || "Role", kind: "period", item: p, assertionIds: p.assertionIds ?? [] });
+  for (const g of person.groups ?? []) out.push({ label: g.label || "Group", kind: "group", item: g, assertionIds: g.assertionIds ?? [] });
+  return out;
+}
+
+/** The facts of a person that carry evidence: [{ label, assertionIds }]. */
+export const factsOf = (person) => allFactsOf(person).filter((f) => f.assertionIds.length);
+
+// which fact a record kind is most likely evidence for, as the person's role in it allows
+const BIRTH_KINDS = ["baptism", "birth"], DEATH_KINDS = ["death", "burial"];
+/**
+ * The person's facts to offer for a record not used yet (review answer a on PR #34): the likely one first (their
+ * birth for a baptism where they are the child, their death for a death or burial where they died, an event of the
+ * record's kind in its year), then the rest.
+ */
+export function factChoicesFor(person, record, year) {
+  const facts = allFactsOf(person);
+  const role = String(record?.role ?? "");
+  const likely = (f) => (BIRTH_KINDS.includes(record?.kind) && /child|subject/.test(role) && f.kind === "birth")
+    || (DEATH_KINDS.includes(record?.kind) && /deceased|subject/.test(role) && f.kind === "death")
+    || (f.kind === "event" && (f.item.type === record?.kind || Math.abs((f.item.year ?? 0) - year) <= 1) && !BIRTH_KINDS.concat(DEATH_KINDS).includes(record?.kind));
+  return [...facts.filter(likely).map((f) => ({ ...f, suggested: true })), ...facts.filter((f) => !likely(f))];
+}
+
+/**
+ * @param snapshot  library.searchIndex.snapshot() (records, personas, assertions, regions, pages)
+ * @param project   for project.personaLinks and the people's facts
+ * @param personIds the people on the board
+ * @returns {{ [personId]: { marks: object[], undated: number, count: number } }}
+ *   mark: { id, year, used (every record used), records: [{ recordId, kind, when, role, used: [fact label], open }] }
+ */
+export function personRecordsFor(snapshot, project, personIds, { waiting = true } = {}) {
+  const out = {};
+  if (!snapshot || !project) return out;
+  const want = new Set(personIds);
+  const personaById = new Map((snapshot.personas ?? []).map((p) => [p.id, p]));
+  const records = new Map((snapshot.records ?? []).map((r) => [r.id, r]));
+  const assertions = new Map((snapshot.assertions ?? []).map((a) => [a.id, a]));
+  const regions = new Map((snapshot.regions ?? []).map((r) => [r.id, r])), pages = new Map((snapshot.pages ?? []).map((p) => [p.id, p]));
+  // the record an assertion is about (its own subject, or a persona of it)
+  const recordOfAssertion = (a) => (!a ? null : a.subjectType === "record" ? a.subjectId : a.subjectType === "persona" ? personaById.get(a.subjectId)?.recordId ?? null : null);
+  const people = new Map((project.people ?? []).map((p) => [p.id, p]));
+  // record ids per person: the personas accepted for them (current links only)
+  const roles = new Map();     // personId → Map(recordId → [persona accepted for them])
+  const pending = new Map();   // personId → Map(recordId → [persona waiting for them in Matches])
+  for (const l of currentLinks(project)) {
+    if (!want.has(l.personId) || (l.status !== "accepted" && !(waiting && l.status === "candidate"))) continue;
+    const persona = personaById.get(l.personaId);
+    if (!persona || !records.has(persona.recordId)) continue;
+    const into = l.status === "accepted" ? roles : pending;
+    if (!into.has(l.personId)) into.set(l.personId, new Map());
+    const m = into.get(l.personId);
+    m.set(persona.recordId, [...(m.get(persona.recordId) ?? []), persona]);
+  }
+  const yearOf = (rec) => { const day = rec.event?.earliestDay ?? rec.eventEarliestDay; return Number.isInteger(day) ? fromJdn(day, "gregorian").year : null; };
+  const entry = (recordId, ps, year, used) => {
+    const rec = records.get(recordId);
+    const region = regions.get(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
+    return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
+      role: [...new Set(ps.map((p) => p.role).filter(Boolean))].join(", "), names: [...new Set(ps.map((p) => p.nameAsWritten).filter(Boolean))],
+      used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null };
+  };
+  for (const personId of new Set([...roles.keys(), ...pending.keys()])) {
+    const byRecord = roles.get(personId) ?? new Map();
+    // which facts of the person rest on which record
+    const usedBy = new Map();
+    for (const f of factsOf(people.get(personId))) {
+      for (const id of f.assertionIds) {
+        const rid = recordOfAssertion(assertions.get(id));
+        if (!rid) continue;
+        if (!usedBy.has(rid)) usedBy.set(rid, []);
+        if (!usedBy.get(rid).includes(f.label)) usedBy.get(rid).push(f.label);
+      }
+    }
+    const years = new Map();
+    let undated = 0;
+    for (const [recordId, ps] of byRecord) {
+      const year = yearOf(records.get(recordId));
+      if (year == null) { undated++; continue; }
+      if (!years.has(year)) years.set(year, []);
+      years.get(year).push(entry(recordId, ps, year, usedBy.get(recordId) ?? []));
+    }
+    const toMarks = (m, prefix, extra) => [...m.entries()].sort((a, b) => a[0] - b[0]).map(([year, recs]) => ({
+      id: `${prefix}:${personId}:${year}`, year, records: recs.sort((a, b) => String(a.when).localeCompare(String(b.when))), ...extra(recs),
+    }));
+    const marks = toMarks(years, "prec", (recs) => ({ used: recs.every((r) => r.used.length) }));
+    // waiting in Matches: a record already accepted for them is not shown twice
+    const waitYears = new Map();
+    for (const [recordId, ps] of pending.get(personId) ?? []) {
+      if (byRecord.has(recordId)) continue;
+      const year = yearOf(records.get(recordId));
+      if (year == null) continue;
+      if (!waitYears.has(year)) waitYears.set(year, []);
+      waitYears.get(year).push({ ...entry(recordId, ps, year, []), waiting: true });
+    }
+    const waitingMarks = toMarks(waitYears, "pwait", () => ({ used: false, waiting: true }));
+    out[personId] = { marks, waitingMarks, undated, count: byRecord.size };
+  }
+  return out;
+}
