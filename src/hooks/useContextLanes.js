@@ -9,6 +9,8 @@ import { createWikidata, settingsCache } from "../context/wikidata.js";
 // item drives the lookups. A place the lanes find by themselves is linked with an "auto" mark (a suggestion). The old
 // settings.contextPlaces are moved into the gazetteer once.
 
+const IDLE = { loading: false, error: "" };
+
 let shared = null;   // one Wikidata client per page: its queue spaces all calls out
 // (under the test runner there is no network: tests pass their own stand-in)
 const NO_NETWORK = () => Promise.reject(new Error("no network in tests"));
@@ -61,14 +63,17 @@ export function useContextLanes({ project, people, storage, library = null, upda
   }, [placeLinks, placeLinkAuto, gazVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const [histories, setHistories] = useState({});
   const [fetched, setFetched] = useState({ place: {}, state: {}, people: {}, global: [] });
-  const [status, setStatus] = useState({ loading: false, error: "" });
+  const [status, setStatus] = useState(IDLE);
   const done = useRef(new Set());   // lookups already made in this page session
   const board = people.filter(Boolean);
   // what the lookups depend on: the board's places and years, the place choices, the histories known
   const boardKey = JSON.stringify(board.map((p) => [p.id, p.birth, p.death, (p.events ?? []).map((e) => [e.year, e.place]), (p.periods ?? []).map((e) => [e.start, e.end, e.place]), (p.groups ?? []).map((e) => [e.start, e.end, e.place])]));
 
   useEffect(() => {
-    if (source !== "wikidata" || !board.length || !resolved || oldPlaces) return undefined;
+    // a run cut short (cleanup sets alive = false) never clears its own "looking up…": with no lookups to make now
+    // (built-in only, or nobody on the board), nothing is loading and an old Wikidata error no longer applies
+    if (source !== "wikidata" || !board.length) { setStatus((st) => (st.loading || st.error ? IDLE : st)); return undefined; }
+    if (!resolved || oldPlaces) return undefined;
     let alive = true;
     const wd = wikidata ?? wikidataFor(storage);
     const fresh = (key) => !done.current.has(key);
@@ -79,7 +84,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
       if (!notablePeople) need.placePeople = [];
       const pending = [...need.unresolved.map((u) => `search:${u.key}`), ...need.history.map((q) => `history:${q}`), ...need.placeEvents.map((q) => `place:${q.qid}:${q.from}:${q.to}`), ...need.placePeople.map((q) => `people:${q.qid}:${q.from}:${q.to}`),
         ...need.stateEvents.map((q) => `state:${q.qid}:${q.from}:${q.to}`), ...(need.global ? [`global:${need.global.from}:${need.global.to}`] : [])].filter(fresh);
-      if (!pending.length) return;
+      if (!pending.length) { if (alive) setStatus((st) => (st.loading ? { ...st, loading: false } : st)); return; }
       setStatus({ loading: true, error: "", done: 0, total: pending.length });
       let failed = 0, count = 0;
       // one lookup at a time; each answer shows as soon as it arrives; a failed lookup (Wikidata busy) does not stop
