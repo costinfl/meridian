@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** unlinked-records PR in review (PR #32 merged and deployed); waiting for the reviewer.
-- **Last updated:** 2026-12-16 (unlinked records hint)
+- **Next action:** person-records PR in review (PR #33 merged and deployed); waiting for the reviewer.
+- **Last updated:** 2026-12-16 (records on person lanes)
 
 ## Phase overview
 
@@ -283,6 +283,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-16 | Records where someone lived; undated records | Reviewer's answers on PR #32: (a) yes, a record also counts at a place where a person in it lived (a current linked `residence` of one of its personas; once per place, as *lived here* in the list, confirmed when that residence is); (b) yes, a chip's hover counts your records there with no date (*1 undated record of yours*) | Review of PR #32 | (a) the event's place only; (b) leave undated records unseen |
 | 2026-12-16 | Unlinked records hint | Reviewer's choices after PR #32: records read at a Local chip's place but not linked to it are counted on the chip's hover and in its row of the timeline's Places panel. A place text counts when its core matches **any name** of the chip's gazetteer place (not a name two chips share); **Review in Places** opens Evidence → Places filtered to those texts, where linking stays the usual per-source user action; nothing is linked from the timeline (I6). Nothing new on the lane | Unlinked records were silently missing from the lane | The chip's own text only; a Link button on the timeline; a mark on the lane |
 | 2026-12-16 | One place, one chip; back from Places | Reviewer's answers on PR #33: (a) yes, the filtered Places view has **← Back to the timeline**; (b) yes, a board place text joins the chip of the linked place it names: two texts linked to one gazetteer place share a chip (the confirmed link's text kept), and a text not linked whose core is a name of exactly one linked place joins it (not when you chose "none" for it); it is then not searched on Wikidata | Review of PR #33 | (b) one chip per spelling, as before |
+| 2026-12-16 | Records on person lanes | Reviewer's choices after PR #33: a person's lane shows the records of the personas accepted for them, in **every role** (child, father, witness, godparent…), one mark a year above the life line; records already behind a fact show too, **solid** (*evidence for: Birth*), the others **hollow** (*not used yet*); **always** when the evidence layer is on, no toggle | See which parts of a life rest on records | Principal role only; only records not used yet; a toolbar switch |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -357,6 +358,17 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Records on person lanes report
+- **Built:** a person's lane shows the records linked to them.
+  - *D1* `src/conclusions/personRecords.js`: `personRecordsFor(snapshot, project, personIds)` takes each person's accepted current persona links (`currentLinks`), groups their records by Gregorian year, keeps the role(s) and the person's name as written, and marks each record **used** with the labels of the facts whose `assertionIds` hold an assertion about the record or one of its personas (`factsOf`: Birth, Death, events, roles, groups); undated records are counted.
+  - *D2* `src/hooks/usePersonRecords.js` loads the evidence library lazily and reads the snapshot again when the persona links, the people's fact assertions, or App's page change.
+  - *D3* `PersonLane` draws a 7px square above the life line in the person's colour (solid when every record in it is used); hover lists each record (*baptism (as father) · not used yet*); a click opens the records modal (now shared with the Local lane's: *Records of Dumitru D. Hariton · 1850*, *as child*, *evidence for: Birth*, **Open the page**). The name's hover counts the records; the Legend explains the square.
+- **IndexedDB:** no change. Read-only (I7).
+- **Docs:** user guide (Evidence on the timeline), evidence model.
+- **Tests:** 715 → **719** (`personRecords.test.js`: every role, accepted current links only, one mark a year, used through the record's or a persona's assertion, undated, the Julian year boundary; `personRecordsUi.test.jsx`: squares on two lanes, hover, the name's count, the list, Open the page, solid after attaching to the birth).
+- **Browser check:** sample project; a 1850 baptism (Dumitru as child → i1, Ioan as father → i2) and a 1878 baptism (Gheorghe as child → i5, Dumitru as father → i1): four hollow squares on three lanes; the hover *baptism (as father) · not used yet*; after attaching the 1850 date to i1's birth, that square solid and the list *evidence for: Birth*. No page errors.
+- **Limitations:** a candidate (not yet accepted) persona does not show; a fact's evidence entered by hand without an assertion of the record does not count as use.
 
 ### Unlinked records hint report
 - **Built:** records read at a place of the Local lane but not linked to it no longer go unseen.
@@ -1013,3 +1025,4 @@ Template for each phase:
 | 2026-12-16 | Review follow-up (PR #32) | see git log | Answers (a) yes, (b) yes: records count where someone in them lived; undated records on the chip's hover (707 tests). |
 | 2026-12-16 | Unlinked records hint | see git log | PR #32 merged and deployed. Records read at a chip's place but not linked are counted on the chip and in Places, with Review in Places (712 tests); PR opened. |
 | 2026-12-16 | Review follow-up (PR #33) | see git log | Answers (a) yes, (b) yes: back to the timeline from the filtered Places; one place, one chip (715 tests). |
+| 2026-12-16 | Records on person lanes | see git log | PR #33 merged and deployed. A person's lane shows their linked records, solid when evidence for a fact (719 tests); PR opened. |
