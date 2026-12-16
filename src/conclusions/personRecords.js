@@ -55,6 +55,9 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   // the record an assertion is about (its own subject, or a persona of it)
   const recordOfAssertion = (a) => (!a ? null : a.subjectType === "record" ? a.subjectId : a.subjectType === "persona" ? personaById.get(a.subjectId)?.recordId ?? null : null);
   const people = new Map((project.people ?? []).map((p) => [p.id, p]));
+  // the personas of each record, for "also in it" (PR #35 review, b)
+  const personasOf = new Map();
+  for (const p of snapshot.personas ?? []) { if (!personasOf.has(p.recordId)) personasOf.set(p.recordId, []); personasOf.get(p.recordId).push(p); }
   // record ids per person: the personas accepted for them (current links only)
   const roles = new Map();     // personId → Map(recordId → [persona accepted for them])
   const pending = new Map();   // personId → Map(recordId → [persona waiting for them in Matches])
@@ -68,11 +71,18 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     m.set(persona.recordId, [...(m.get(persona.recordId) ?? []), persona]);
   }
   const yearOf = (rec) => { const day = rec.event?.earliestDay ?? rec.eventEarliestDay; return Number.isInteger(day) ? fromJdn(day, "gregorian").year : null; };
+  // the other people of the record, as written: "Maria (godmother)"
+  const othersOf = (recordId, ps) => {
+    const mine = new Set(ps.map((p) => p.id));
+    return [...new Set((personasOf.get(recordId) ?? []).filter((p) => !mine.has(p.id) && p.nameAsWritten)
+      .map((p) => `${p.nameAsWritten}${p.role ? ` (${p.role})` : ""}`))];
+  };
   const entry = (recordId, ps, year, used) => {
     const rec = records.get(recordId);
     const region = regions.get(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
     return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
       role: [...new Set(ps.map((p) => p.role).filter(Boolean))].join(", "), names: [...new Set(ps.map((p) => p.nameAsWritten).filter(Boolean))],
+      others: othersOf(recordId, ps),
       used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null };
   };
   for (const personId of new Set([...roles.keys(), ...pending.keys()])) {

@@ -63,6 +63,7 @@ describe("records on the person lanes", () => {
     const dialog = await screen.findByRole("dialog", { name: "Records of Dumitru D. Hariton · 1850" });
     expect(within(dialog).getByTestId("records-row").textContent).toMatch(/baptism · 12 Martie 1850 · as child/);
     expect(within(dialog).getByTestId("records-used").textContent).toBe("not used yet");
+    expect(within(dialog).getByTestId("records-others").textContent).toBe("also in it: Ioan Hariton (father)");
     fireEvent.click(within(dialog).getByRole("button", { name: "Open the page" }));
     await waitFor(() => expect(window.location.hash).toBe("#evidence"));
     cleanup(); window.history.pushState({}, "", "/");
@@ -108,6 +109,20 @@ describe("records on the person lanes", () => {
     await waitFor(() => expect(within(editor).getByDisplayValue("Ioan Hariton")).toBeTruthy(), { timeout: 4000 });
   }, 25000);
 
+  it("a lane's records list: Show all records… opens the person's family panel on its Records", async () => {
+    await seed();
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByTestId("person-record").length).toBeGreaterThanOrEqual(2), { timeout: 6000 });
+    fireEvent.mouseEnter(screen.getAllByTestId("person-record")[1]);
+    await waitFor(() => expect(document.body.textContent).toMatch(/Show all records…/));
+    fireEvent.click(screen.getAllByTestId("person-record")[1]);
+    const dialog = await screen.findByRole("dialog", { name: "Records of Dumitru S. Hariton · 1850" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Show all records…" }));
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Family of Dumitru S. Hariton" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId("panel-records-count").textContent).toBe("1 record · 1 not used yet"), { timeout: 6000 });
+  }, 25000);
+
   it("the Family panel lists a person's records: counts, the filter, waiting ones in research mode, also off the board", async () => {
     await seed();
     const closePanel = () => fireEvent.mouseDown(screen.getByTestId("person-panel").closest("[role=dialog]").parentElement);   // the backdrop
@@ -119,6 +134,7 @@ describe("records on the person lanes", () => {
     const row = within(panel).getByTestId("records-row");
     expect(row.textContent).toMatch(/^1850Baptism|^1850baptism/i);
     expect(row.textContent).toMatch(/as father/);
+    expect(within(row).getByTestId("records-others").textContent).toBe("also in it: Dumitru Hariton (child)");
     expect(within(panel).queryByRole("button", { name: "Use for a fact…" })).toBeNull();   // not outside research mode
     fireEvent.click(within(panel).getByRole("button", { name: "not used yet" }));
     expect(within(panel).getAllByTestId("records-row")).toHaveLength(1);

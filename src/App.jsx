@@ -338,7 +338,7 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
 function personRecordsHover(m) {
   const lines = m.records.slice(0, 8).map((r) => `${r.kind}${r.role ? ` (as ${r.role})` : ""} · ${r.waiting ? "waiting in Matches" : r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}`);
   if (m.records.length > 8) lines.push(`… and ${m.records.length - 8} more`);
-  return [`${m.year} · ${m.records.length} record${m.records.length === 1 ? "" : "s"} ${m.waiting ? "waiting in Matches (not accepted yet)" : "of this person"}`, ...lines, "click to see them"];
+  return [`${m.year} · ${m.records.length} record${m.records.length === 1 ? "" : "s"} ${m.waiting ? "waiting in Matches (not accepted yet)" : "of this person"}`, ...lines, "click to see them (all of this person's records: Show all records…)"];
 }
 
 // the hover of a records mark: what, where, how sure, and some names
@@ -385,7 +385,8 @@ export default function App() {
   const [legendOpen, setLegendOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [addRelOpen, setAddRelOpen] = useState(false);
-  const [personPanelId, setPersonPanelId] = useState(null);   // the family panel of a person (Phase 9 review)
+  const [personPanelId, setPersonPanelId] = useState(null);
+  const [panelFocus, setPanelFocus] = useState(null);   // "records": open the family panel on its Records section   // the family panel of a person (Phase 9 review)
   const [newPersonName, setNewPersonName] = useState("");
   const [toast, setToast] = useState(null);
   // after a person is deleted: { token, name, before, recheck: "running" | { added } | "failed" | null }. The notice
@@ -785,7 +786,7 @@ export default function App() {
   const relColor = (i) => C.rel[i % C.rel.length];
 
   const nameButton = (p, style) => (
-    <button onClick={() => setPersonPanelId(p.id)} aria-label={`Family of ${displayName(p)}`}
+    <button onClick={() => { setPanelFocus(null); setPersonPanelId(p.id); }} aria-label={`Family of ${displayName(p)}`}
       title={`Family: parents, spouses, children${personRecords[p.id]?.count ? ` · ${personRecords[p.id].count} record${personRecords[p.id].count === 1 ? "" : "s"} linked${personRecords[p.id].undated ? ` (${personRecords[p.id].undated} undated)` : ""}` : ""}`}
       style={{ ...style, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>{displayName(p)}</button>
   );
@@ -1125,7 +1126,11 @@ export default function App() {
                 onUseFact={(f, query) => { const p = recordsModal.person; setRecordsModal(null); useFactOf(p, f, query); }} />
             ))}
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+            {recordsModal.person && (
+              <button style={btnStyle(false)} title="Every record of this person, by date, in their family panel"
+                onClick={() => { const p = recordsModal.person; setRecordsModal(null); setPanelFocus("records"); setPersonPanelId(p.id); }}>Show all records…</button>
+            )}
             <button style={btnStyle(false)} onClick={() => setRecordsModal(null)}>Close</button>
           </div>
         </Modal>
@@ -1226,8 +1231,9 @@ export default function App() {
 
       {/* family panel */}
       {personPanelId && project && (
-        <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => setPersonPanelId(null)}
-          onOpenPerson={(id) => setPersonPanelId(id)} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson}
+        <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => { setPersonPanelId(null); setPanelFocus(null); }}
+          focus={panelFocus}
+          onOpenPerson={(id) => { setPanelFocus(null); setPersonPanelId(id); }} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson}
           records={!evidenceOn ? undefined : !panelRecords.ready ? null : panelRecords[personPanelId] ?? { list: [], waitingList: [], undated: 0 }} research={research}
           onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
           onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }} />

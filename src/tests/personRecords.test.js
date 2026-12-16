@@ -76,5 +76,8 @@ describe("records on a person's lane (personRecords)", () => {
       "1850:baptism:child:used", "1851:baptism:godparent:-", "1878:baptism:father:used", "1878:marriage:witness:-", "null:census:head:-",
     ]);
     expect(out.i1.undated).toBe(1);
+    // the other people of each record, not the person's own personas (PR #35 review, b)
+    expect(out.i1.list[0].others).toEqual(["Ioan Hariton (father)"]);
+    expect(out.i1.list[1].others).toEqual([]);
   });
 });

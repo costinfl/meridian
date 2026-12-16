@@ -21,6 +21,7 @@ export default function RecordRow({ r, person = null, year = null, research = fa
       <div style={{ flex: 1, font: "500 12px Archivo, sans-serif", color: C.ink }}>
         <div><b style={{ textTransform: "capitalize" }}>{r.kind}</b> · {r.when}{r.role ? ` · as ${r.role}` : ""}</div>
         {r.names?.length > 0 && <div style={{ color: C.inkSoft }}>{r.names.join(", ")}</div>}
+        {r.others?.length > 0 && <div data-testid="records-others" style={{ color: C.inkSoft, fontSize: 11 }}>also in it: {r.others.join(", ")}</div>}
         {r.residents?.length > 0 && <div style={{ color: C.inkSoft }}>lived here: {r.residents.join(", ")}</div>}
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
