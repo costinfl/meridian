@@ -55,7 +55,8 @@ describe("records on a person's lane (personRecords)", () => {
     expect(out.i1.marks.map((m) => m.year)).toEqual([1850]);
     expect(out.i1.waitingMarks.map((m) => [m.year, m.waiting, m.records.map((r) => `${r.kind}:${r.role}:${r.waiting}`)])).toEqual([[1878, true, ["marriage:witness:true"]]]);
     expect(out.i1.count).toBe(1);
-    expect(out.i2).toEqual({ marks: [], waitingMarks: [], undated: 0, count: 0 });   // only an undated candidate
+    expect(out.i2).toMatchObject({ marks: [], waitingMarks: [], list: [], undated: 0, count: 0 });   // only an undated candidate:
+    expect(out.i2.waitingList.map((e) => [e.kind, e.year, e.waiting])).toEqual([["census", null, true]]);   // listed, not drawn
     expect(personRecordsFor(snap, p, ["i1"], { waiting: false }).i1.waitingMarks).toEqual([]);
   });
 
@@ -67,5 +68,16 @@ describe("records on a person's lane (personRecords)", () => {
     expect(labels({ kind: "burial", role: "deceased" }, 1927)).toEqual(["Death*", "Birth", "Marries Elena", "Moves", "Mayor"]);
     expect(labels({ kind: "marriage", role: "groom" }, 1875)).toEqual(["Marries Elena*", "Birth", "Death", "Moves", "Mayor"]);
     expect(factChoicesFor(person, { kind: "marriage" }, 1875)[0]).toMatchObject({ kind: "event", item: { id: "e1" } });
+  });
+
+  it("the list: every record in date order, undated last, with its year", () => {
+    const out = personRecordsFor(snap, project, ["i1"]);
+    expect(out.i1.list.map((e) => `${e.year}:${e.kind}:${e.role}:${e.used.length ? "used" : "-"}`)).toEqual([
+      "1850:baptism:child:used", "1851:baptism:godparent:-", "1878:baptism:father:used", "1878:marriage:witness:-", "null:census:head:-",
+    ]);
+    expect(out.i1.undated).toBe(1);
+    // the other people of each record, not the person's own personas (PR #35 review, b)
+    expect(out.i1.list[0].others).toEqual(["Ioan Hariton (father)"]);
+    expect(out.i1.list[1].others).toEqual([]);
   });
 });

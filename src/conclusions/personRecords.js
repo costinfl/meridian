@@ -55,6 +55,9 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   // the record an assertion is about (its own subject, or a persona of it)
   const recordOfAssertion = (a) => (!a ? null : a.subjectType === "record" ? a.subjectId : a.subjectType === "persona" ? personaById.get(a.subjectId)?.recordId ?? null : null);
   const people = new Map((project.people ?? []).map((p) => [p.id, p]));
+  // the personas of each record, for "also in it" (PR #35 review, b)
+  const personasOf = new Map();
+  for (const p of snapshot.personas ?? []) { if (!personasOf.has(p.recordId)) personasOf.set(p.recordId, []); personasOf.get(p.recordId).push(p); }
   // record ids per person: the personas accepted for them (current links only)
   const roles = new Map();     // personId → Map(recordId → [persona accepted for them])
   const pending = new Map();   // personId → Map(recordId → [persona waiting for them in Matches])
@@ -68,11 +71,18 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     m.set(persona.recordId, [...(m.get(persona.recordId) ?? []), persona]);
   }
   const yearOf = (rec) => { const day = rec.event?.earliestDay ?? rec.eventEarliestDay; return Number.isInteger(day) ? fromJdn(day, "gregorian").year : null; };
+  // the other people of the record, as written: "Maria (godmother)"
+  const othersOf = (recordId, ps) => {
+    const mine = new Set(ps.map((p) => p.id));
+    return [...new Set((personasOf.get(recordId) ?? []).filter((p) => !mine.has(p.id) && p.nameAsWritten)
+      .map((p) => `${p.nameAsWritten}${p.role ? ` (${p.role})` : ""}`))];
+  };
   const entry = (recordId, ps, year, used) => {
     const rec = records.get(recordId);
     const region = regions.get(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
     return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
       role: [...new Set(ps.map((p) => p.role).filter(Boolean))].join(", "), names: [...new Set(ps.map((p) => p.nameAsWritten).filter(Boolean))],
+      others: othersOf(recordId, ps),
       used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null };
   };
   for (const personId of new Set([...roles.keys(), ...pending.keys()])) {
@@ -87,29 +97,23 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
         if (!usedBy.get(rid).includes(f.label)) usedBy.get(rid).push(f.label);
       }
     }
-    const years = new Map();
-    let undated = 0;
-    for (const [recordId, ps] of byRecord) {
-      const year = yearOf(records.get(recordId));
-      if (year == null) { undated++; continue; }
-      if (!years.has(year)) years.set(year, []);
-      years.get(year).push(entry(recordId, ps, year, usedBy.get(recordId) ?? []));
-    }
-    const toMarks = (m, prefix, extra) => [...m.entries()].sort((a, b) => a[0] - b[0]).map(([year, recs]) => ({
-      id: `${prefix}:${personId}:${year}`, year, records: recs.sort((a, b) => String(a.when).localeCompare(String(b.when))), ...extra(recs),
-    }));
-    const marks = toMarks(years, "prec", (recs) => ({ used: recs.every((r) => r.used.length) }));
+    // every record as an entry (with its year and day; undated: null), in date order, undated last
+    const dayOf = (rid) => { const r = records.get(rid); const d = r.event?.earliestDay ?? r.eventEarliestDay; return Number.isInteger(d) ? d : null; };
+    const byDate = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.day ?? 0) || String(a.when).localeCompare(String(b.when));
+    const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); return { ...entry(recordId, ps, year, usedBy.get(recordId) ?? []), year, day: dayOf(recordId) }; }).sort(byDate);
     // waiting in Matches: a record already accepted for them is not shown twice
-    const waitYears = new Map();
-    for (const [recordId, ps] of pending.get(personId) ?? []) {
-      if (byRecord.has(recordId)) continue;
-      const year = yearOf(records.get(recordId));
-      if (year == null) continue;
-      if (!waitYears.has(year)) waitYears.set(year, []);
-      waitYears.get(year).push({ ...entry(recordId, ps, year, []), waiting: true });
-    }
-    const waitingMarks = toMarks(waitYears, "pwait", () => ({ used: false, waiting: true }));
-    out[personId] = { marks, waitingMarks, undated, count: byRecord.size };
+    const waitingList = [...(pending.get(personId) ?? [])].filter(([recordId]) => !byRecord.has(recordId))
+      .map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); return { ...entry(recordId, ps, year, []), year, day: dayOf(recordId), waiting: true }; }).sort(byDate);
+    const toMarks = (entries, prefix, extra) => {
+      const years = new Map();
+      for (const e of entries) if (e.year != null) { if (!years.has(e.year)) years.set(e.year, []); years.get(e.year).push(e); }
+      return [...years.entries()].sort((a, b) => a[0] - b[0]).map(([year, recs]) => ({
+        id: `${prefix}:${personId}:${year}`, year, records: [...recs].sort((a, b) => String(a.when).localeCompare(String(b.when))), ...extra(recs),
+      }));
+    };
+    const marks = toMarks(list, "prec", (recs) => ({ used: recs.every((r) => r.used.length) }));
+    const waitingMarks = toMarks(waitingList, "pwait", () => ({ used: false, waiting: true }));
+    out[personId] = { marks, waitingMarks, list, waitingList, undated: list.filter((e) => e.year == null).length, count: byRecord.size };
   }
   return out;
 }

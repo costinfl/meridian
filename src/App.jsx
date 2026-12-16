@@ -4,7 +4,7 @@ import { SAMPLE_PEOPLE, SAMPLE_ANNOTATIONS, SAMPLE_ERAS } from "./sampleData.js"
 import { LANES } from "./context/lanes.js";
 import { useContextLanes } from "./hooks/useContextLanes.js";
 import { usePersonRecords } from "./hooks/usePersonRecords.js";
-import { factChoicesFor, allFactsOf } from "./conclusions/personRecords.js";
+import RecordRow from "./components/RecordRow.jsx";
 import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
@@ -338,7 +338,7 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
 function personRecordsHover(m) {
   const lines = m.records.slice(0, 8).map((r) => `${r.kind}${r.role ? ` (as ${r.role})` : ""} · ${r.waiting ? "waiting in Matches" : r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}`);
   if (m.records.length > 8) lines.push(`… and ${m.records.length - 8} more`);
-  return [`${m.year} · ${m.records.length} record${m.records.length === 1 ? "" : "s"} ${m.waiting ? "waiting in Matches (not accepted yet)" : "of this person"}`, ...lines, "click to see them"];
+  return [`${m.year} · ${m.records.length} record${m.records.length === 1 ? "" : "s"} ${m.waiting ? "waiting in Matches (not accepted yet)" : "of this person"}`, ...lines, "click to see them (all of this person's records: Show all records…)"];
 }
 
 // the hover of a records mark: what, where, how sure, and some names
@@ -385,7 +385,8 @@ export default function App() {
   const [legendOpen, setLegendOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [addRelOpen, setAddRelOpen] = useState(false);
-  const [personPanelId, setPersonPanelId] = useState(null);   // the family panel of a person (Phase 9 review)
+  const [personPanelId, setPersonPanelId] = useState(null);
+  const [panelFocus, setPanelFocus] = useState(null);   // "records": open the family panel on its Records section   // the family panel of a person (Phase 9 review)
   const [newPersonName, setNewPersonName] = useState("");
   const [toast, setToast] = useState(null);
   // after a person is deleted: { token, name, before, recheck: "running" | { added } | "failed" | null }. The notice
@@ -441,7 +442,11 @@ export default function App() {
   const ctx = useContextLanes({ project, people: [focus, ...relatives], storage, updateProject, withRecords: evidenceOn, recordsKey: page });
   const personRecords = usePersonRecords({ project, people: [focus, ...relatives], storage, enabled: evidenceOn, refreshKey: page });
   const openPersonRecords = (p) => (m) => setRecordsModal({ title: `Records of ${displayName(p)} · ${m.year}${m.waiting ? " · waiting in Matches" : ""}`, item: m, person: p });
-  const [usingRecord, setUsingRecord] = useState(null);   // the record whose "Use for a fact…" choices are open
+  // "Use for a fact…" (lane lists and the Family panel): the fact's editor, its evidence search run for the record's name
+  // the Family panel's Records section: any person, also off the board
+  const panelPerson = personPanelId ? people.find((q) => q.id === personPanelId) ?? null : null;
+  const panelRecords = usePersonRecords({ project, people: [panelPerson], storage, enabled: evidenceOn && !!panelPerson, refreshKey: page });
+  const useFactOf = (p, f, query) => openItem({ kind: f.kind, item: f.item, laneKey: "p:" + p.id, laneId: p.id, evidenceQuery: query });
   const ctxLanes = ctx.lanes.filter((l) => ctxOn[l.id]);
   // each lane's height: grows with its overlapping periods, or the height you dragged it to (settings.ctxLaneHeights)
   const ctxLayouts = Object.fromEntries(ctxLanes.map((l) => [l.id, laneLayout(l.items.filter((i) => i.end && i.end > i.year).map((i) => ({ ...i, start: i.year })), project?.settings?.ctxLaneHeights?.[l.id] ?? null)]));
@@ -781,7 +786,7 @@ export default function App() {
   const relColor = (i) => C.rel[i % C.rel.length];
 
   const nameButton = (p, style) => (
-    <button onClick={() => setPersonPanelId(p.id)} aria-label={`Family of ${displayName(p)}`}
+    <button onClick={() => { setPanelFocus(null); setPersonPanelId(p.id); }} aria-label={`Family of ${displayName(p)}`}
       title={`Family: parents, spouses, children${personRecords[p.id]?.count ? ` · ${personRecords[p.id].count} record${personRecords[p.id].count === 1 ? "" : "s"} linked${personRecords[p.id].undated ? ` (${personRecords[p.id].undated} undated)` : ""}` : ""}`}
       style={{ ...style, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>{displayName(p)}</button>
   );
@@ -1113,40 +1118,19 @@ export default function App() {
 
       {/* records in one year: at a place (the Local lane's marks) or of a person (their lane's marks) */}
       {recordsModal && (
-        <Modal title={recordsModal.title ?? `Your records · ${recordsModal.place} · ${recordsModal.item.year}`} onClose={() => { setRecordsModal(null); setUsingRecord(null); }} width={440}>
+        <Modal title={recordsModal.title ?? `Your records · ${recordsModal.place} · ${recordsModal.item.year}`} onClose={() => setRecordsModal(null)} width={440}>
           <div data-testid="records-list" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {recordsModal.item.records.map((r) => (
-              <div key={r.recordId} data-testid="records-row" style={{ display: "flex", alignItems: "flex-start", gap: 10, borderBottom: `1px solid ${C.rule}`, paddingBottom: 6 }}>
-                <div style={{ flex: 1, font: "500 12px Archivo, sans-serif", color: C.ink }}>
-                  <div><b style={{ textTransform: "capitalize" }}>{r.kind}</b> · {r.when}{r.role ? ` · as ${r.role}` : ""}</div>
-                  {r.names?.length > 0 && <div style={{ color: C.inkSoft }}>{r.names.join(", ")}</div>}
-                  {r.residents?.length > 0 && <div style={{ color: C.inkSoft }}>lived here: {r.residents.join(", ")}</div>}
-                  {r.confirmed === false && <div style={{ font: "italic 500 11px Archivo, sans-serif", color: C.focus }}>place not yet confirmed</div>}
-                  {r.waiting ? <div data-testid="records-used" style={{ font: "italic 500 11px Archivo, sans-serif", color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
-                    : r.used && <div data-testid="records-used" style={{ font: "italic 500 11px Archivo, sans-serif", color: r.used.length ? C.slate : C.focus }}>{r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}</div>}
-                  {/* research mode: a record not used yet can be attached to one of the person's facts (review answer a on PR #34) */}
-                  {research && recordsModal.person && !r.waiting && r.used?.length === 0 && (usingRecord === r.recordId ? (
-                    <div data-testid="fact-choices" style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
-                      {factChoicesFor(recordsModal.person, r, recordsModal.item.year).map((f, k) => (
-                        <button key={k} style={{ ...btnStyle(false), padding: "1px 6px", fontSize: 11, fontWeight: f.suggested ? 700 : 500 }}
-                          title={f.suggested ? "The likely fact for this record" : undefined}
-                          onClick={() => { const p = recordsModal.person; setRecordsModal(null); setUsingRecord(null);
-                            openItem({ kind: f.kind, item: f.item, laneKey: "p:" + p.id, laneId: p.id, evidenceQuery: r.names[0] ?? displayName(p) }); }}>{f.label}</button>
-                      ))}
-                      {!allFactsOf(recordsModal.person).length && <span style={{ font: "500 11px Archivo, sans-serif", color: C.inkSoft }}>This person has no facts yet: add one on the lane first.</span>}
-                    </div>
-                  ) : (
-                    <button style={{ ...btnStyle(false), padding: "1px 6px", fontSize: 11, marginTop: 4 }} onClick={() => setUsingRecord(r.recordId)}
-                      title="Choose the fact this record is evidence for: its editor opens with the record's values to attach">Use for a fact…</button>
-                  ))}
-                </div>
-                {r.open && (
-                  <button style={btnStyle(false)} onClick={() => { setEvidenceOpen(r.open); setRecordsModal(null); goTo("evidence"); }}>Open the page</button>
-                )}
-              </div>
+              <RecordRow key={r.recordId} r={r} person={recordsModal.person ?? null} year={recordsModal.item.year} research={research}
+                onOpenPage={(open) => { setEvidenceOpen(open); setRecordsModal(null); goTo("evidence"); }}
+                onUseFact={(f, query) => { const p = recordsModal.person; setRecordsModal(null); useFactOf(p, f, query); }} />
             ))}
           </div>
-          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+            {recordsModal.person && (
+              <button style={btnStyle(false)} title="Every record of this person, by date, in their family panel"
+                onClick={() => { const p = recordsModal.person; setRecordsModal(null); setPanelFocus("records"); setPersonPanelId(p.id); }}>Show all records…</button>
+            )}
             <button style={btnStyle(false)} onClick={() => setRecordsModal(null)}>Close</button>
           </div>
         </Modal>
@@ -1247,8 +1231,12 @@ export default function App() {
 
       {/* family panel */}
       {personPanelId && project && (
-        <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => setPersonPanelId(null)}
-          onOpenPerson={(id) => setPersonPanelId(id)} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson} />
+        <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => { setPersonPanelId(null); setPanelFocus(null); }}
+          focus={panelFocus}
+          onOpenPerson={(id) => { setPanelFocus(null); setPersonPanelId(id); }} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson}
+          records={!evidenceOn ? undefined : !panelRecords.ready ? null : panelRecords[personPanelId] ?? { list: [], waitingList: [], undated: 0 }} research={research}
+          onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
+          onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }} />
       )}
 
       {/* project manager */}

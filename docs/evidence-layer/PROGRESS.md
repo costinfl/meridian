@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** person-records PR in review (PR #33 merged and deployed); waiting for the reviewer.
-- **Last updated:** 2026-12-16 (records on person lanes)
+- **Next action:** Family-panel records PR in review (PR #34 merged and deployed); waiting for the reviewer.
+- **Last updated:** 2026-12-16 (records in the Family panel)
 
 ## Phase overview
 
@@ -285,6 +285,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-16 | One place, one chip; back from Places | Reviewer's answers on PR #33: (a) yes, the filtered Places view has **← Back to the timeline**; (b) yes, a board place text joins the chip of the linked place it names: two texts linked to one gazetteer place share a chip (the confirmed link's text kept), and a text not linked whose core is a name of exactly one linked place joins it (not when you chose "none" for it); it is then not searched on Wikidata | Review of PR #33 | (b) one chip per spelling, as before |
 | 2026-12-16 | Records on person lanes | Reviewer's choices after PR #33: a person's lane shows the records of the personas accepted for them, in **every role** (child, father, witness, godparent…), one mark a year above the life line; records already behind a fact show too, **solid** (*evidence for: Birth*), the others **hollow** (*not used yet*); **always** when the evidence layer is on, no toggle | See which parts of a life rest on records | Principal role only; only records not used yet; a toolbar switch |
 | 2026-12-16 | Use for a fact; records waiting in Matches | Reviewer's answers on PR #34: (a) yes, in research mode only: a record not used yet offers **Use for a fact…**, which lists the person's facts (the likely one first) and opens the chosen fact's editor with its evidence search run for the persona's name as written; attaching stays the existing user action; (b) yes, in research mode only: records of candidate persona links show as faint dotted squares (*waiting in Matches*), offering nothing to attach | Review of PR #34 | (a) always, or a direct attach from the list; (b) always shown |
+| 2026-12-16 | Records in the Family panel | Reviewer's choices after PR #34: the Family panel of any person (also off the board) has a **Records** section: accepted records always, those **waiting in Matches** in research mode only, apart; **by date** (undated last) with a filter *all / not used yet*; actions **as on the lane** (Open the page always, Use for a fact… in research mode) | A quick audit of one person without scanning the lane | Accepted only; grouped by fact; Open the page only |
+| 2026-12-16 | Review of PR #35 | (a) yes: a person's records list from a lane mark has **Show all records…**, which opens their Family panel scrolled to Records (the hover says so); (b) yes: every record row of a person also lists the record's **other people** as plain names with their role (*also in it: …*), also in the lane's list | One click from a year to the whole list; a baptism read with its godparents | A link in the hover itself (a hover cannot be clicked); names as links to people |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -359,6 +361,18 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Records in the Family panel report
+- **Built:** the Family panel lists a person's records.
+  - *D1* `personRecordsFor` also returns `list` and `waitingList`: every record as an entry with its year and day, in date order, undated last; the marks are built from them.
+  - *D2* `src/components/RecordRow.jsx`: the row of the records lists (kind, date, role, names, *lived here*, place confirmation, used / not used / waiting, **Use for a fact…** with its choices, **Open the page**), now shared by App's records modal and the panel.
+  - *D3* `PersonPanel` gets `records` (App runs `usePersonRecords` for the panel's person, so anyone, also off the board; the hook now tells whether it is still reading), `research`, `onOpenPage`, `onUseFact`; its **Records** section shows *N records · M not used yet · K undated*, the filter *all / not used yet*, rows with their year, and in research mode *Waiting in Matches (n)*. Hidden with the evidence layer off.
+- **IndexedDB:** no change. Read-only (I7); attaching stays the editor's user action (I6).
+- **Docs:** user guide (family panel; records on a person's lane).
+- **Tests:** 722 → **724** (`personRecords.test.js` the list order; `personRecordsUi.test.jsx`: counts, the filter, a person off the board, waiting only in research mode, Use for a fact… → Birth editor searched, Open the page).
+- **Questions for the reviewer:** Answered 2026-12-16: (a) yes, (b) yes.
+- **Review follow-up:** (a) **Show all records…** in a person's records list (lane mark) opens their Family panel scrolled to Records; the hover ends *(all of this person's records: Show all records…)*. (b) `personRecordsFor` entries carry `others` (the record's other personas, *name (role)*), shown by `RecordRow` as *also in it: …*. Tests 724 → **725**; browser: the 1850 baptism of i1 shows *also in it: Ioan Hariton (father)*, Show all records… opens the panel with Records in view, no page errors.
+- **Browser check:** i1's panel listed *1850 baptism · as child* and *1878 baptism · as father*, *2 not used yet*; Gheorghe's (research mode) *1 record* and *Waiting in Matches (1)*; **Use for a fact…** → **Birth** (suggested) → **Attach** → reopened: *evidence for: Birth*, *1 not used yet*. No page errors.
 
 ### Records on person lanes report
 - **Built:** a person's lane shows the records linked to them.
@@ -1030,3 +1044,5 @@ Template for each phase:
 | 2026-12-16 | Review follow-up (PR #33) | see git log | Answers (a) yes, (b) yes: back to the timeline from the filtered Places; one place, one chip (715 tests). |
 | 2026-12-16 | Records on person lanes | see git log | PR #33 merged and deployed. A person's lane shows their linked records, solid when evidence for a fact (719 tests); PR opened. |
 | 2026-12-16 | Review follow-up (PR #34) | see git log | Answers (a) yes and (b) yes, research mode only: Use for a fact…, records waiting in Matches (722 tests). |
+| 2026-12-16 | Records in the Family panel | see git log | PR #34 merged and deployed. The Family panel lists a person's records by date with a filter (724 tests); PR opened. |
+| 2026-12-16 | Review follow-up (PR #35) | see git log | Answers (a) yes, (b) yes: Show all records… from a lane mark's list; the other people of a record (725 tests). |
