@@ -125,3 +125,20 @@ export function rangeDateOffersFor({ item, assertions }) {
   }
   return out;
 }
+
+/**
+ * "Go back to the year only" (PR #36 review, a): the fact's day or month came from a record that is now detached
+ * (a detached assertion gives exactly that date) and no attached one still gives it. For a fact: [{ which: null,
+ * year, text }]; for a role or group (range: true), one per end. Nothing changes until the researcher clicks.
+ */
+export function yearOnlyOffersFor({ item, range = false, detached = [], attached = [] }) {
+  const same = (own, a) => { const d = preciseDateOf(a?.normalizedValue); return !!d && d.year === own.year && d.month === own.month && (d.day ?? null) === (own.day ?? null) && d.calendar === own.calendar; };
+  const out = [];
+  for (const which of range ? ["start", "end"] : [null]) {
+    const own = which ? rangeEnd(item, which) : factDateOf(item);
+    if (own.year == null || own.month == null) continue;
+    if (!detached.some((a) => same(own, a)) || attached.some((a) => same(own, a))) continue;
+    out.push({ which, year: own.year, text: formatFactDate(own) });
+  }
+  return out;
+}

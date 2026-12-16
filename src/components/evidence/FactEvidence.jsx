@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { createEvidenceLibrary } from "../../evidence/index.js";
-import { factEvidence, searchConfirmedEvidence, dateOfferFor, rangeDateOffersFor } from "../../conclusions/factEvidence.js";
+import { factEvidence, searchConfirmedEvidence, dateOfferFor, rangeDateOffersFor, yearOnlyOffersFor } from "../../conclusions/factEvidence.js";
 import { propertyLabel } from "./RecordsTab.jsx";
 import { PageCrop } from "./AssertionReview.jsx";
 import LatinHint from "./LatinHint.jsx";
@@ -106,6 +106,9 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
   // for a range: one line per date the records give, with a button for each end it fits
   const rangeOffers = onUseRangeDate && items ? rangeDateOffersFor({ item: fact, assertions: items.map((p) => p.assertion) }) : [];
   const byText = [...new Set(rangeOffers.map((o) => o.text))].map((text) => rangeOffers.filter((o) => o.text === text));
+  // a day or month taken from a record now detached: back to the year only, on a click (PR #36 review, a)
+  const yearOnly = (onUseDate || onUseRangeDate) && items ? yearOnlyOffersFor({ item: fact, range: !onUseDate,
+    detached: detachedItems.map((p) => p.assertion), attached: items.filter((p) => ids.includes(p.assertion.id)).map((p) => p.assertion) }) : [];
 
   return (
     <div data-testid="fact-evidence" style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.rule}` }}>
@@ -129,6 +132,13 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
               {o.which === "start" ? "Use it for the start" : "Use it for the end"}
             </button>
           ))}
+        </div>
+      ))}
+      {yearOnly.map((o) => (
+        <div key={o.which ?? "fact"} data-testid="year-only-offer" style={{ ...small, color: C.ink, marginTop: 6, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span>{o.which ? `The ${o.which}, ` : "The date "}<strong>{o.text}</strong> came from a record you detached.</span>
+          <button style={mini} onClick={() => (o.which ? onUseRangeDate(o.which, { year: o.year, month: null, day: null, calendar: null }) : onUseDate({ year: o.year, month: null, day: null, calendar: null }))}>
+            {o.which ? `Go back to the year only (${o.which})` : "Go back to the year only"}</button>
         </div>
       ))}
       {onAttach && (

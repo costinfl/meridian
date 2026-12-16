@@ -5,7 +5,7 @@ import path from "node:path";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, toEvidence, writeRecords } from "../evidence/index.js";
-import { attachAssertionToFact, attachToProject, detachFromProject, detachableIds, detachedEvidenceOf, factEvidence, searchConfirmedEvidence, factRefOf, dateOfferFor, rangeDateOffersFor } from "../conclusions/factEvidence.js";
+import { attachAssertionToFact, attachToProject, detachFromProject, detachableIds, detachedEvidenceOf, factEvidence, searchConfirmedEvidence, factRefOf, dateOfferFor, rangeDateOffersFor, yearOnlyOffersFor } from "../conclusions/factEvidence.js";
 import FactEvidence from "../components/evidence/FactEvidence.jsx";
 import { ItemModal } from "../components/ItemModal.jsx";
 import { checkUserActionOnly } from "./archRules.js";
@@ -147,6 +147,25 @@ describe("Use the record's date (reviewer decision, 2026-12-15)", () => {
     expect(dateOfferFor({ fact: { year: 1867 }, assertions: [date] })).toBeNull();
     expect(dateOfferFor({ fact: { year: 1866, month: 3, day: 26, calendar: "julian" }, assertions: [date] })).toBeNull();
     expect(dateOfferFor({ fact: { year: 1866 }, assertions: [{ ...date, status: "proposed" }] })).toBeNull();
+  });
+
+  it("Go back to the year only (PR #36 review, a): when the fact's day came from a detached record no attached one gives", async () => {
+    const date = await library.assertions.get(deathDate.id);                    // 26 March 1866, Julian
+    const fact = { year: 1866, month: 3, day: 26, calendar: "julian" };
+    expect(yearOnlyOffersFor({ item: fact, detached: [date] })).toEqual([{ which: null, year: 1866, text: "26 March 1866 (Julian) = 7 April 1866 (Gregorian)" }]);
+    expect(yearOnlyOffersFor({ item: fact, detached: [date], attached: [date] })).toEqual([]);           // still given by an attached one
+    expect(yearOnlyOffersFor({ item: { year: 1866 }, detached: [date] })).toEqual([]);                  // already the year only
+    expect(yearOnlyOffersFor({ item: { ...fact, day: 25 }, detached: [date] })).toEqual([]);            // typed by hand, not the record's
+    const role = { start: 1866, startMonth: 3, startDay: 26, startCalendar: "julian", end: 1870 };
+    expect(yearOnlyOffersFor({ item: role, range: true, detached: [date] }).map((o) => o.which)).toEqual(["start"]);
+    // the editor: the offer, and the click saves the year only
+    const onUseDate = vi.fn();
+    render(<FactEvidence storage={storage} fact={{ ...fact, assertionIds: [] }} onAttach={async () => {}} onDetach={async () => {}} onUseDate={onUseDate}
+      detached={[{ assertionId: deathDate.id, detachedAt: "2026-12-16T10:00:00.000Z" }]} />);
+    const offer = await screen.findByTestId("year-only-offer", {}, { timeout: 4000 });
+    expect(offer.textContent).toMatch(/^The date 26 March 1866 \(Julian\).* came from a record you detached\./);
+    fireEvent.click(within(offer).getByRole("button", { name: "Go back to the year only" }));
+    expect(onUseDate).toHaveBeenCalledWith({ year: 1866, month: null, day: null, calendar: null });
   });
 
   it("the item editor shows the offer; the click saves the record's day and month on the fact", async () => {

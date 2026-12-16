@@ -192,8 +192,10 @@ describe("records on the person lanes", () => {
     fireEvent.click(await within(panel).findByRole("button", { name: "Detach from Birth" }, { timeout: 6000 }));
     await waitFor(() => expect(within(panel).getByTestId("records-detached").textContent).toMatch(/^Detached from Birth\. The fact's own values are unchanged\./));
     await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("not used yet"), { timeout: 6000 });
+    expect(within(panel).getByTestId("records-once").textContent).toBe("once evidence for: Birth (detached)");   // the trail (review b)
     fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("evidence for: Birth"), { timeout: 6000 });
+    expect(within(panel).queryByTestId("records-once")).toBeNull();
     expect(within(panel).getByRole("button", { name: "Detach from Birth" })).toBeTruthy();
   }, 30000);
 });

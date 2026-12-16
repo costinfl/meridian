@@ -31,6 +31,7 @@ export default function RecordRow({ r, person = null, year = null, research = fa
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
           : r.used && <div data-testid="records-used" style={{ ...note, color: r.used.length ? C.slate : C.focus }}>{r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}</div>}
+        {!r.waiting && r.onceUsed?.length > 0 && <div data-testid="records-once" style={{ ...note, color: C.inkSoft }}>once evidence for: {r.onceUsed.join(", ")} (detached)</div>}
         {detachable.length > 0 && !detached?.uf && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
             {detachable.map((uf) => (

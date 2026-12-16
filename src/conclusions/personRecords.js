@@ -4,7 +4,7 @@
 // the others are not used yet. Records of personas still waiting in Matches (candidate links) come apart, as
 // `waiting` marks (shown in research mode only; review answer b on PR #34). Pure, read-only (I7).
 import { currentLinks } from "./personaLinks.js";
-import { detachableIds } from "./attachedEvidence.js";
+import { detachableIds, detachedEvidenceOf } from "./attachedEvidence.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
 
 /** Every fact of a person with a label and how to open it: [{ label, kind, item, assertionIds }]. */
@@ -90,7 +90,17 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const byRecord = roles.get(personId) ?? new Map();
     // which facts of the person rest on which record
     // usedFacts: per record, the facts with the ids of it that Detach may take off (attached with Attach; PR #36)
-    const usedBy = new Map(), usedFactsBy = new Map();
+    const usedBy = new Map(), usedFactsBy = new Map(), onceBy = new Map();
+    // the trail (PR #36 review, b): facts this record was evidence for and was detached from
+    for (const f of allFactsOf(people.get(personId))) {
+      const factId = f.kind === "birth" || f.kind === "death" ? null : f.item.id;
+      for (const e of detachedEvidenceOf(project, personId, f.kind, factId)) {
+        const rid = recordOfAssertion(assertions.get(e.assertionId));
+        if (!rid) continue;
+        if (!onceBy.has(rid)) onceBy.set(rid, []);
+        if (!onceBy.get(rid).includes(f.label)) onceBy.get(rid).push(f.label);
+      }
+    }
     for (const f of factsOf(people.get(personId))) {
       const factId = f.kind === "birth" || f.kind === "death" ? null : f.item.id;
       const can = new Set(detachableIds(project, personId, f.kind, factId));
@@ -109,7 +119,8 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     // every record as an entry (with its year and day; undated: null), in date order, undated last
     const dayOf = (rid) => { const r = records.get(rid); const d = r.event?.earliestDay ?? r.eventEarliestDay; return Number.isInteger(d) ? d : null; };
     const byDate = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.day ?? 0) || String(a.when).localeCompare(String(b.when));
-    const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); return { ...entry(recordId, ps, year, usedBy.get(recordId) ?? []), usedFacts: usedFactsBy.get(recordId) ?? [], year, day: dayOf(recordId) }; }).sort(byDate);
+    const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); return { ...entry(recordId, ps, year, usedBy.get(recordId) ?? []), usedFacts: usedFactsBy.get(recordId) ?? [],
+      onceUsed: (onceBy.get(recordId) ?? []).filter((l) => !(usedBy.get(recordId) ?? []).includes(l)), year, day: dayOf(recordId) }; }).sort(byDate);
     // waiting in Matches: a record already accepted for them is not shown twice
     const waitingList = [...(pending.get(personId) ?? [])].filter(([recordId]) => !byRecord.has(recordId))
       .map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); return { ...entry(recordId, ps, year, []), year, day: dayOf(recordId), waiting: true }; }).sort(byDate);
