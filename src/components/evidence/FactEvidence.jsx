@@ -62,7 +62,7 @@ function Row({ library, p, action }) {
 // onDetach (edit mode): detach evidence attached with Attach (`detachable`: those ids, from the project); `detached`:
 // the conclusionEvidence entries detached earlier, with Attach again (PR #36: detach evidence)
 export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null, onUseRangeDate = null, autoSearch = false,
-  onDetach = null, detachable = [], detached = [] }) {
+  onDetach = null, detachable = [], detached = [], onOpenRecord = null }) {
   const [library] = useState(() => createEvidenceLibrary(storage));
   const [ids, setIds] = useState(() => fact?.assertionIds ?? []);
   const [items, setItems] = useState(null);
@@ -72,6 +72,20 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
   const [undo, setUndo] = useState(null);           // ids just detached: Undo re-attaches them
   const [showDetached, setShowDetached] = useState(false);
   const [detachedItems, setDetachedItems] = useState([]);
+  // a fact added from a record (Add Birth from this record, or a stamp's event): where it came from (PR #38 review, a)
+  const [origin, setOrigin] = useState(null);   // { text, open }
+  useEffect(() => {
+    let live = true;
+    if (!fact?.fromRecordId) { setOrigin(null); return undefined; }
+    (async () => {
+      const rec = await library.records.getRecord(fact.fromRecordId);
+      if (!rec || !live) return;
+      const region = rec.regionIds?.[0] ? await library.pages.getRegion(rec.regionIds[0]) : null;
+      const year = rec.event?.earliest ? String(rec.event.earliest).slice(0, 4) : "";
+      if (live) setOrigin({ text: `Added from the ${rec.kind}${year ? ` of ${Number(year)}` : ""}${rec.event?.asWritten ? ` (${rec.event.asWritten})` : ""}.`, open: region ? { copyId: (await library.pages.getPage(region.pageId))?.copyId, pageId: region.pageId, regionId: region.id } : null });
+    })().catch(() => {});
+    return () => { live = false; };
+  }, [library, fact?.fromRecordId]);
   const detachedKey = detached.map((e) => e.assertionId).join(",");
   useEffect(() => {
     if (!detachedKey) { setDetachedItems([]); return; }
@@ -113,6 +127,12 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
   return (
     <div data-testid="fact-evidence" style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.rule}` }}>
       <div style={{ font: "700 12px Archivo, sans-serif", color: C.ink, marginBottom: 4 }}>Evidence</div>
+      {origin && (
+        <div data-testid="fact-origin" style={{ ...small, color: C.ink, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 4 }}>
+          <span>{origin.text}</span>
+          {origin.open && onOpenRecord && <button style={mini} onClick={() => onOpenRecord(origin.open)}>Open the record</button>}
+        </div>
+      )}
       {items == null ? <div style={small}>Loading…</div> : items.length === 0 ? <div style={small}>No evidence attached to this fact yet.</div> : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{items.map((p) => <Row key={p.assertion.id} library={library} p={p} action={canDetach(p.assertion.id)
           ? <button style={mini} aria-label={`Detach ${describeProvenance(p).what} ${describeProvenance(p).value}`} title="Detach it from this fact: the fact's own values stay; it is kept under Detached earlier" onClick={() => detach([p.assertion.id])}>Detach</button>

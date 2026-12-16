@@ -222,7 +222,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         onAttach={mode === "edit" ? (assertionId) => evidence.onAttach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionId }) : null}
         onDetach={mode === "edit" && evidence.onDetach ? (assertionIds) => evidence.onDetach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionIds }) : null}
         detachable={evidence.detachableFor?.({ kind, id: descriptor.id, laneId: descriptor.laneId }) ?? []}
-        detached={evidence.detachedFor?.({ kind, id: descriptor.id, laneId: descriptor.laneId }) ?? []} />
+        detached={evidence.detachedFor?.({ kind, id: descriptor.id, laneId: descriptor.laneId }) ?? []}
+        onOpenRecord={evidence.onOpenRecord ?? null} />
     </Suspense>
   ) : null;
 

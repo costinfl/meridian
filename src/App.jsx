@@ -635,6 +635,7 @@ export default function App() {
   };
   const evidenceProps = (laneQuery) => ({
     onAttach: attachEvidence, onDetach: detachEvidence,
+    onOpenRecord: (open) => { setItemModal(null); setEvidenceOpen(open); goTo("evidence"); },
     detachableFor: ({ kind, id, laneId }) => detachableIds(project, laneId, kind, factIdOf(kind, id)),
     detachedFor: ({ kind, id, laneId }) => detachedEvidenceOf(project, laneId, kind, factIdOf(kind, id)),
     ...laneQuery,

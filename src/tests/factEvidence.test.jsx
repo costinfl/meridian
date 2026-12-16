@@ -87,6 +87,15 @@ describe("evidence on timeline facts (P6.T5)", () => {
     expect((await library.assertions.get(deathDate.id)).status).toBe("confirmed");
   });
 
+  it("a fact added from a record says where it came from, with Open the record (PR #38 review, a)", async () => {
+    const onOpenRecord = vi.fn();
+    render(<FactEvidence storage={storage} fact={{ year: 1866, fromRecordId: deathDate.subjectId, assertionIds: [] }} onAttach={async () => {}} onOpenRecord={onOpenRecord} />);
+    const origin = await screen.findByTestId("fact-origin", {}, { timeout: 4000 });
+    expect(origin.textContent).toMatch(/^Added from the death of 1866 \(la douădieci și șase ale lunii Martie \[1866\]/);
+    fireEvent.click(within(origin).getByRole("button", { name: "Open the record" }));
+    expect(onOpenRecord).toHaveBeenCalledWith({ copyId: expect.any(String), pageId: expect.any(String), regionId: expect.any(String) });
+  });
+
   it("the Evidence section: Detach, Undo, Detached earlier and Attach again", async () => {
     const onAttach = vi.fn(async () => {}), onDetach = vi.fn(async () => {});
     const fact = { year: 1866, assertionIds: [deathDate.id, nameA.id] };

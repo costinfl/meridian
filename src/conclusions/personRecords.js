@@ -39,10 +39,10 @@ const cap = (s) => String(s ?? "").charAt(0).toUpperCase() + String(s ?? "").sli
  * kind is within a year. `roles`: the person's roles in the record; `date`/`place`: its current readings.
  * @returns {{ factKind, label, kind, year, date, place, assertionIds, needsConfirm } | null}
  */
-export function recordFactOffer(person, { kind, roles, year, date = null, place = null }) {
+export function recordFactOffer(person, { kind, roles, year, date = null, place = null, event = null }) {
   if (!person || year == null) return null;
   const has = (r) => roles.includes(r);
-  const precise = preciseDateOf(date?.normalizedValue);
+  const precise = preciseDateOf(date?.normalizedValue ?? event);   // no date reading: the record's own (as noteFacts)
   const y = precise?.year ?? year;
   let factKind = null, label = "";
   if (BIRTH_KINDS.includes(kind) && has("child")) { if (!person.birth?.year) { factKind = "birth"; label = "Birth"; } }
@@ -160,7 +160,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const dayOf = (rid) => { const r = records.get(rid); const d = r.event?.earliestDay ?? r.eventEarliestDay; return Number.isInteger(d) ? d : null; };
     const byDate = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.day ?? 0) || String(a.when).localeCompare(String(b.when));
     const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); const used = usedBy.get(recordId) ?? [];
-      const addOffer = used.length ? null : recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, ...(readings.get(recordId) ?? {}) });
+      const addOffer = used.length ? null : recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, event: records.get(recordId).event ?? null, ...(readings.get(recordId) ?? {}) });
       return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], addOffer,
       onceUsed: (onceBy.get(recordId) ?? []).filter((l) => !(usedBy.get(recordId) ?? []).includes(l)), year, day: dayOf(recordId) }; }).sort(byDate);
     // waiting in Matches: a record already accepted for them is not shown twice
