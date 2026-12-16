@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { C, btnStyle } from "../theme.js";
 import { Modal } from "./Modal.jsx";
+import RecordRow from "./RecordRow.jsx";
 import { displayName } from "../models/project.js";
 import { formatFactDate } from "../models/factDate.js";
 import { deletionSummary } from "../conclusions/deletePerson.js";
@@ -53,7 +54,45 @@ export function describeDeletion(s) {
   ].filter(Boolean);
 }
 
-export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null }) {
+// records = usePersonRecords(…)[personId] with the evidence layer on (null: no Records section); research: waiting
+// records and "Use for a fact…" (records in the Family panel, reviewer's choices 2026-12-16)
+/** Every record linked to the person, by date (undated last); research mode adds those waiting in Matches. */
+function RecordsSection({ records, person, research, onOpenPage, onUseFact }) {
+  const [onlyUnused, setOnlyUnused] = useState(false);
+  const list = records?.list ?? [];
+  const unused = list.filter((r) => !r.used.length);
+  const waiting = research ? records?.waitingList ?? [] : [];
+  const shown = onlyUnused ? unused : list;
+  const row = (r) => <RecordRow key={r.recordId} r={r} person={person} research={research} showYear onOpenPage={onOpenPage} onUseFact={onUseFact} />;
+  return (
+    <div data-testid="panel-records" style={{ marginTop: 10, paddingTop: 8, borderTop: `1px solid ${C.rule}` }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", marginBottom: 6 }}>
+        <span style={{ ...head, width: "auto" }}>Records</span>
+        <span data-testid="panel-records-count" style={small}>
+          {records === null ? "Reading…" : list.length ? `${list.length} record${list.length === 1 ? "" : "s"}${unused.length ? ` · ${unused.length} not used yet` : ""}${records.undated ? ` · ${records.undated} undated` : ""}` : "No records linked yet: accept them in Evidence → Matches."}
+        </span>
+        {list.length > 0 && (
+          <span role="group" aria-label="Show" style={{ display: "inline-flex", gap: 4 }}>
+            <button style={{ ...mini, fontWeight: onlyUnused ? 500 : 700 }} aria-pressed={!onlyUnused} onClick={() => setOnlyUnused(false)}>all</button>
+            <button style={{ ...mini, fontWeight: onlyUnused ? 700 : 500 }} aria-pressed={onlyUnused} onClick={() => setOnlyUnused(true)}>not used yet</button>
+          </span>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 260, overflowY: "auto" }}>
+        {shown.map(row)}
+        {onlyUnused && !unused.length && list.length > 0 && <div style={small}>Every record is evidence for a fact.</div>}
+      </div>
+      {waiting.length > 0 && (
+        <div data-testid="panel-records-waiting" style={{ marginTop: 8 }}>
+          <div style={{ ...small, color: C.ink, marginBottom: 4 }}>Waiting in Matches ({waiting.length}): suggested for this person, not accepted yet</div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>{waiting.map(row)}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, records = undefined, research = false, onOpenPage = null, onUseFact = null }) {
   const fam = useMemo(() => familyOf(project, personId), [project, personId]);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -113,6 +152,8 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
           <PickPerson label="Add child" people={people} exclude={[personId, ...fam.children.map((c) => c.id)]}
             onPick={(pick) => withPick(pick, "U", (p, id) => addChild(p, personId, id))} />
         </div>
+
+        {records !== undefined && <RecordsSection records={records} person={fam.person} research={research} onOpenPage={onOpenPage} onUseFact={onUseFact} />}
 
         {error && <div role="alert" style={{ ...small, color: C.focus }}>{error}</div>}
         <div style={{ ...small, marginTop: 8 }}>
