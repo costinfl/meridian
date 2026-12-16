@@ -6,20 +6,8 @@ import { factDateOf, formatFactDate, rangeEnd, rangeEndFields, checkRange } from
 // confirmed assertion to a fact. A fact is identified like the legacy conversion does: "<personId>#birth",
 // "<personId>#death", or "<personId>#<event|period|group>:<factId>".
 
-export const FACT_KINDS = ["birth", "death", "event", "period", "group"];
-const ARRAY_OF = { event: "events", period: "periods", group: "groups" };
-
-export function factRefOf(personId, kind, factId = null) {
-  if (!FACT_KINDS.includes(kind)) throw new Error(`not a fact kind: ${kind}`);
-  return kind === "birth" || kind === "death" ? `${personId}#${kind}` : `${personId}#${kind}:${factId}`;
-}
-
-function factOf(project, personId, kind, factId) {
-  const person = (project.people ?? []).find((p) => p.id === personId);
-  if (!person) return { person: null, fact: null };
-  const fact = kind === "birth" || kind === "death" ? person[kind] : (person[ARRAY_OF[kind]] ?? []).find((f) => f.id === factId);
-  return { person, fact: fact ?? null };
-}
+import { FACT_KINDS, ARRAY_OF, factRefOf, factOf, isEntryOf } from "./attachedEvidence.js";
+export { FACT_KINDS, factRefOf, detachableIds, detachedEvidenceOf, detachFromProject } from "./attachedEvidence.js";
 
 /** Where an assertion was read: { assertion, subject (persona or record), record, region, page, copy, source }. */
 export async function provenanceOf(library, assertion) {
@@ -66,7 +54,17 @@ export function attachToProject(project, { personId, kind, factId = null, assert
     if (kind === "birth" || kind === "death") return { ...p, [kind]: withId(p[kind]) };
     return { ...p, [ARRAY_OF[kind]]: p[ARRAY_OF[kind]].map((f) => (f.id === factId ? withId(f) : f)) };
   });
-  return addConclusionEvidence({ ...project, people }, { conclusion: { kind: "fact", id: factRefOf(personId, kind, factId) }, assertionId, stance }).project;
+  const ref = factRefOf(personId, kind, factId);
+  // attached again after a detach: the same entry, live again (one trail entry per fact and assertion)
+  const earlier = (project.conclusionEvidence ?? []).find((e) => isEntryOf(e, ref, assertionId) && e.detachedAt);
+  if (earlier) {
+    return { ...project, people, conclusionEvidence: project.conclusionEvidence.map((e) => {
+      if (e !== earlier) return e;
+      const { detachedAt, ...live } = e;   // eslint-disable-line no-unused-vars
+      return live;
+    }) };
+  }
+  return addConclusionEvidence({ ...project, people }, { conclusion: { kind: "fact", id: ref }, assertionId, stance }).project;
 }
 
 /**

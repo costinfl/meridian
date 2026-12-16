@@ -170,4 +170,30 @@ describe("records on the person lanes", () => {
     fireEvent.click(await within(await screen.findByTestId("panel-records")).findByRole("button", { name: "Open the page" }, { timeout: 6000 }));
     await waitFor(() => expect(window.location.hash).toBe("#evidence"));
   }, 30000);
+
+  it("research mode: Detach from Birth on a record row, the row back to not used yet, and Undo (PR #36)", async () => {
+    const { storage, project, date } = await seed();
+    const ev = await import("../evidence/index.js");
+    const library = ev.createEvidenceLibrary(storage);
+    if ((await library.assertions.get(date.id)).status !== "confirmed") await library.assertions.confirmAssertion(date.id, { decidedBy: "user" });
+    await storage.saveProject({ ...project,
+      people: project.people.map((p) => (p.id === "i1" ? { ...p, birth: { ...p.birth, assertionIds: [date.id] } } : p)),
+      conclusionEvidence: [{ id: "ce1", conclusion: { kind: "fact", id: "i1#birth" }, assertionId: date.id, stance: "supports", createdAt: "2026-12-16T09:00:00.000Z" }] });
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Family of Dumitru D. Hariton" }, { timeout: 6000 }));
+    let panel = await screen.findByTestId("panel-records");
+    await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("evidence for: Birth"), { timeout: 6000 });
+    expect(within(panel).queryByRole("button", { name: "Detach from Birth" })).toBeNull();   // not outside research mode
+    fireEvent.mouseDown(screen.getByTestId("person-panel").closest("[role=dialog]").parentElement);
+    fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Family of Dumitru D. Hariton" }));
+    panel = await screen.findByTestId("panel-records");
+    fireEvent.click(await within(panel).findByRole("button", { name: "Detach from Birth" }, { timeout: 6000 }));
+    await waitFor(() => expect(within(panel).getByTestId("records-detached").textContent).toMatch(/^Detached from Birth\. The fact's own values are unchanged\./));
+    await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("not used yet"), { timeout: 6000 });
+    fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("evidence for: Birth"), { timeout: 6000 });
+    expect(within(panel).getByRole("button", { name: "Detach from Birth" })).toBeTruthy();
+  }, 30000);
 });
