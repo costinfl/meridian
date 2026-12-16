@@ -13,7 +13,10 @@ const small = { ...btnStyle(false), padding: "1px 6px", fontSize: 11 };
  * @param {{ r, person?, year?, research?, showYear?, onOpenPage?: (open) => void, onUseFact?: (fact, query) => void }} props
  */
 // onDetach(usedFact) / onUndoDetach(usedFact): "Detach from Birth" in research mode, with Undo (PR #36)
-export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null }) {
+// personOf(personaId) → { id, name } | null and onOpenPerson(id): the people of the record accepted for someone in the
+// tree are links to their Family panel (place lists; PR #37 review, b)
+export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null,
+  personOf = null, onOpenPerson = null }) {
   const [choosing, setChoosing] = useState(false);
   const [detached, setDetached] = useState(null);   // { uf } just detached, or { error }
   const detachable = research && person && onDetach && !r.waiting ? (r.usedFacts ?? []).filter((uf) => uf.assertionIds?.length) : [];
@@ -25,8 +28,22 @@ export default function RecordRow({ r, person = null, year = null, research = fa
       {showYear && <div style={{ width: 34, flexShrink: 0, font: "500 11px 'IBM Plex Mono', monospace", color: C.inkSoft, paddingTop: 1 }}>{r.year ?? "—"}</div>}
       <div style={{ flex: 1, font: "500 12px Archivo, sans-serif", color: C.ink }}>
         <div><b style={{ textTransform: "capitalize" }}>{r.kind}</b> · {r.when}{r.role ? ` · as ${r.role}` : ""}</div>
-        {r.names?.length > 0 && <div style={{ color: C.inkSoft }}>{r.names.join(", ")}</div>}
-        {r.others?.length > 0 && <div data-testid="records-others" style={{ color: C.inkSoft, fontSize: 11 }}>also in it: {r.others.join(", ")}</div>}
+        {personOf && onOpenPerson && r.personas ? (() => {
+          const who = (p, label) => {
+            const to = personOf(p.id);
+            return to ? <button key={p.id} data-testid="records-person" onClick={() => onOpenPerson(to.id)} title={`Accepted for ${to.name}: open their family panel`}
+              style={{ border: "none", background: "none", padding: 0, font: "inherit", color: C.slate, textDecoration: "underline", cursor: "pointer" }}>{label}</button> : <span key={p.id}>{label}</span>;
+          };
+          const join = (xs) => xs.flatMap((x, i) => (i ? [", ", x] : [x]));
+          const main = r.personas.filter((p) => p.principal), rest = r.personas.filter((p) => !p.principal);
+          return <>
+            {main.length > 0 && <div style={{ color: C.inkSoft }}>{join(main.map((p) => who(p, p.name)))}</div>}
+            {rest.length > 0 && <div data-testid="records-others" style={{ color: C.inkSoft, fontSize: 11 }}>also in it: {join(rest.map((p) => who(p, `${p.name}${p.role ? ` (${p.role})` : ""}`)))}</div>}
+          </>;
+        })() : <>
+          {r.names?.length > 0 && <div style={{ color: C.inkSoft }}>{r.names.join(", ")}</div>}
+          {r.others?.length > 0 && <div data-testid="records-others" style={{ color: C.inkSoft, fontSize: 11 }}>also in it: {r.others.join(", ")}</div>}
+        </>}
         {r.residents?.length > 0 && <div style={{ color: C.inkSoft }}>lived here: {r.residents.join(", ")}</div>}
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>

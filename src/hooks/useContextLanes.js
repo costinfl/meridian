@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildLanes, lookupsFor, chipAliases } from "../context/lanes.js";
 import { placesOfBoard } from "../context/residence.js";
-import { recordMarksFor } from "../context/recordMarks.js";
+import { recordMarksFor, recordEntriesFor, placeRecordList } from "../context/recordMarks.js";
 import { createWikidata, settingsCache } from "../context/wikidata.js";
 
 // The context lanes of the board (context lanes B3): built from the people on the board, their places, Wikidata
@@ -158,7 +158,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
   };
 
   // your records at the linked places of the board (reviewer's choices, 2026-12-16): read from the library, no network
-  const [records, setRecords] = useState({ items: [], undated: {}, unlinked: {} });
+  const [records, setRecords] = useState({ items: [], undated: {}, unlinked: {}, lists: {}, unlinkedEntries: {} });
   // the board's own Local chips linked to a place (a text that joins another's chip is not one; lanes.js chipAliases)
   const linkedChips = useMemo(() => {
     const keys = [...placesOfBoard(board, {}).keys()];
@@ -167,7 +167,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
   }, [shown, boardKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const chipsKey = JSON.stringify(linkedChips);
   useEffect(() => {
-    if (!withRecords || !linkedChips.length) { setRecords((r) => (r.items.length || Object.keys(r.unlinked).length ? { items: [], undated: {}, unlinked: {} } : r)); return undefined; }
+    if (!withRecords || !linkedChips.length) { setRecords((r) => (r.items.length || Object.keys(r.unlinked).length ? { items: [], undated: {}, unlinked: {}, lists: {}, unlinkedEntries: {} } : r)); return undefined; }
     let alive = true;
     (async () => {
       const g = await gazetteer();
@@ -175,7 +175,10 @@ export function useContextLanes({ project, people, storage, library = null, upda
       const [snap, { collectPlaceTexts }, { unlinkedFor, nameCores }] = await Promise.all([g.library.searchIndex.snapshot(), import("../gazetteer/linking.js"), import("../context/unlinkedRecords.js")]);
       // records read at a chip's place (any of its names) but not linked yet: the chip says so (reviewer's choices, 2026-12-16)
       const named = await Promise.all(linkedChips.map(async (c) => ({ ...c, names: nameCores(await g.library.places.namesOf(c.placeId)) })));
-      if (alive) setRecords({ ...recordMarksFor(snap, linkedChips), unlinked: unlinkedFor(collectPlaceTexts(snap, null), named) });
+      const unlinked = unlinkedFor(collectPlaceTexts(snap, null), named);
+      // the place lists (PR #37): every record of a chip, and the ones read there but not linked yet
+      const unlinkedEntries = Object.fromEntries(Object.entries(unlinked).map(([k, v]) => [k, recordEntriesFor(snap, v.recordIds)]));
+      if (alive) setRecords({ ...recordMarksFor(snap, linkedChips), unlinked, unlinkedEntries });
     })().catch(() => {});
     return () => { alive = false; };
   }, [withRecords, chipsKey, recordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -183,5 +186,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
   const lanes = useMemo(() => buildLanes({
     people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople, records: records.items, undatedRecords: records.undated, unlinkedRecords: records.unlinked,
   }), [boardKey, shown, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople, records]); // eslint-disable-line react-hooks/exhaustive-deps
-  return { lanes, source, resolved: shown ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
+  // a Local chip's whole list (its keys merged: one place, one chip)
+  const placeRecords = useCallback((chip) => placeRecordList(records.lists, chip?.keys ?? [chip?.key], records.unlinkedEntries), [records]);
+  return { lanes, placeRecords, source, resolved: shown ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
 }

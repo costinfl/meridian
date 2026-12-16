@@ -37,7 +37,7 @@ function ChangePlace({ place, wikidata, onChoose }) {
 }
 
 /** @param {{ lanes, resolved, wikidata, error, onChoose: (placeKey, choice | "none") => void, onClose }} props */
-export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose, onClose, notablePeople = false, onToggleNotable, onRefresh, onReviewPlaces = null }) {
+export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose, onClose, notablePeople = false, onToggleNotable, onRefresh, onReviewPlaces = null, placeRecords = null, onOpenPlaceRecords = null }) {
   const [refreshed, setRefreshed] = useState("");
   const [changing, setChanging] = useState(null);
   const local = lanes.find((l) => l.id === "local");
@@ -76,6 +76,12 @@ export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose
                   {r && r !== "none" && r.auto && r.placeId && <button style={mini} onClick={() => onChoose(c.key, r.placeId)} title="This is the place: link it (records and matching use it too)">Confirm</button>}
                   {wikidata && <button style={mini} onClick={() => setChanging(changing === c.key ? null : c.key)}>Change…</button>}
                   {r !== "none" && <button style={mini} onClick={() => onChoose(c.key, "none")} title="No Wikidata place: only your own and built-in events">None</button>}
+                  {placeRecords && onOpenPlaceRecords && (() => {
+                    const d = placeRecords(c);
+                    return d.list.length + d.unlinkedList.length > 0 && (
+                      <button style={mini} onClick={() => onOpenPlaceRecords(c)} title="Every record of yours at this place, by date (and the ones read here, not linked yet)">Records here ({d.list.length})…</button>
+                    );
+                  })()}
                 </div>
                 {c.unlinked && (
                   <div data-testid="place-unlinked" style={{ ...small, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline", marginTop: 2 }}>

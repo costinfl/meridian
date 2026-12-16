@@ -8,6 +8,8 @@ import RecordRow from "./components/RecordRow.jsx";
 import { detachFromProject, detachableIds, detachedEvidenceOf } from "./conclusions/attachedEvidence.js";
 import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
+import PlaceRecords from "./components/PlaceRecords.jsx";
+import { currentLinks } from "./conclusions/personaLinks.js";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange } from "./models/factDate.js";
@@ -381,7 +383,8 @@ export default function App() {
   const [tooltip, setTooltip] = useState(null);
   const [draft, setDraft] = useState(null);
   const [itemModal, setItemModal] = useState(null);
-  const [recordsModal, setRecordsModal] = useState(null);   // { place, item }: your records at a place in one year
+  const [recordsModal, setRecordsModal] = useState(null);
+  const [placeRecordsKey, setPlaceRecordsKey] = useState(null);   // the Local chip whose records are listed (PR #37)   // { place, item }: your records at a place in one year
   const [evidenceOpen, setEvidenceOpen] = useState(null);   // a page to open when the Evidence page next shows
   const [legendOpen, setLegendOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -445,6 +448,13 @@ export default function App() {
   const openPersonRecords = (p) => (m) => setRecordsModal({ title: `Records of ${displayName(p)} · ${m.year}${m.waiting ? " · waiting in Matches" : ""}`, item: m, person: p });
   // "Use for a fact…" (lane lists and the Family panel): the fact's editor, its evidence search run for the record's name
   // the Family panel's Records section: any person, also off the board
+  // persona → the person of the tree it is accepted for (place lists: names link to their Family panel; PR #37 review, b)
+  const personOfPersona = useMemo(() => {
+    const m = new Map();
+    for (const l of currentLinks(project ?? {})) if (l.status === "accepted") { const p = people.find((q) => q.id === l.personId); if (p) m.set(l.personaId, { id: p.id, name: displayName(p) }); }
+    return m;
+  }, [project?.personaLinks, people]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reviewPlaces = (chip) => { setPlacesOpen(false); setEvidenceOpen({ places: chip.unlinked.keys, placesLabel: chip.label }); goTo("evidence"); };
   const panelPerson = personPanelId ? people.find((q) => q.id === personPanelId) ?? null : null;
   const panelRecords = usePersonRecords({ project, people: [panelPerson], storage, enabled: evidenceOn && !!panelPerson, refreshKey: page });
   const useFactOf = (p, f, query) => openItem({ kind: f.kind, item: f.item, laneKey: "p:" + p.id, laneId: p.id, evidenceQuery: query });
@@ -998,7 +1008,8 @@ export default function App() {
                     <div data-testid={`ctx-chips-${lane.id}`} style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 2, maxHeight: 30, overflow: "hidden" }}>
                       {lane.chips.map((c) => (
                         <button key={c.key} onClick={() => toggleChip(lane.id, c.key)} aria-pressed={c.on}
-                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"}${c.undated ? ` · ${c.undated} undated record${c.undated === 1 ? "" : "s"} of yours (no year to place ${c.undated === 1 ? "it" : "them"})` : ""}${c.unlinked ? ` · ${c.unlinked.count} of your records read here ${c.unlinked.count === 1 ? "is" : "are"} not linked (Evidence → Places)` : ""} · click to ${c.on ? "fade" : "show"}`}
+                          onDoubleClick={lane.id === "local" && evidenceOn ? () => { const d = ctx.placeRecords(c); if (d.list.length + d.unlinkedList.length) setPlaceRecordsKey(c.key); } : undefined}
+                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"}${c.undated ? ` · ${c.undated} undated record${c.undated === 1 ? "" : "s"} of yours (no year to place ${c.undated === 1 ? "it" : "them"})` : ""}${c.unlinked ? ` · ${c.unlinked.count} of your records read here ${c.unlinked.count === 1 ? "is" : "are"} not linked (Evidence → Places)` : ""} · click to ${c.on ? "fade" : "show"}${lane.id === "local" && evidenceOn && (c.recordsCount || c.unlinked) ? " · double-click for its records" : ""}`}
                           style={{ font: "600 9px Archivo, sans-serif", padding: "0 5px", borderRadius: 8, cursor: "pointer", lineHeight: "13px",
                             border: `1px solid ${c.on ? C.slate : C.rule}`, background: c.on ? hexA(C.slate, 0.12) : "transparent", color: c.on ? C.ink : C.inkSoft, textDecoration: c.on ? "none" : "line-through" }}>
                           {c.label}
@@ -1150,6 +1161,10 @@ export default function App() {
             ))}
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
+            {!recordsModal.person && recordsModal.item.chip && (
+              <button style={btnStyle(false)} title="Every record of yours at this place, by date"
+                onClick={() => { const key = recordsModal.item.chip; setRecordsModal(null); setPlaceRecordsKey(key); }}>Show all records here…</button>
+            )}
             {recordsModal.person && (
               <button style={btnStyle(false)} title="Every record of this person, by date, in their family panel"
                 onClick={() => { const p = recordsModal.person; setRecordsModal(null); setPanelFocus("records"); setPersonPanelId(p.id); }}>Show all records…</button>
@@ -1249,8 +1264,22 @@ export default function App() {
         <PlacesPanel lanes={ctx.lanes} resolved={ctx.resolved} wikidata={ctx.wikidata} error={ctx.error} onClose={() => setPlacesOpen(false)}
           notablePeople={ctx.notablePeople} onToggleNotable={(on) => setCtxSetting("ctxNotablePeople", on)} onRefresh={ctx.refresh}
           onChoose={(key, choice) => ctx.choose(key, choice)}
-          onReviewPlaces={evidenceOn ? (chip) => { setPlacesOpen(false); setEvidenceOpen({ places: chip.unlinked.keys, placesLabel: chip.label }); goTo("evidence"); } : null} />
+          onReviewPlaces={evidenceOn ? reviewPlaces : null}
+          placeRecords={evidenceOn ? ctx.placeRecords : null} onOpenPlaceRecords={(c) => { setPlacesOpen(false); setPlaceRecordsKey(c.key); }} />
       )}
+
+      {/* every record of a place (PR #37) */}
+      {placeRecordsKey && (() => {
+        const chip = ctx.lanes.find((l) => l.id === "local")?.chips.find((c) => c.key === placeRecordsKey);
+        if (!chip) return null;
+        return (
+          <PlaceRecords key={chip.key} label={chip.label} data={ctx.placeRecords(chip)} onClose={() => setPlaceRecordsKey(null)}
+            personOf={(personaId) => personOfPersona.get(personaId) ?? null}
+            onOpenPerson={(id) => { setPlaceRecordsKey(null); setPanelFocus("records"); setPersonPanelId(id); }}
+            onOpenPage={(open) => { setPlaceRecordsKey(null); setEvidenceOpen(open); goTo("evidence"); }}
+            onReviewPlaces={chip.unlinked ? () => { setPlaceRecordsKey(null); reviewPlaces(chip); } : null} />
+        );
+      })()}
 
       {/* family panel */}
       {personPanelId && project && (
