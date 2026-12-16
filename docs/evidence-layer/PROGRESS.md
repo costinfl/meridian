@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** era-labels PR in review (PR #29 merged and deployed); waiting for the reviewer.
-- **Last updated:** 2026-12-16 (era labels in their own row)
+- **Next action:** era-labels PR #30 (with its review follow-up) in review; waiting for the reviewer.
+- **Last updated:** 2026-12-16 (timeline screenshot refreshed)
 
 ## Phase overview
 
@@ -277,6 +277,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-16 | Dates on roles, groups and eras | Reviewer's choices: roles, groups and eras (not brackets or context periods) take a day and month at each end, each in its own calendar; a start sits at the start of its day or month, an end with a month at the end of it, a year alone where it was; verified roles carry them in GEDCOM OCCU dates (`FROM @#DJULIAN@ 12 MAR 1900 TO JUN 1925`), groups and eras only in bundles | Reviewer's choice after PR #28 | Years only; middle of the month, as events; years only in GEDCOM |
 | 2026-12-16 | Range ends and record dates | Reviewer's answers on PR #29: (a) a year-alone **To** keeps ending at the start of that year (existing bars don't move); (b) a role's or group's Evidence section offers a record's day and month for the end whose year it falls in (**Use it for the start** / **for the end**), never one that would put the start after the end | Review of PR #29 | (a) end of the year, every range one year longer; (b) events only |
 | 2026-12-16 | Era labels in their own row | Reviewer's choice after PR #29: era names move from the board's background (under the lanes, where a context item over a name took its click) to an **Eras** row above the context lanes (`src/eraLabels.js`); a name stays at the left edge while its era began before the view, overlapping names take another row; the bands still shade the whole board | Noticed in the PR #29 browser check | Raise the names above the lanes (they would then cover context items) |
+| 2026-12-16 | Refresh the timeline screenshot | Reviewer's answer (a) on PR #30: `docs/images/timeline.png` (user guide and README) retaken with the Eras row, same framing as before (sample project, built-in context, 1440×800, crosshair at 1918) | Review of PR #30 | Keep the old screenshot |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -975,3 +976,4 @@ Template for each phase:
 | 2026-12-16 | Dates on roles, groups and eras | see git log | PR #28 merged and deployed. Roles, groups and eras take a day and month at each end (691 tests); PR opened. |
 | 2026-12-16 | Review follow-up (PR #29) | see git log | Answers (a) no, (b) yes: a record's date is offered for a role's or group's start or end (693 tests). |
 | 2026-12-16 | Era labels | see git log | PR #29 merged and deployed. Era names in their own row, clickable (697 tests; the board test's waits lengthened after one slow cold run); PR opened. |
+| 2026-12-16 | Review follow-up (PR #30) | see git log | Answer (a) yes: the timeline screenshot retaken with the Eras row. |

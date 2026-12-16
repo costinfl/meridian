@@ -4,7 +4,7 @@
 
 Meridian is a genealogical timeline. Instead of a family tree, it lays lives out as horizontal lanes on one shared, zoomable year axis, with local, national and world history above them. You read a family as parallel biographies: who was alive at the same time, how old each person was in a given year, which wars and reforms they lived through.
 
-![The Meridian timeline: context lanes on top, the focus person in the middle, relatives below](docs/images/timeline.png)
+![The Meridian timeline: era names and context lanes on top, the focus person in the middle, relatives below](docs/images/timeline.png)
 
 It runs entirely in your browser. There is no server and no account, and your data stays on your computer.
 
