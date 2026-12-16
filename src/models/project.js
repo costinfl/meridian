@@ -69,14 +69,18 @@ export function createEvent({ year, month = null, day = null, calendar = null, l
   return { id: crypto.randomUUID(), year, ...date, label, type, note, color, sourceId, verified, ...(place ? { place } : {}) };
 }
 
+// The optional day and month of a range's ends (models/factDate.js, reviewer decision 2026-12-16): only those given.
+const RANGE_DATE_KEYS = ["startMonth", "startDay", "startCalendar", "endMonth", "endDay", "endCalendar"];
+const rangeDate = (v) => Object.fromEntries(RANGE_DATE_KEYS.filter((k) => v[k] != null).map((k) => [k, v[k]]));
+
 // Role / occupation bar (person.periods) — e.g. "Mayor of Ploiești".
-export function createPeriod({ start, end, label = "", note = "", color = null, sourceId = null, verified = false, place = "" } = {}) {
-  return { id: crypto.randomUUID(), start, end, label, note, color, sourceId, verified, ...(place ? { place } : {}) };
+export function createPeriod({ start, end, label = "", note = "", color = null, sourceId = null, verified = false, place = "", ...date } = {}) {
+  return { id: crypto.randomUUID(), start, end, ...rangeDate(date), label, note, color, sourceId, verified, ...(place ? { place } : {}) };
 }
 
 // Event-group band (person.groups) — e.g. "Communist regime", "Săhăteni estate".
-export function createGroup({ start, end, label = "", note = "", color = null, sourceId = null, verified = false, place = "" } = {}) {
-  return { id: crypto.randomUUID(), start, end, label, note, color, sourceId, verified, ...(place ? { place } : {}) };
+export function createGroup({ start, end, label = "", note = "", color = null, sourceId = null, verified = false, place = "", ...date } = {}) {
+  return { id: crypto.randomUUID(), start, end, ...rangeDate(date), label, note, color, sourceId, verified, ...(place ? { place } : {}) };
 }
 
 // Accolade bracket (project.annotations) — spans a lane, not tied to a group/events.
@@ -85,8 +89,8 @@ export function createAnnotation({ laneKey, start, end, title = "", note = "", c
 }
 
 // Full-board era band (project.eras) — e.g. "Cold War", spans all lanes.
-export function createEra({ start, end, label = "", color = null, note = "", sourceId = null } = {}) {
-  return { id: crypto.randomUUID(), start, end, label, color, note, sourceId };
+export function createEra({ start, end, label = "", color = null, note = "", sourceId = null, ...date } = {}) {
+  return { id: crypto.randomUUID(), start, end, ...rangeDate(date), label, color, note, sourceId };
 }
 
 // Pinned media (person.media) — references an existing image/document source at a year.

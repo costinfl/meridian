@@ -2,7 +2,7 @@
 // `year`; they may also keep a `month` (1-12) and `day` (1-31) in the calendar they were written in (`calendar`:
 // "julian" | "gregorian", set only with a month). Both calendars are shown for a Julian day. Pure helpers; they
 // import only the pure date modules of the evidence layer, so the timeline bundle stays small.
-import { daysInMonth, fuzzyDate, toJdn } from "../evidence/domain/fuzzyDate.js";
+import { daysInMonth, fromJdn, fuzzyDate, toJdn } from "../evidence/domain/fuzzyDate.js";
 import { convertDate, likelyCalendar } from "../evidence/domain/calendar.js";
 
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -67,20 +67,89 @@ export function fuzzyOfFact(fact, asWritten = null) {
  * 25 December 1850, which is 6 January 1851, sits just after 1851): the middle of the day, or of the month alone.
  */
 export function boardYearOf(fact) {
+  const span = jdnSpan(fact);
+  return span ? yearAt((span[0] + span[1]) / 2) : fact?.year ?? null;
+}
+
+// [first day, day after the last] of a dated fact as Julian Day Numbers; null without a year and month
+function jdnSpan(fact) {
   const f = factDateOf(fact);
-  if (f.year == null) return fact?.year ?? null;
-  if (f.month == null) return f.year;
-  const jdnOf = (y, m, d) => toJdn(y, m, d, f.calendar);
-  const from = f.day != null ? jdnOf(f.year, f.month, f.day) : jdnOf(f.year, f.month, 1);
-  const to = f.day != null ? from + 1 : from + daysInMonth(f.year, f.month, f.calendar);
-  const mid = (from + to) / 2;                                    // in days (JDN), calendar-independent
-  const g = convertDate({ year: f.year, month: f.month, day: f.day ?? 1 }, f.calendar, "gregorian");
-  // the Gregorian year containing the moment: try g.year and its neighbours (a month can straddle a year)
-  for (const y of [g.year - 1, g.year, g.year + 1]) {
-    const start = toJdn(y, 1, 1, "gregorian"), end = toJdn(y + 1, 1, 1, "gregorian");
-    if (mid >= start && mid < end) return y + (mid - start) / (end - start);
+  if (f.year == null || f.month == null) return null;
+  const from = toJdn(f.year, f.month, f.day ?? 1, f.calendar);
+  return [from, f.day != null ? from + 1 : from + daysInMonth(f.year, f.month, f.calendar)];
+}
+
+/**
+ * The stretch of the board's year axis a dated fact covers, [from, to] in fractional Gregorian years: its day, or its
+ * month alone. Null for a year-only fact (or no year). Read through the Julian Day Number, so a Julian date sits at
+ * its real moment.
+ */
+export function boardSpanOf(fact) {
+  const span = jdnSpan(fact);
+  return span ? span.map(yearAt) : null;
+}
+
+// a Julian Day Number (whole, at the start of a day) as a fractional Gregorian year
+function yearAt(jdn) {
+  const y = fromJdn(Math.floor(jdn), "gregorian").year;
+  const start = toJdn(y, 1, 1, "gregorian"), end = toJdn(y + 1, 1, 1, "gregorian");
+  return y + (jdn - start) / (end - start);
+}
+
+/* ---------- ranges: roles, groups and eras (reviewer decision, 2026-12-16) ----------
+   `start` and `end` stay whole years; each end may also keep a month and day in its own calendar:
+   startMonth / startDay / startCalendar and endMonth / endDay / endCalendar. A start sits at the beginning of its
+   day or month, an end with a month at the end of it; a year alone keeps its old place (the start of that year). */
+
+const KEYS = { start: ["start", "startMonth", "startDay", "startCalendar"], end: ["end", "endMonth", "endDay", "endCalendar"] };
+
+/** One end of a range as a fact-like date { year, month, day, calendar } (calendar guessed when not stored). */
+export function rangeEnd(item, which) {
+  const [y, m, d, c] = KEYS[which];
+  return factDateOf({ year: item?.[y], month: item?.[m], day: item?.[d], calendar: item?.[c] });
+}
+
+/** The fields to store for one end, from { year, month, day, calendar }; absent parts are undefined (removed). */
+export function rangeEndFields(which, value) {
+  const [y, m, d, c] = KEYS[which];
+  const f = factDateFields(value);
+  return { [y]: f.year, [m]: f.month, [d]: f.day, [c]: f.calendar };
+}
+
+/** "1900 – 1910", "12 March 1900 (Julian) – March 1910" (Julian days also in Gregorian, as for facts). */
+export function formatRange(item, { both = true } = {}) {
+  const a = formatFactDate(rangeEnd(item, "start"), { both }) || String(item?.start ?? "");
+  const b = formatFactDate(rangeEnd(item, "end"), { both }) || String(item?.end ?? "");
+  return `${a} – ${b}`;
+}
+
+/** Where a range starts on the board: the beginning of its start day or month; a year alone, that year. */
+export function boardStartOf(item) {
+  return boardSpanOf(rangeEnd(item, "start"))?.[0] ?? item?.start ?? null;
+}
+
+/** Where a range ends on the board: the end of its end day or month; a year alone, that year (as before). */
+export function boardEndOf(item) {
+  return boardSpanOf(rangeEnd(item, "end"))?.[1] ?? item?.end ?? null;
+}
+
+/**
+ * Check a range typed in a form: { start: {year, month, day, calendar}, end: {…} } (strings or numbers).
+ * Returns { ok, value: { start, end }, error }. Years alone in the wrong order are swapped, as before; a dated start
+ * after a dated end is an error (by real moment, so calendars may differ).
+ */
+export function checkRange({ start, end }) {
+  const a = checkFactDate(start), b = checkFactDate(end);
+  if (!a.ok) return { ok: false, error: `From: ${a.error}` };
+  if (!b.ok) return { ok: false, error: `To: ${b.error}` };
+  let s = a.value, e = b.value;
+  if (s.month == null && e.month == null) {
+    if (s.year > e.year) [s, e] = [e, s];
+    return { ok: true, value: { start: s, end: e } };
   }
-  return f.year;
+  const from = boardSpanOf(s)?.[0] ?? s.year, to = boardSpanOf(e)?.[1] ?? e.year;
+  if (from > to) return { ok: false, error: "The start comes after the end." };
+  return { ok: true, value: { start: s, end: e } };
 }
 
 /** Whole years of age at a board position (as boardYearOf gives), from the birth's position. */

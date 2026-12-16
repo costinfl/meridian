@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { factDateOf, checkFactDate, factDateFields, formatFactDate, fuzzyOfFact, boardYearOf, ageAt } from "../models/factDate.js";
-import { createEvent } from "../models/project.js";
+import { factDateOf, checkFactDate, factDateFields, formatFactDate, fuzzyOfFact, boardYearOf, ageAt, rangeEnd, rangeEndFields, formatRange, boardStartOf, boardEndOf, checkRange, boardSpanOf } from "../models/factDate.js";
+import { createEvent, createPeriod, createGroup, createEra } from "../models/project.js";
 import { fromJdn } from "../evidence/index.js";
 
 describe("a fact's day and month (reviewer decision, 2026-12-15)", () => {
@@ -62,5 +62,53 @@ describe("a fact's place on the board (PR #23 review, b)", () => {
     expect(ageAt(birth, 1851.1)).toBe(0);                                             // February 1851: not yet one
     expect(ageAt(birth, 1851.3)).toBe(1);
     expect(ageAt({ year: 1850 }, 1851.1)).toBe(1);                                    // a year alone: as before
+  });
+});
+
+describe("a role, group or era with days and months (reviewer decision, 2026-12-16)", () => {
+  const role = { start: 1900, startMonth: 3, startDay: 12, startCalendar: "julian", end: 1910, endMonth: 3, endCalendar: "gregorian" };
+
+  it("reads each end as a fact date and stores only the known parts", () => {
+    expect(rangeEnd(role, "start")).toEqual({ year: 1900, month: 3, day: 12, calendar: "julian" });
+    expect(rangeEnd(role, "end")).toEqual({ year: 1910, month: 3, day: null, calendar: "gregorian" });
+    expect(rangeEnd({ start: 1900, end: 1910 }, "end")).toEqual({ year: 1910, month: null, day: null, calendar: null });
+    expect(rangeEndFields("start", { year: 1900, month: null, day: null, calendar: null })).toEqual({ start: 1900, startMonth: undefined, startDay: undefined, startCalendar: undefined });
+    expect(rangeEndFields("end", { year: 1910, month: 3, day: null, calendar: "gregorian" })).toEqual({ end: 1910, endMonth: 3, endDay: undefined, endCalendar: "gregorian" });
+    for (const make of [createPeriod, createGroup, createEra]) {
+      const item = make({ ...role, label: "x" });
+      expect(item).toMatchObject(role);
+      expect(make({ start: 1900, end: 1910 })).not.toHaveProperty("startMonth");
+    }
+  });
+
+  it("shows the range as written, the Julian day also in Gregorian", () => {
+    expect(formatRange({ start: 1900, end: 1910 })).toBe("1900 – 1910");
+    expect(formatRange(role)).toBe("12 March 1900 (Julian) = 25 March 1900 (Gregorian) – March 1910");
+    expect(formatRange(role, { both: false })).toBe("12 March 1900 (Julian) – March 1910");
+  });
+
+  it("starts at the beginning of the start day or month and ends at the end of the end day or month", () => {
+    expect(boardStartOf({ start: 1900, end: 1910 })).toBe(1900);                // a year alone keeps its old place
+    expect(boardEndOf({ start: 1900, end: 1910 })).toBe(1910);
+    expect(boardStartOf({ start: 1910, startMonth: 3, startCalendar: "gregorian", end: 1911 })).toBeCloseTo(1910 + 59 / 365, 6);   // 1 March 1910
+    expect(boardEndOf({ start: 1900, end: 1910, endMonth: 3, endCalendar: "gregorian" })).toBeCloseTo(1910 + 90 / 365, 6);         // after 31 March 1910
+    expect(boardEndOf({ start: 1900, end: 1910, endMonth: 12, endDay: 31, endCalendar: "gregorian" })).toBe(1911);
+    // a Julian end of December 1850 is in the first days of January 1851
+    expect(boardEndOf({ start: 1850, end: 1850, endMonth: 12, endDay: 31, endCalendar: "julian" })).toBeCloseTo(1851 + 12 / 365, 6);
+    // the middle of a day is still where an event of that day sits
+    const [a, b] = boardSpanOf({ year: 1900, month: 3, day: 12, calendar: "julian" });
+    expect((a + b) / 2).toBeCloseTo(boardYearOf({ year: 1900, month: 3, day: 12, calendar: "julian" }), 9);
+  });
+
+  it("checks each end and their order", () => {
+    const end = (year, month = "", day = "", calendar = null) => ({ year, month, day, calendar });
+    expect(checkRange({ start: end("1910"), end: end("1900") })).toMatchObject({ ok: true, value: { start: { year: 1900 }, end: { year: 1910 } } });   // years alone: swapped, as before
+    expect(checkRange({ start: end("1900", "", "12"), end: end("1910") })).toMatchObject({ ok: false, error: "From: Choose a month for the day." });
+    expect(checkRange({ start: end("1900"), end: end("1910", "2", "30", "gregorian") })).toMatchObject({ ok: false, error: "To: February 1910 has no day 30 in the Gregorian calendar." });
+    expect(checkRange({ start: end("1910", "5"), end: end("1910", "3") })).toMatchObject({ ok: false, error: "The start comes after the end." });
+    expect(checkRange({ start: end("1910", "3"), end: end("1910", "3") }).ok).toBe(true);   // one month
+    // by real moment: 13 March Gregorian is 1 March Julian, before 5 March Julian
+    expect(checkRange({ start: end("1900", "3", "13", "gregorian"), end: end("1900", "3", "5", "julian") }).ok).toBe(true);
+    expect(checkRange({ start: end("1900", "3", "20", "gregorian"), end: end("1900", "3", "5", "julian") }).ok).toBe(false);
   });
 });
