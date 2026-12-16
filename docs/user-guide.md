@@ -449,6 +449,8 @@ With the evidence layer on, the editor of a birth, death, event, role or group s
 
 **Records on a person's lane.** Every record where someone in it is linked to a person (accepted in **Matches**) shows as a small square just above that person's life line, at the record's year, in any role: their own baptism, but also as father at a child's baptism, witness or godparent. A square is **solid** when the record is evidence for one of their facts (its date, place or name is attached to their birth, an event, a role…), **hollow** while it is not used yet; so you see at a glance which parts of a life rest on records, and which linked records still wait. Hover for each record, the role and what it is evidence for; click to list them, with **Open the page**. The hover of the person's name counts their records (and how many have no date).
 
+In **research mode** two more things show. A record *not used yet* offers **Use for a fact…**: pick the fact (the likely one, such as their birth for the baptism where they are the child, comes first, in bold) and its editor opens with the record's values already searched, ready to **Attach**. And records of people still **waiting in Matches** (suggested, not accepted yet) show as faint dotted squares; their list says *waiting in Matches*, and they offer nothing to attach until you accept them.
+
 ## Limits you should know about
 
 - **Wikidata knows little about small places.** The Local lane of a village may show only your records from its registers (when their places are linked), what you add yourself, and notable things founded nearby.

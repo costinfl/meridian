@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { personRecordsFor, factsOf } from "../conclusions/personRecords.js";
+import { personRecordsFor, factsOf, factChoicesFor } from "../conclusions/personRecords.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
 
 const day = (y, m, d, cal = "gregorian") => toJdn(y, m, d, cal);
@@ -42,10 +42,30 @@ describe("records on a person's lane (personRecords)", () => {
 
   it("nothing for people not asked for, nor without accepted links", () => {
     expect(personRecordsFor(snap, project, ["i2"]).i1).toBeUndefined();
-    expect(personRecordsFor(snap, { ...project, personaLinks: [link("x", "i1", "c1", "candidate")] }, ["i1"])).toEqual({});
+    expect(personRecordsFor(snap, { ...project, personaLinks: [] }, ["i1"])).toEqual({});
   });
 
   it("factsOf: labelled facts that carry assertions", () => {
     expect(factsOf(project.people[0]).map((f) => f.label)).toEqual(["Birth", "Son born"]);
+  });
+
+  it("records waiting in Matches (candidates) come apart, not twice when also accepted, and not when asked without", () => {
+    const p = { ...project, personaLinks: [link("l1", "i1", "c1"), link("c1x", "i1", "c1", "candidate"), link("c2", "i1", "g", "candidate"), link("c3", "i2", "h", "candidate")] };
+    const out = personRecordsFor(snap, p, ["i1", "i2"]);
+    expect(out.i1.marks.map((m) => m.year)).toEqual([1850]);
+    expect(out.i1.waitingMarks.map((m) => [m.year, m.waiting, m.records.map((r) => `${r.kind}:${r.role}:${r.waiting}`)])).toEqual([[1878, true, ["marriage:witness:true"]]]);
+    expect(out.i1.count).toBe(1);
+    expect(out.i2).toEqual({ marks: [], waitingMarks: [], undated: 0, count: 0 });   // only an undated candidate
+    expect(personRecordsFor(snap, p, ["i1"], { waiting: false }).i1.waitingMarks).toEqual([]);
+  });
+
+  it("the facts offered for a record not used yet: the likely one first", () => {
+    const person = { id: "i1", birth: { year: 1850 }, death: { year: 1927 }, events: [{ id: "e1", label: "Marries Elena", type: "marriage", year: 1875 }, { id: "e2", label: "Moves", year: 1890 }], periods: [{ id: "r", label: "Mayor", start: 1893, end: 1897 }] };
+    const labels = (r, y) => factChoicesFor(person, r, y).map((f) => `${f.label}${f.suggested ? "*" : ""}`);
+    expect(labels({ kind: "baptism", role: "child" }, 1850)).toEqual(["Birth*", "Death", "Marries Elena", "Moves", "Mayor"]);
+    expect(labels({ kind: "baptism", role: "father" }, 1878)).toEqual(["Birth", "Death", "Marries Elena", "Moves", "Mayor"]);
+    expect(labels({ kind: "burial", role: "deceased" }, 1927)).toEqual(["Death*", "Birth", "Marries Elena", "Moves", "Mayor"]);
+    expect(labels({ kind: "marriage", role: "groom" }, 1875)).toEqual(["Marries Elena*", "Birth", "Death", "Moves", "Mayor"]);
+    expect(factChoicesFor(person, { kind: "marriage" }, 1875)[0]).toMatchObject({ kind: "event", item: { id: "e1" } });
   });
 });

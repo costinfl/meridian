@@ -58,7 +58,8 @@ function Row({ library, p, action }) {
 /** @param {{ storage, fact, defaultQuery?: string, onAttach: (assertionId) => Promise<void> }} props */
 // onUseDate(date): a birth, death or event takes a record's day and month; onUseRangeDate(which, date): a role or group
 // takes it for its start or its end (PR #29 review, b)
-export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null, onUseRangeDate = null }) {
+// autoSearch: search at once for defaultQuery (opened from a record on the person's lane: its name as written)
+export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null, onUseRangeDate = null, autoSearch = false }) {
   const [library] = useState(() => createEvidenceLibrary(storage));
   const [ids, setIds] = useState(() => fact?.assertionIds ?? []);
   const [items, setItems] = useState(null);
@@ -72,6 +73,7 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
     setMessage("");
     try { setFound(await searchConfirmedEvidence(library, query)); } catch (e) { setMessage(`Failed: ${e.message}`); }
   };
+  useEffect(() => { if (autoSearch && defaultQuery.trim() && onAttach) search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const attach = async (assertionId) => {
     try { await onAttach(assertionId); setIds((x) => (x.includes(assertionId) ? x : [...x, assertionId])); setMessage("Attached. The fact's own values are unchanged."); }
     catch (e) { setMessage(`Not attached: ${e.message}`); }

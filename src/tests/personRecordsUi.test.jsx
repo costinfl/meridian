@@ -5,7 +5,10 @@ import { IDBFactory } from "fake-indexeddb";
 
 // Records on a person's lane (reviewer's choices, 2026-12-16): a baptism with Dumitru as child (accepted for the focus,
 // i1) and Ioan as father (accepted for i2, in Compare): a square on each lane, hollow until it is evidence for a fact.
-async function seed() {
+// the storage singleton keeps its database for the whole file: seed it once
+let seeded = null;
+const seed = () => (seeded ??= seedLibrary());
+async function seedLibrary() {
   const ev = await import("../evidence/index.js");
   const { storage } = await import("../storage/StorageService.js");
   const { createProject, normalizeProject } = await import("../models/project.js");
@@ -25,7 +28,8 @@ async function seed() {
   const link = (personId, personaId) => ({ id: crypto.randomUUID(), personId, personaId, status: "accepted", score: null, signals: null, method: "manual", rationale: "", decidedBy: "user", decidedAt: now, supersedesId: null, createdAt: now });
   const project = normalizeProject(createProject("Hariton Family", { people: SAMPLE_PEOPLE, annotations: SAMPLE_ANNOTATIONS, eras: SAMPLE_ERAS,
     settings: { focusPersonId: "i1", relativeIds: ["i2", "i5"], ctxSource: "builtin" } }));
-  project.personaLinks = [link("i1", child.id), link("i2", father.id)];
+  // and Ioan as father suggested for Gheorghe (i5), still waiting in Matches
+  project.personaLinks = [link("i1", child.id), link("i2", father.id), { ...link("i5", father.id), status: "candidate", decidedBy: null, decidedAt: null }];
   await storage.saveProject(project);
   return { storage, project, date };
 }
@@ -33,7 +37,7 @@ async function seed() {
 describe("records on the person lanes", () => {
   let widthGetter;
   beforeEach(() => {
-    global.indexedDB = new IDBFactory();
+    global.indexedDB ??= new IDBFactory();
     global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
     widthGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
     Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1400 });
@@ -69,5 +73,37 @@ describe("records on the person lanes", () => {
     expect(screen.getAllByTestId("person-record")[0].style.background).not.toBe(screen.getAllByTestId("person-record")[1].style.background);
     fireEvent.click(screen.getAllByTestId("person-record")[0]);
     expect((await screen.findByTestId("records-used")).textContent).toBe("evidence for: Birth");
+  }, 25000);
+
+  it("research mode: records waiting in Matches show dotted; a record not used yet offers Use for a fact…, which opens the fact with the name searched", async () => {
+    await seed();
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    await waitFor(() => expect(screen.getAllByTestId("person-record").length).toBeGreaterThanOrEqual(2), { timeout: 6000 });
+    expect(screen.queryByTestId("person-record-waiting")).toBeNull();   // not outside research mode
+    // outside research mode the list offers nothing to change
+    fireEvent.click(screen.getAllByTestId("person-record")[1]);
+    let dialog = await screen.findByRole("dialog", { name: "Records of Dumitru S. Hariton · 1850" });
+    expect(within(dialog).queryByRole("button", { name: "Use for a fact…" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
+    const wait = await screen.findByTestId("person-record-waiting");
+    expect(wait.getAttribute("aria-label")).toBe("1 record waiting in Matches for Gheorghe D. Hariton in 1850");
+    fireEvent.click(wait);
+    dialog = await screen.findByRole("dialog", { name: "Records of Gheorghe D. Hariton · 1850 · waiting in Matches" });
+    expect(within(dialog).getByTestId("records-used").textContent).toBe("waiting in Matches: not accepted for this person yet");
+    expect(within(dialog).queryByRole("button", { name: "Use for a fact…" })).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+
+    fireEvent.click(screen.getAllByTestId("person-record")[1]);
+    dialog = await screen.findByRole("dialog", { name: "Records of Dumitru S. Hariton · 1850" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Use for a fact…" }));
+    const choices = within(dialog).getByTestId("fact-choices");
+    expect(within(choices).getAllByRole("button").map((b) => b.textContent)).toEqual(expect.arrayContaining(["Birth", "Death"]));
+    fireEvent.click(within(choices).getByRole("button", { name: "Birth" }));
+    // the birth's editor, its evidence search already run for the name as written ("Ioan Hariton")
+    const editor = await screen.findByRole("dialog", {}, { timeout: 4000 });
+    await waitFor(() => expect(within(editor).getByDisplayValue("Ioan Hariton")).toBeTruthy(), { timeout: 4000 });
   }, 25000);
 });
