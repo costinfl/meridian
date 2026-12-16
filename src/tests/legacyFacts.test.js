@@ -310,6 +310,25 @@ describe("editing a converted fact creates superseding assertions (Phase 4 revie
     expect(await storage.dbCount("evAssertions")).toBe(n);
   });
 
+  it("a role given a day and month supersedes its assertion with the dates; back to years gives the old content (reviewer decision, 2026-12-16)", async () => {
+    const project = await converted();
+    const per = project.people[0].periods[0];                  // 1880–1921
+    const dated = { ...per, startMonth: 3, startDay: 12, startCalendar: "julian", endMonth: 6, endCalendar: "gregorian" };
+    const p = await applyFactEdit({ library, kind: "period", personId: "i1", before: per, after: dated });
+    const a = await library.assertions.get(p.preferredAssertionId);
+    expect(a).toMatchObject({ property: "x-legacy.period", supersedesId: per.preferredAssertionId, agent: "manual" });
+    expect(a.originalValue).toBe(`12 March 1880 (Julian) – June 1921 ${per.label}`);
+    expect(a.normalizedValue).toMatchObject({ start: 1880, startMonth: 3, startDay: 12, startCalendar: "julian", end: 1921, endMonth: 6, endCalendar: "gregorian" });
+    expect(a.normalizedValue).not.toHaveProperty("endDay");
+    // the same dates again create nothing
+    const n = await storage.dbCount("evAssertions");
+    await applyFactEdit({ library, kind: "period", personId: "i1", before: { ...dated, ...p }, after: { ...dated, ...p } });
+    expect(await storage.dbCount("evAssertions")).toBe(n);
+    // an untouched year-only role keeps its assertion: its content is unchanged by this feature
+    const same = await applyFactEdit({ library, kind: "period", personId: "i1", before: per, after: { ...per } });
+    expect(same.preferredAssertionId).toBe(per.preferredAssertionId);
+  });
+
   it("a place added to a birth that had none gets a new assertion; a removed place keeps its old assertion", async () => {
     const people = [{ id: "a", name: "A", sex: "F", birth: { year: 1900 }, death: {}, events: [], periods: [], groups: [] }];
     const project = (await convertLegacyFacts({ ...deps, project: normalizeProject(createProject("T", { people })) })).project;

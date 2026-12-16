@@ -7,7 +7,7 @@ import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
-import { formatFactDate, boardYearOf, ageAt } from "./models/factDate.js";
+import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange } from "./models/factDate.js";
 import PersonPanel from "./components/PersonPanel.jsx";
 import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
 import { createPerson } from "./models/personEdit.js";
@@ -48,13 +48,17 @@ const LIFE_TAIL = 44;
 
 /* ---------------- small helpers ---------------- */
 
+// A range's place on the board (models/factDate.js): x0 at the start of its start day or month, x1 at the end of its
+// end day or month; a year alone keeps its old place (reviewer decision, 2026-12-16)
+const onBoard = (it) => ({ ...it, x0: boardStartOf(it), x1: boardEndOf(it) });
+
 function packRows(items, gapYears = 1) {
   const rows = [];
   const placed = [];
-  [...items].sort((a, b) => a.start - b.start).forEach((it) => {
-    let r = rows.findIndex((end) => end + gapYears <= it.start);
-    if (r === -1) { r = rows.length; rows.push(it.end); }
-    else rows[r] = it.end;
+  [...items].map(onBoard).sort((a, b) => a.x0 - b.x0).forEach((it) => {
+    let r = rows.findIndex((end) => end + gapYears <= it.x0);
+    if (r === -1) { r = rows.length; rows.push(it.x1); }
+    else rows[r] = it.x1;
     placed.push({ ...it, row: r });
   });
   return { placed, rowCount: rows.length };
@@ -74,11 +78,11 @@ function pickStep(ppy) {
 /* ---------------- lane sub-components ---------------- */
 
 function PeriodBar({ p, x, ppy, color, top, onOpen }) {
-  const w = Math.max(2, (p.end - p.start) * ppy);
+  const w = Math.max(2, (p.x1 - p.x0) * ppy);
   const c = p.color || color;
   return (
-    <div onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${p.start}–${p.end}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}`} style={{
-      position: "absolute", left: x(p.start), top, width: w, height: 13, cursor: "pointer",
+    <div data-testid="period-bar" onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${formatRange(p)}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}`} style={{
+      position: "absolute", left: x(p.x0), top, width: w, height: 13, cursor: "pointer",
       background: hexA(c, 0.16), border: `1px ${verifiedBorderStyle(p.verified)} ${hexA(c, 0.6)}`, borderRadius: 3,
       font: "600 9.5px Archivo, sans-serif", color: C.ink, lineHeight: "12px",
       padding: "0 5px", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis",
@@ -158,14 +162,14 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
 
   return (
     <React.Fragment>
-      {(person.groups || []).filter((g) => visible(g.start, g.end)).map((g) => {
+      {(person.groups || []).map(onBoard).filter((g) => visible(g.x0, g.x1)).map((g) => {
         const gc = g.color || color;
         return (
-          <div key={g.id} style={{
-            position: "absolute", left: x(g.start), top: braceZone - 4, width: Math.max(4, (g.end - g.start) * ppy),
+          <div key={g.id} data-testid="group-band" style={{
+            position: "absolute", left: x(g.x0), top: braceZone - 4, width: Math.max(4, (g.x1 - g.x0) * ppy),
             height: height - braceZone - 6, border: `1px dashed ${hexA(gc, 0.5)}`, background: hexA(gc, 0.05), borderRadius: 4, zIndex: 0,
           }}>
-            <span onPointerDown={stopPD} onClick={() => open("group", g)} style={{ position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
+            <span onPointerDown={stopPD} onClick={() => open("group", g)} title={`${g.label} · ${formatRange(g)}`} style={{ position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
           </div>
         );
       })}
@@ -191,7 +195,7 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
           style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }) }} />
       )}
 
-      {placed.filter((p) => visible(p.start, p.end)).map((p) => (
+      {placed.filter((p) => visible(p.x0, p.x1)).map((p) => (
         <PeriodBar key={p.id} p={p} x={x} ppy={ppy} color={color} top={braceZone + 4 + p.row * 17} onOpen={() => open("period", p)} />
       ))}
 
@@ -876,11 +880,11 @@ export default function App() {
             {ticks.major.map((y) => <div key={"M" + y} style={{ position: "absolute", left: x(y), top: 0, bottom: 0, width: 1, background: y % 100 === 0 ? hexA(C.ink, 0.35) : C.rule }} />)}
 
             {/* era bands — full-board shared periods */}
-            {eras.filter((e) => e.end >= viewRange[0] && e.start <= viewRange[1]).map((e) => {
+            {eras.map(onBoard).filter((e) => e.x1 >= viewRange[0] && e.x0 <= viewRange[1]).map((e) => {
               const ec = e.color || C.slate;
               return (
-                <div key={e.id} style={{ position: "absolute", left: x(e.start), width: Math.max(2, (e.end - e.start) * view.ppy), top: 0, bottom: 0, background: hexA(ec, 0.07), borderLeft: `1px solid ${hexA(ec, 0.4)}`, borderRight: `1px solid ${hexA(ec, 0.4)}` }}>
-                  <span onPointerDown={stopPD} onClick={() => openItem({ kind: "era", item: e, laneKey: null, laneId: null })}
+                <div key={e.id} data-testid="era-band" style={{ position: "absolute", left: x(e.x0), width: Math.max(2, (e.x1 - e.x0) * view.ppy), top: 0, bottom: 0, background: hexA(ec, 0.07), borderLeft: `1px solid ${hexA(ec, 0.4)}`, borderRight: `1px solid ${hexA(ec, 0.4)}` }}>
+                  <span onPointerDown={stopPD} onClick={() => openItem({ kind: "era", item: e, laneKey: null, laneId: null })} title={`${e.label} · ${formatRange(e)}`}
                     style={{ position: "absolute", top: 2, left: 5, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".1em", textTransform: "uppercase", color: C.paperHi, background: hexA(ec, 0.92), padding: "1px 5px", borderRadius: 2, cursor: "pointer", pointerEvents: "auto", whiteSpace: "nowrap" }}>{e.label}</span>
                 </div>
               );

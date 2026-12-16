@@ -242,3 +242,38 @@ describe("a date without a calendar marker is guessed as the editor does (PR #23
     expect(ged).toContain("2 DATE 12 MAR 1925");                                     // no marker where none is needed
   });
 });
+
+describe("GEDCOM: roles and groups with days and months (reviewer decision, 2026-12-16)", () => {
+  const person = (periods, groups = []) => ({ id: "i1", name: "Ion Popa", sex: "M", birth: {}, death: {}, events: [], periods, groups, media: [], spouseIds: [] });
+
+  it("a verified role exports each end's day, month and calendar, and the import reads them back", () => {
+    const dated = createPeriod({ start: 1900, startMonth: 3, startDay: 12, startCalendar: "julian", end: 1925, endMonth: 6, endCalendar: "gregorian", label: "Notary", verified: true });
+    const years = createPeriod({ start: 1880, end: 1890, label: "Clerk", verified: true });
+    const marked = createPeriod({ start: 1905, startMonth: 1, startCalendar: "gregorian", end: 1906, label: "Mayor", verified: true });
+    const ged = exportGedcom([person([dated, years, marked])], { sources: [] });
+    expect(ged).toContain("2 DATE FROM @#DJULIAN@ 12 MAR 1900 TO JUN 1925");
+    expect(ged).toContain("2 DATE FROM 1880 TO 1890");
+    expect(ged).toContain("2 DATE FROM @#DGREGORIAN@ JAN 1905 TO 1906");      // Gregorian where Julian would be guessed
+    const back = parseGedcom(ged).people[0].periods;
+    expect(back.find((r) => r.label === "Notary")).toMatchObject({ start: 1900, startMonth: 3, startDay: 12, startCalendar: "julian", end: 1925, endMonth: 6, endCalendar: "gregorian" });
+    expect(back.find((r) => r.label === "Notary")).not.toHaveProperty("endDay");
+    const clerk = back.find((r) => r.label === "Clerk");
+    expect(clerk).toMatchObject({ start: 1880, end: 1890 });
+    expect(clerk).not.toHaveProperty("startMonth");
+    expect(back.find((r) => r.label === "Mayor")).toMatchObject({ start: 1905, startMonth: 1, startCalendar: "gregorian", end: 1906 });
+  });
+
+  it("an unmarked month in another program's range is guessed as births are; odd ranges keep their years", () => {
+    const ged = ["0 HEAD", "0 @I1@ INDI", "1 NAME Ion /Popa/", "1 OCCU Priest", "2 DATE FROM MAR 1850 TO 1860", "1 OCCU Teacher", "2 DATE FROM ABT 1870 TO 1880", "0 TRLR"].join("\n");
+    const [priest, teacher] = parseGedcom(ged).people[0].periods;
+    expect(priest).toMatchObject({ start: 1850, startMonth: 3, startCalendar: "julian", end: 1860 });
+    expect(teacher).toMatchObject({ start: 1870, end: 1880 });
+  });
+
+  it("a group keeps its years in brackets and adds the exact range to the note", () => {
+    const g = createGroup({ start: 1916, startMonth: 8, startDay: 27, startCalendar: "gregorian", end: 1918, label: "War years", note: "Mobilised", verified: true });
+    const ged = exportGedcom([person([], [g])], { sources: [] });
+    expect(ged).toContain("1 NOTE War years (1916–1918). 27 August 1916 – 1918. Mobilised");
+    expect(parseGedcom(ged).people[0].groups[0]).toMatchObject({ start: 1916, end: 1918, label: "War years" });
+  });
+});

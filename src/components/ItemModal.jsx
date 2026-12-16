@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Suspense, lazy } from "react";
 import { Modal } from "./Modal.jsx";
 import { C, btnStyle, hexA, ITEM_COLORS, EVENT_TYPES, eventType } from "../theme.js";
-import { MONTH_NAMES, checkFactDate, factDateFields, formatFactDate, factDateOf } from "../models/factDate.js";
+import { MONTH_NAMES, checkFactDate, factDateFields, formatFactDate, factDateOf, rangeEnd, rangeEndFields, formatRange, checkRange } from "../models/factDate.js";
 import { likelyCalendar } from "../evidence/domain/calendar.js";
 
 /* Metadata per timeline-item kind. `point` items live at a single year;
@@ -27,6 +27,8 @@ const VERIFIABLE = new Set(["event", "period", "group", "birth", "death"]);
 
 // Kinds whose date may have a day and month (reviewer decision, 2026-12-15); the board places them by year.
 const DATED = new Set(["event", "birth", "death"]);
+// Ranges whose ends may have a day and month (reviewer decision, 2026-12-16); brackets and context periods keep years.
+const DATED_RANGE = new Set(["period", "group", "era"]);
 
 const PERSON_KINDS = ["event", "period", "group", "annotation", "era", "media"];
 const CONTEXT_KINDS = ["ctxEvent", "ctxPeriod", "era"];   // on a context lane: your own context event or period, or an era band
@@ -56,7 +58,59 @@ function initForm(kind, item) {
     place: item?.place ?? "",
     chip: item?.chip ?? "",
     ...(() => { const d = factDateOf(item); return { month: d.month ? String(d.month) : "", day: d.day ? String(d.day) : "", calendar: d.calendar ?? "" }; })(),
+    ...endForm(item, "start"), ...endForm(item, "end"),
   };
+}
+
+// one end of a range in the form: startMonth / startDay / startCalendar (strings; "" when absent)
+function endForm(item, which) {
+  const d = rangeEnd(item, which);
+  return { [`${which}Month`]: d.month ? String(d.month) : "", [`${which}Day`]: d.day ? String(d.day) : "", [`${which}Calendar`]: d.calendar ?? "" };
+}
+const formEnd = (form, which) => ({ year: form[which], month: form[`${which}Month`], day: form[`${which}Day`], calendar: form[`${which}Calendar`] || null });
+
+/*
+ * Day, month, year and (with a month) calendar fields, with a preview of the date or a hint. `prefix` names the
+ * fields for screen readers ("From" → "From day"); `onChange` gets { year, month, day, calendar } patches.
+ */
+function DateRow({ prefix = "", value, onChange, yearPlaceholder, hint }) {
+  const name = (n) => (prefix ? `${prefix} ${n.toLowerCase()}` : n);
+  const checked = value.month ? checkFactDate({ ...value, calendar: value.calendar || null }) : null;
+  return (
+    <>
+      {prefix && <div style={{ ...labelStyle, color: C.ink, marginTop: 12, marginBottom: -4 }}>{prefix}</div>}
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+        <div>
+          <label style={labelStyle}>Day</label>
+          <input aria-label={name("Day")} value={value.day} onChange={(e) => onChange({ day: e.target.value })} placeholder="12" style={{ ...fieldStyle, width: 56 }} />
+        </div>
+        <div>
+          <label style={labelStyle}>Month</label>
+          <select aria-label={name("Month")} value={value.month} onChange={(e) => onChange({ month: e.target.value, calendar: e.target.value ? value.calendar || likelyCalendar(parseInt(value.year, 10), +e.target.value) : "" })} style={{ ...fieldStyle, width: 130 }}>
+            <option value="">—</option>
+            {MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
+          </select>
+        </div>
+        <div>
+          <label style={labelStyle}>Year</label>
+          <input aria-label={name("Year")} value={value.year} onChange={(e) => onChange({ year: e.target.value })} placeholder={yearPlaceholder} style={{ ...fieldStyle, width: 90 }} />
+        </div>
+        {value.month && (
+          <div>
+            <label style={labelStyle}>Calendar</label>
+            <select aria-label={name("Calendar")} value={value.calendar || likelyCalendar(parseInt(value.year, 10), +value.month)} onChange={(e) => onChange({ calendar: e.target.value })} style={{ ...fieldStyle, width: 120 }}
+              title="Romanian civil records used the Julian calendar until 31 March 1919, church registers until 1924">
+              <option value="julian">Julian</option>
+              <option value="gregorian">Gregorian</option>
+            </select>
+          </div>
+        )}
+      </div>
+      {checked?.ok
+        ? <div data-testid={prefix ? `date-preview-${prefix.toLowerCase()}` : "date-preview"} style={{ font: "500 11px 'IBM Plex Mono', monospace", color: C.inkSoft, marginTop: 4 }}>{formatFactDate(checked.value)}</div>
+        : hint ? <div style={{ font: "italic 500 10.5px Archivo, sans-serif", color: C.inkSoft, marginTop: 4 }}>{hint}</div> : null}
+    </>
+  );
 }
 
 const PLACED = new Set(["event", "period", "group"]);   // items that can say where they happened (context lanes)
@@ -143,6 +197,13 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       else values.year = num(form.year);
       if (values.year == null) return;
       if (kind === "media" && !values.sourceId) return;
+    } else if (DATED_RANGE.has(kind)) {
+      // each end may have a day and month, in its own calendar (reviewer decision, 2026-12-16)
+      if (!String(form.start).trim() || !String(form.end).trim()) return;
+      const c = checkRange({ start: formEnd(form, "start"), end: formEnd(form, "end") });
+      if (!c.ok) { setDateError(c.error); return; }
+      setDateError("");
+      Object.assign(values, rangeEndFields("start", c.value.start), rangeEndFields("end", c.value.end));
     } else {
       const a = num(form.start), b = num(form.end);
       if (a == null || b == null) return;
@@ -157,6 +218,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     <Suspense fallback={null}>
       <FactEvidence storage={storage} fact={descriptor.item} defaultQuery={evidence.defaultQuery}
         onUseDate={mode === "edit" && DATED.has(kind) ? (d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: factDateFields(d) }) : null}
+        onUseRangeDate={mode === "edit" && DATED_RANGE.has(kind) ? (which, d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: rangeEndFields(which, d) }) : null}
         onAttach={mode === "edit" ? (assertionId) => evidence.onAttach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionId }) : null} />
     </Suspense>
   ) : null;
@@ -172,7 +234,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
 
   /* ---- read-only detail view ---- */
   if (mode === "view") {
-    const dateText = DATED.has(kind) ? formatFactDate(descriptor.item) : meta.point ? String(descriptor.item?.year ?? "") : `${descriptor.item?.start ?? ""} – ${descriptor.item?.end ?? ""}`;
+    const dateText = DATED.has(kind) ? formatFactDate(descriptor.item) : DATED_RANGE.has(kind) ? formatRange(descriptor.item) : meta.point ? String(descriptor.item?.year ?? "") : `${descriptor.item?.start ?? ""} – ${descriptor.item?.end ?? ""}`;
     const et = meta.hasType ? eventType(descriptor.item?.type) : null;
     return (
       <Modal title={title} onClose={onClose}>
@@ -240,42 +302,27 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
 
       {meta.point ? (
         <>
-          <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-            {DATED.has(kind) && (
-              <>
-                <div>
-                  <label style={labelStyle}>Day</label>
-                  <input aria-label="Day" value={form.day} onChange={(e) => set({ day: e.target.value })} placeholder="12" style={{ ...fieldStyle, width: 56 }} />
-                </div>
-                <div>
-                  <label style={labelStyle}>Month</label>
-                  <select aria-label="Month" value={form.month} onChange={(e) => set({ month: e.target.value, calendar: e.target.value ? form.calendar || likelyCalendar(parseInt(form.year, 10), +e.target.value) : "" })} style={{ ...fieldStyle, width: 130 }}>
-                    <option value="">—</option>
-                    {MONTH_NAMES.map((m, i) => <option key={m} value={String(i + 1)}>{m}</option>)}
-                  </select>
-                </div>
-              </>
-            )}
+          {DATED.has(kind) ? (
+            <DateRow value={{ year: form.year, month: form.month, day: form.day, calendar: form.calendar }} onChange={set} yearPlaceholder="1893"
+              hint={dateError ? null : "Day and month are optional; the timeline places the fact by its year."} />
+          ) : (
             <div>
               <label style={labelStyle}>Year</label>
               <input aria-label="Year" value={form.year} onChange={(e) => set({ year: e.target.value })} placeholder="1893" style={{ ...fieldStyle, width: 90 }} />
             </div>
-            {DATED.has(kind) && form.month && (
-              <div>
-                <label style={labelStyle}>Calendar</label>
-                <select aria-label="Calendar" value={form.calendar || likelyCalendar(parseInt(form.year, 10), +form.month)} onChange={(e) => set({ calendar: e.target.value })} style={{ ...fieldStyle, width: 120 }}
-                  title="Romanian civil records used the Julian calendar until 31 March 1919, church registers until 1924">
-                  <option value="julian">Julian</option>
-                  <option value="gregorian">Gregorian</option>
-                </select>
-              </div>
-            )}
-          </div>
-          {DATED.has(kind) && (dateError
+          )}
+          {DATED.has(kind) && dateError && <div role="alert" style={{ font: "500 11px Archivo, sans-serif", color: C.focus, marginTop: 4 }}>{dateError}</div>}
+        </>
+      ) : DATED_RANGE.has(kind) ? (
+        <>
+          {["start", "end"].map((w) => (
+            <DateRow key={w} prefix={w === "start" ? "From" : "To"} yearPlaceholder={w === "start" ? "1880" : "1921"}
+              value={{ year: form[w], month: form[`${w}Month`], day: form[`${w}Day`], calendar: form[`${w}Calendar`] }}
+              onChange={(p) => set(Object.fromEntries(Object.entries(p).map(([k, v]) => [k === "year" ? w : `${w}${k[0].toUpperCase()}${k.slice(1)}`, v])))} />
+          ))}
+          {dateError
             ? <div role="alert" style={{ font: "500 11px Archivo, sans-serif", color: C.focus, marginTop: 4 }}>{dateError}</div>
-            : form.month && checkFactDate({ ...form, calendar: form.calendar || null }).ok
-              ? <div data-testid="date-preview" style={{ font: "500 11px 'IBM Plex Mono', monospace", color: C.inkSoft, marginTop: 4 }}>{formatFactDate(checkFactDate({ ...form, calendar: form.calendar || null }).value)}</div>
-              : <div style={{ font: "italic 500 10.5px Archivo, sans-serif", color: C.inkSoft, marginTop: 4 }}>Day and month are optional; the timeline places the fact by its year.</div>)}
+            : <div style={{ font: "italic 500 10.5px Archivo, sans-serif", color: C.inkSoft, marginTop: 4 }}>Day and month are optional. An end with a month runs to the end of that month.</div>}
         </>
       ) : (
         <div style={{ display: "flex", gap: 10 }}>

@@ -5,7 +5,7 @@ import path from "node:path";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, toEvidence, writeRecords } from "../evidence/index.js";
-import { attachAssertionToFact, attachToProject, factEvidence, searchConfirmedEvidence, factRefOf, dateOfferFor } from "../conclusions/factEvidence.js";
+import { attachAssertionToFact, attachToProject, factEvidence, searchConfirmedEvidence, factRefOf, dateOfferFor, rangeDateOffersFor } from "../conclusions/factEvidence.js";
 import FactEvidence from "../components/evidence/FactEvidence.jsx";
 import { ItemModal } from "../components/ItemModal.jsx";
 import { checkUserActionOnly } from "./archRules.js";
@@ -108,6 +108,32 @@ describe("Use the record's date (reviewer decision, 2026-12-15)", () => {
     expect(offer.textContent).toContain("26 March 1866 (Julian) = 7 April 1866 (Gregorian)");
     fireEvent.click(within(offer).getByRole("button", { name: "Use the record's date" }));
     expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ kind: "death", mode: "edit", laneId: "i1", values: expect.objectContaining({ year: 1866, month: 3, day: 26, calendar: "julian" }) }));
+  });
+});
+
+describe("Use the record's date for a role's or group's start or end (PR #29 review, b)", () => {
+  it("offers the record's day for the end whose year it falls in, never one that puts the start after the end", async () => {
+    const date = await library.assertions.get(deathDate.id);                    // 26 March 1866, Julian
+    const offers = (item) => rangeDateOffersFor({ item, assertions: [date] }).map((o) => `${o.which} ${o.text}`);
+    expect(offers({ start: 1866, end: 1870 })).toEqual(["start 26 March 1866 (Julian) = 7 April 1866 (Gregorian)"]);
+    expect(offers({ start: 1860, end: 1866 })).toEqual(["end 26 March 1866 (Julian) = 7 April 1866 (Gregorian)"]);
+    expect(offers({ start: 1866, end: 1866 })).toEqual(["end 26 March 1866 (Julian) = 7 April 1866 (Gregorian)"]);   // as a start it would come after an end at the start of 1866
+    expect(offers({ start: 1866, end: 1866, endMonth: 12, endCalendar: "julian" }).map((o) => o.split(" ")[0])).toEqual(["start", "end"]);
+    expect(offers({ start: 1860, end: 1866, endMonth: 3, endDay: 26, endCalendar: "julian" })).toEqual([]);   // already its date
+    expect(offers({ start: 1850, end: 1860 })).toEqual([]);
+  });
+
+  it("the role editor shows the offer; the click saves the day and month on that end only", async () => {
+    const descriptor = { mode: "edit", kind: "period", id: "r1", laneKey: "p:i1", laneId: "i1", laneIsPerson: true, item: { id: "r1", start: 1860, end: 1866, label: "Clerk", assertionIds: [deathDate.id] } };
+    const onSave = vi.fn();
+    render(<ItemModal descriptor={descriptor} storage={storage} onSave={onSave} onDelete={() => {}} onClose={() => {}} evidence={{ onAttach: async () => {}, defaultQuery: "Loti" }} />);
+    const offer = await screen.findByTestId("date-offer", {}, { timeout: 4000 });
+    expect(offer.textContent).toContain("26 March 1866 (Julian) = 7 April 1866 (Gregorian)");
+    expect(within(offer).queryByRole("button", { name: "Use it for the start" })).toBeNull();
+    fireEvent.click(within(offer).getByRole("button", { name: "Use it for the end" }));
+    const call = onSave.mock.calls[0][0];
+    expect(call).toMatchObject({ kind: "period", mode: "edit", id: "r1", laneId: "i1", values: { end: 1866, endMonth: 3, endDay: 26, endCalendar: "julian" } });
+    expect(Object.keys(call.values).sort()).toEqual(["end", "endCalendar", "endDay", "endMonth"]);
   });
 });
 

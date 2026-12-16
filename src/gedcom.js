@@ -1,6 +1,6 @@
 import { createEvent, createPeriod, createGroup, createSource } from "./models/project.js";
 import { createFamily, derivePeopleFromFamilies } from "./models/families.js";
-import { factDateOf, checkFactDate, factDateFields } from "./models/factDate.js";
+import { factDateOf, checkFactDate, factDateFields, rangeEnd, rangeEndFields, formatRange } from "./models/factDate.js";
 import { likelyCalendar } from "./evidence/domain/calendar.js";
 
 const GED_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -113,7 +113,8 @@ export function exportGedcom(people, { sources = [] } = {}) {
 
     // roles / occupations → OCCU with a date range
     (p.periods || []).filter((r) => r.verified).forEach((r) => {
-      L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${r.start} TO ${r.end}`);
+      // each end with its day, month and calendar when known (reviewer decision, 2026-12-16)
+      L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${gedcomDate(rangeEnd(r, "start"))} TO ${gedcomDate(rangeEnd(r, "end"))}`);
       if (r.place) L.push(`2 PLAC ${r.place}`);
       if (r.note) pushText(L, 2, "NOTE", r.note);
       cite(r.sourceId);
@@ -129,7 +130,9 @@ export function exportGedcom(people, { sources = [] } = {}) {
 
     // event-group bands → standard NOTE (no standard tag exists)
     (p.groups || []).filter((g) => g.verified).forEach((g) => {
-      pushText(L, 1, "NOTE", `${g.label} (${g.start}–${g.end})${g.note ? ". " + g.note : ""}`);
+      // years in brackets, as before (the import reads them back); a day or month is added to the note text
+      const exact = [g.startMonth, g.endMonth].some((m) => m != null) ? formatRange(g) : "";
+      pushText(L, 1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}`);
       cite(g.sourceId);
     });
 
@@ -174,7 +177,7 @@ export function parseGedcom(text) {
   const flushSub = () => {
     if (cur && sub) {
       if (sub.tag === "OCCU") {
-        const r = createPeriod({ start: sub.start ?? sub.year, end: sub.end ?? sub.year, label: sub.label || "", note: sub.note || "", place: sub.place || "" });
+        const r = createPeriod({ start: sub.start ?? sub.year, end: sub.end ?? sub.year, ...(sub.range ?? {}), label: sub.label || "", note: sub.note || "", place: sub.place || "" });
         r._srcXref = sub.srcXref; cur.periods.push(r);
       } else if (sub.tag === "EVEN") {
         const e = createEvent({ ...(sub.date ?? {}), year: sub.year, label: sub.label || "", type: sub.type || "note", note: sub.note || "", place: sub.place || "" });
@@ -254,8 +257,14 @@ export function parseGedcom(text) {
           const d = parseGedcomDate(val);
           if (d.year) Object.assign(cur[sub.tag === "BIRT" ? "birth" : "death"], d);
         } else if (sub.tag === "OCCU") {
+          // FROM <date> TO <date>, each side read like a birth date (day, month, calendar kept)
+          const both = val.match(/FROM\s+(.+?)\s+TO\s+(.+)$/i);
+          const a = both && parseGedcomDate(both[1]), b = both && parseGedcomDate(both[2]);
           const range = val.match(/FROM\s+(\d{3,4}).*?TO\s+(\d{3,4})/i);
-          if (range) { sub.start = +range[1]; sub.end = +range[2]; }
+          if (a?.year && b?.year) {
+            sub.start = a.year; sub.end = b.year;
+            sub.range = Object.fromEntries(Object.entries({ ...rangeEndFields("start", a), ...rangeEndFields("end", b) }).filter(([k, v]) => v !== undefined && k !== "start" && k !== "end"));
+          } else if (range) { sub.start = +range[1]; sub.end = +range[2]; }
           else { const y = val.match(/\d{3,4}/); if (y) { sub.start = +y[0]; sub.end = +y[0]; } }
         } else if (sub.tag === "EVEN") {
           const d = parseGedcomDate(val);

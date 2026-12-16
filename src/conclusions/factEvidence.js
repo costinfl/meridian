@@ -1,6 +1,6 @@
 import { addConclusionEvidence } from "./conclusions.js";
 import { NOTE_PROPERTIES, fromJdn } from "../evidence/index.js";
-import { factDateOf, formatFactDate } from "../models/factDate.js";
+import { factDateOf, formatFactDate, rangeEnd, rangeEndFields, checkRange } from "../models/factDate.js";
 
 // Evidence on the timeline (P6.T5): which assertions back a timeline fact, where they were read, and attaching a
 // confirmed assertion to a fact. A fact is identified like the legacy conversion does: "<personId>#birth",
@@ -110,4 +110,20 @@ export function dateOfferFor({ fact, assertions }) {
   if (own.month === d.month && (own.day ?? null) === (d.day ?? null) && own.calendar === d.calendar) return null;   // already the fact's date
   if (own.day != null && d.day == null && own.month === d.month) return null;                                       // the fact is more precise
   return { ...d, text: formatFactDate(d), assertionId: best.a.id };
+}
+
+/**
+ * The same offer for each end of a role or group (PR #29 review, b): [{ which: "start" | "end", ...offer }], for an
+ * end whose year a record's day or month falls in. An offer that would put the start after the end is left out.
+ */
+export function rangeDateOffersFor({ item, assertions }) {
+  const out = [];
+  for (const which of ["start", "end"]) {
+    const offer = dateOfferFor({ fact: rangeEnd(item, which), assertions });
+    if (!offer) continue;
+    const next = { ...item, ...rangeEndFields(which, offer) };
+    if (!checkRange({ start: rangeEnd(next, "start"), end: rangeEnd(next, "end") }).ok) continue;
+    out.push({ which, ...offer });
+  }
+  return out;
 }

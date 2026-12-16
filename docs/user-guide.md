@@ -127,13 +127,15 @@ The editor has these fields, depending on the type:
 
 - **Type** of item: Event, Role / occupation, Event group, Bracket, Era band, Media pin.
 - **Title**, and **Year** or **From / To**.
-- **Day** and **Month** (births, deaths and events, optional), with the **Calendar** the date was written in. Meridian guesses Julian before 1919 (Romanian civil records changed on 31 March 1919, church registers in 1924); change it if your record says otherwise. A Julian date is shown with its Gregorian equal below the fields, for example *12 March 1850 (Julian) = 24 March 1850 (Gregorian)*. A day that does not exist in that month and calendar (31 April; 29 February 1900 is Julian only) is refused.
+- **Day** and **Month** (births, deaths and events, and each end of a role, group or era; optional), with the **Calendar** the date was written in. Meridian guesses Julian before 1919 (Romanian civil records changed on 31 March 1919, church registers in 1924); change it if your record says otherwise. A Julian date is shown with its Gregorian equal below the fields, for example *12 March 1850 (Julian) = 24 March 1850 (Gregorian)*. A day that does not exist in that month and calendar (31 April; 29 February 1900 is Julian only) is refused.
 - **Marker type** (events only) and **Colour**.
 - **Source** (optional, required for a media pin): one of the project's sources.
 - **Note**: details, context, or open research questions.
 - **Verification**: tick when the fact is established.
 
 Birth and death have only date, place and verification.
+
+A role, group or era with a day or month runs from the start of its **From** day (or month) to the end of its **To** day (or month): *until March 1910* includes all of March. Each end has its own calendar. A **To** with a year alone ends where it always did, at the start of that year. A start after the end is refused (by real date, so the two calendars are compared correctly); years alone in the wrong order are swapped, as before. Brackets and your own context periods keep years only.
 
 A fact with a day or month sits at its date within the year (zoom in to see it; a Julian date sits at its real day, so 25 December 1850 (Julian) is just after 1851 begins); a fact with a year alone sits at the start of its year. Hover a marker to see its full date. The age shown at the crosshair counts from the birth day when it is known. The family panel shows a person's full birth and death dates under their name, and on hover over a relative's years.
 
@@ -209,7 +211,7 @@ GEDCOM is the common exchange format of genealogy programs. Meridian reads and w
 
 - every person with name and sex;
 - family links (parents, spouses, children);
-- **only verified** births, deaths, events, roles and groups; a day and month are written as GEDCOM dates (`@#DJULIAN@ 12 MAR 1850` for a Julian date, `@#DGREGORIAN@ 12 MAR 1850` for a Gregorian date before 1919, plain `12 MAR 1925` after; `MAR 1850` for a month alone), so other programs and Meridian read them the same way;
+- **only verified** births, deaths, events, roles and groups; a day and month are written as GEDCOM dates (a role as `FROM @#DJULIAN@ 12 MAR 1900 TO JUN 1925`; a group keeps its years in brackets and adds its exact dates to the note) (`@#DJULIAN@ 12 MAR 1850` for a Julian date, `@#DGREGORIAN@ 12 MAR 1850` for a Gregorian date before 1919, plain `12 MAR 1925` after; `MAR 1850` for a month alone), so other programs and Meridian read them the same way;
 - source records for verified sources cited by those facts.
 
 Roles are written as occupations with a date range, events as generic events with a type, and groups as notes. Colours, brackets, eras, media pins and unverified facts are not part of GEDCOM; use a bundle to keep them.
@@ -440,11 +442,10 @@ People created here are added to your tree; add them to the timeline with **+ re
 
 ### Evidence on the timeline
 
-With the evidence layer on, the editor of a birth, death, event, role or group shows an **Evidence** section: the evidence attached to that fact, where it was read, and a crop of the page. In research mode, **Attach evidence…** searches confirmed values by a person's name as written (for example "Loti") and attaches the one that supports the fact. Attaching does not change the fact itself. When an attached record gives a day or month in the fact's year that the fact does not have yet, the section offers it: *The record gives the date 26 March 1866 (Julian) = 7 April 1866 (Gregorian).* **Use the record's date** puts it on the fact (as an edit you made, so the evidence records it); nothing changes until you click. **Add to timeline** in Matches (from stamps and notes) also keeps a record's day and month.
+With the evidence layer on, the editor of a birth, death, event, role or group shows an **Evidence** section: the evidence attached to that fact, where it was read, and a crop of the page. In research mode, **Attach evidence…** searches confirmed values by a person's name as written (for example "Loti") and attaches the one that supports the fact. Attaching does not change the fact itself. When an attached record gives a day or month in the fact's year that the fact does not have yet, the section offers it: *The record gives the date 26 March 1866 (Julian) = 7 April 1866 (Gregorian).* **Use the record's date** puts it on the fact (as an edit you made, so the evidence records it); nothing changes until you click. For a role or group the offer names the end it fits, by year: **Use it for the start** or **Use it for the end** (never one that would put the start after the end). **Add to timeline** in Matches (from stamps and notes) also keeps a record's day and month.
 
 ## Limits you should know about
 
-- **Roles, groups and eras have years only.** Births, deaths and events with a day or month sit at their date; with a year alone, at the start of the year.
 - **Wikidata knows little about small places.** The Local lane of a village may show only what you add yourself and notable things founded nearby.
 - **One browser, one device.** There is no sync. Move data with bundles.
 - **Desktop only.** The board needs a mouse or trackpad and a wide window.

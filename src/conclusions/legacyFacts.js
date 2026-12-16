@@ -28,7 +28,7 @@
 import { linkProjectSourceToLibrary } from "./linkLegacySource.js";
 import { addLink, linksOfPerson } from "./personaLinks.js";
 import { fuzzyDate } from "../evidence/domain/fuzzyDate.js";
-import { factDateOf, formatFactDate, fuzzyOfFact } from "../models/factDate.js";
+import { factDateOf, formatFactDate, fuzzyOfFact, rangeEnd, formatRange } from "../models/factDate.js";
 
 export const FACT_KINDS = ["birth", "death", "event", "period", "group"];
 export const LEGACY_METHOD = "legacy-import";
@@ -83,7 +83,16 @@ function specsOf(kind, f, key) {
     const date = d.month != null ? { month: d.month, ...(d.day != null ? { day: d.day } : {}), calendar: d.calendar } : {};
     return [keyed(PROPERTY.event, text(f.label), { year: f.year ?? null, ...date, label: text(f.label), type: f.type ?? "note", note: text(f.note) })];
   }
-  return [keyed(PROPERTY[kind], [years(f.start, f.end), text(f.label)].filter(Boolean).join(" "), { start: f.start ?? null, end: f.end ?? null, label: text(f.label), note: text(f.note) })];
+  // a role or group: each end may have a day and month (reviewer decision, 2026-12-16); a year-only range keeps its
+  // old text and value, so existing assertions are not superseded
+  const ends = ["start", "end"].map((w) => rangeEnd(f, w));
+  const dated = ends.some((d) => d.month != null);
+  const parts = Object.fromEntries(ends.flatMap((d, i) => {
+    const w = i ? "end" : "start";
+    return d.month == null ? [] : [[`${w}Month`, d.month], ...(d.day != null ? [[`${w}Day`, d.day]] : []), [`${w}Calendar`, d.calendar]];
+  }));
+  const when = dated ? formatRange(f, { both: false }) : years(f.start, f.end);
+  return [keyed(PROPERTY[kind], [when, text(f.label)].filter(Boolean).join(" "), { start: f.start ?? null, end: f.end ?? null, ...parts, label: text(f.label), note: text(f.note) })];
 }
 
 const isConverted = (fact) => !!fact.preferredAssertionId;

@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** PR #27 (recheck after Unlink) merged and deployed; its follow-up, hand-made links waiting in Matches, is in review in its own PR (PR #27 was merged before it was pushed); waiting for the reviewer.
-- **Last updated:** 2026-12-15 (hand-made links wait in Matches)
+- **Next action:** dates-on-ranges PR #29 (with its review follow-up) in review; waiting for the reviewer.
+- **Last updated:** 2026-12-16 (record dates offered for roles and groups)
 
 ## Phase overview
 
@@ -274,6 +274,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-11-14 | P6 start | Reviewer decisions: (1) LLM provider: both Anthropic and OpenAI, selectable, own key per provider (Open question 2); (2) the LLM receives the page image plus the current text (the modern reading if any, else the transcription); (3) new task P6.T6: the LLM may propose a page transcription and modern reading, applied only by a user click | Reviewer answers at the start of Phase 6 | One provider; text only; LLM reading in Backlog |
 | 2026-12-15 | Recheck after Unlink | Reviewer's choice: **Unlink (wrong)** and **Back to waiting** in Matches run a full matching run at once, as a deletion does, so the freed record person is proposed for others without **Recheck everything**. Both buttons are disabled while a run is going (a click during a run would race it) | Reviewer's choice after PR #26 | Leave it to Recheck everything |
 | 2026-12-15 | Hand-made links wait in Matches | Reviewer's answer (a) on PR #27: a link made by hand and put **Back to waiting** is listed in *Proposed for people of your tree* (`waitingMatches` takes `manual` candidates too), at the top, marked *by hand* instead of a score, shown only under *any score*. Legacy-fact candidates stay in Legacy facts | Review of PR #27 | Leave them out of the list (they waited unseen) |
+| 2026-12-16 | Dates on roles, groups and eras | Reviewer's choices: roles, groups and eras (not brackets or context periods) take a day and month at each end, each in its own calendar; a start sits at the start of its day or month, an end with a month at the end of it, a year alone where it was; verified roles carry them in GEDCOM OCCU dates (`FROM @#DJULIAN@ 12 MAR 1900 TO JUN 1925`), groups and eras only in bundles | Reviewer's choice after PR #28 | Years only; middle of the month, as events; years only in GEDCOM |
+| 2026-12-16 | Range ends and record dates | Reviewer's answers on PR #29: (a) a year-alone **To** keeps ending at the start of that year (existing bars don't move); (b) a role's or group's Evidence section offers a record's day and month for the end whose year it falls in (**Use it for the start** / **for the end**), never one that would put the start after the end | Review of PR #29 | (a) end of the year, every range one year longer; (b) events only |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -343,11 +345,24 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Page orientation: detect sideways scans (tesseract OSD) or offer "rotate and read again". The 1866 register PDF was stored sideways and OCR'd to noise; word boxes would need converting back to unrotated coordinates (I4).~~ Done 2026-12-15 (see Page orientation report).
 - ~~Read with Transkribus (API) sends the page as stored; a page turned in Meridian could be sent turned and its lines mapped back, as OCR does.~~ Done 2026-12-15 (Page orientation review follow-up).
 - ~~Phase 6: an LLM could propose a modern reading (as a proposal the user accepts), next to extraction.~~ Done in Phase 6 (P6.T6, Read with AI → Use AI reading).
-- ~~Dates are years: days and months are not stored on the timeline.~~ Done 2026-12-15 (see Day and month dates report).
+- ~~Dates are years: days and months are not stored on the timeline.~~ Done 2026-12-15 (see Day and month dates report); for roles, groups and eras 2026-12-16 (see Dates on roles, groups and eras report).
 - ~~Store per-word OCR confidence so the review page can tint doubtful words.~~ Done 2026-12-15 (see Doubtful words report).
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Dates on roles, groups and eras report
+- **Built:** each end of a role, group or era may have a day and month, in its own calendar; the board draws the range from the start of its first day (or month) to the end of its last.
+  - *D1* `src/models/factDate.js`: `rangeEnd`, `rangeEndFields`, `formatRange`, `boardStartOf`, `boardEndOf`, `checkRange` (each end checked as a fact date; a dated start after the end refused by real moment; years alone swapped, as before), and `boardSpanOf` split out of `boardYearOf` (which is unchanged). `createPeriod`, `createGroup` and `createEra` keep the six optional fields.
+  - *D2* Board: bars, group bands and era bands are placed by `boardStartOf`/`boardEndOf` (also for row packing and visibility); their hovers show the range as written.
+  - *D3* Item editor: a shared `DateRow` (Day, Month, Year, Calendar, preview) for events and for each end of a range (**From** / **To**); brackets and context periods keep plain years. `Modal` now has `role="dialog"` named by its title.
+  - *D4* `legacyFacts.specsOf` adds the date parts to a role's or group's assertion (a year-only range keeps its old content, so nothing is superseded until a day is added). GEDCOM: OCCU `FROM <date> TO <date>`, each end read like a birth date; a group keeps its years in brackets and adds the exact range to the note.
+- **IndexedDB:** no change (fields in the project JSON).
+- **Docs:** user guide (editor; GEDCOM; the Limits entry removed), README, evidence model (a range's dates).
+- **Tests:** 680 → **691** (`factDate.test.js` ranges; `gedcom.test.js` round trip, unmarked months, groups; `legacyFacts` a dated role supersedes once; `rangeDatesUi.test.jsx`: the editor, the bar's place and width on the board, the order error, back to years, a new group, an era's details).
+- **Limitations:** brackets and context periods have years only; eras have no Evidence section, so no record-date offer.
+- **Questions for the reviewer:** **Answered 2026-12-16:** (a) no, a year-alone **To** keeps ending at the start of that year; (b) yes, offer a record's date for a role's or group's start or end.
+- **Review follow-up:** `rangeDateOffersFor` (`src/conclusions/factEvidence.js`) runs `dateOfferFor` on each end (`rangeEnd`) and drops an offer that `checkRange` would refuse. The Evidence section of a role or group shows *The record gives the date …* with **Use it for the start** and/or **Use it for the end**; the click saves only that end's fields through the usual edit, so the assertion is superseded (I1). In the browser: a baptism's confirmed *12 Martie 1850* attached to a 1845–1850 role offered only the end; one click made it *1845 – 12 March 1850 (Julian)*. Tests 691 → **693**.
 
 ### Delete a person report
 - **Built:** **Delete person…** in the family panel, with a confirmation that says what goes and **Undo** for 10 s.
@@ -956,3 +971,5 @@ Template for each phase:
 | 2026-12-15 | CI npm pin | see git log | `npm install -g npm@12` in CI and the development guide instead of `npm@latest` (678 tests). |
 | 2026-12-15 | Recheck after Unlink | see git log | Unlink (wrong) and Back to waiting recheck Matches at once (679 tests); PR opened. |
 | 2026-12-15 | Review follow-up (PR #27) | see git log | PR #27 merged and deployed. Its answer (a): hand-made links put back to waiting are listed in Matches, marked by hand (680 tests); own PR, since #27 was merged first. |
+| 2026-12-16 | Dates on roles, groups and eras | see git log | PR #28 merged and deployed. Roles, groups and eras take a day and month at each end (691 tests); PR opened. |
+| 2026-12-16 | Review follow-up (PR #29) | see git log | Answers (a) no, (b) yes: a record's date is offered for a role's or group's start or end (693 tests). |

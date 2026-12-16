@@ -11,6 +11,7 @@ export function Modal({ title, children, onClose, width = 380 }) {
       }}
     >
       <div
+        role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
         onMouseDown={(e) => e.stopPropagation()}
         style={{
           background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4,
