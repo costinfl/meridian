@@ -141,6 +141,29 @@ describe("your records on the Local lane", () => {
     expect((await screen.findByTestId("places-focus", {}, { timeout: 6000 })).textContent).toMatch(/Săhăteni/);
   }, 25000);
 
+  it("PR #37 review: a chip's double-click opens its records; people accepted for someone in the tree link to their Family panel", async () => {
+    await seed();
+    const ev = await import("../evidence/index.js");
+    const { storage } = await import("../storage/StorageService.js");
+    const snap = await ev.createEvidenceLibrary(storage).searchIndex.snapshot();
+    const child = snap.personas.find((p) => p.nameAsWritten === "Dumitru Hariton");
+    const [{ id }] = await storage.listProjects();
+    const project = await storage.loadProject(id);
+    const now = new Date().toISOString();
+    await storage.saveProject({ ...project, personaLinks: [{ id: "pl1", personId: "i1", personaId: child.id, status: "accepted", score: null, signals: null, method: "manual", rationale: "", decidedBy: "user", decidedAt: now, supersedesId: null, createdAt: now }] });
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    await waitFor(() => expect(within(screen.getByTestId("ctx-chips-local")).getByRole("button", { name: "Săhăteni" }).title).toMatch(/double-click for its records$/), { timeout: 6000 });
+    fireEvent.doubleClick(within(screen.getByTestId("ctx-chips-local")).getByRole("button", { name: "Săhăteni" }));
+    const dialog = await screen.findByRole("dialog", { name: "Records at Săhăteni" });
+    const links = within(dialog).getAllByTestId("records-person");
+    expect(links.map((b) => b.textContent)).toEqual(["Dumitru Hariton"]);   // only the persona accepted for someone; Ioan stays plain text
+    expect(within(dialog).getAllByTestId("records-others")[0].textContent).toBe("also in it: Ioan Hariton (father)");
+    fireEvent.click(links[0]);
+    await waitFor(() => expect(screen.getByRole("dialog", { name: "Family of Dumitru D. Hariton" })).toBeTruthy());
+    expect(screen.queryByRole("dialog", { name: "Records at Săhăteni" })).toBeNull();
+  }, 25000);
+
   it("← Back to the timeline from the filtered Places", async () => {
     await seed();
     const { default: App } = await import("../App.jsx");

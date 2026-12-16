@@ -111,6 +111,8 @@ function entryMaker(snapshot, personasOf) {
     return {
       recordId: rec.id, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || (year == null ? "no date" : String(year)), year, day,
       names: named.map((p) => p.nameAsWritten),
+      // who is in it, for links to the people of the tree they are accepted for (PR #37 review, b)
+      personas: people.filter((p) => p.nameAsWritten).map((p) => ({ id: p.id, name: p.nameAsWritten, role: p.role ?? "", principal: named.includes(p) })),
       others: [...new Set(people.filter((p) => !named.includes(p) && p.nameAsWritten).map((p) => `${p.nameAsWritten}${p.role ? ` (${p.role})` : ""}`))],
       residents: [], confirmed: true,
       open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null,

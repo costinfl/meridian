@@ -42,6 +42,7 @@ describe("Your records on the Local lane (recordMarks)", () => {
     const { lists } = recordMarksFor(s, CHIPS);
     expect(lists.sahateni.map((r) => `${r.year}:${r.recordId}:${r.confirmed}`)).toEqual(["1850:a:true", "1850:c:true", "1850:b:false", "1866:d:true", "null:f:false"]);
     expect(lists.sahateni[0].others).toEqual(["Iohannes (father)"]);
+    expect(lists.sahateni[0].personas.map((p) => `${p.name}:${p.role}:${p.principal}`)).toEqual(["Ştefan:child:true", "Iohannes:father:false"]);
     expect(lists.sahateni[4].when).toBe("baptism f");
   });
 

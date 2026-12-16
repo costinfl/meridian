@@ -13,7 +13,7 @@ const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
  * there but not linked yet, with Review in Places. Read-only (I7).
  * @param {{ label, data: { list, kinds, undated, unlinkedList }, onOpenPage, onReviewPlaces?, onClose }} props
  */
-export default function PlaceRecords({ label, data, onOpenPage, onReviewPlaces = null, onClose }) {
+export default function PlaceRecords({ label, data, onOpenPage, onReviewPlaces = null, onClose, personOf = null, onOpenPerson = null }) {
   const [kind, setKind] = useState(null);
   const { list, kinds, undated, unlinkedList } = data;
   const shown = kind ? list.filter((r) => r.kind === kind) : list;
@@ -32,7 +32,7 @@ export default function PlaceRecords({ label, data, onOpenPage, onReviewPlaces =
           </div>
         )}
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 360, overflowY: "auto", marginTop: 6 }}>
-          {shown.map((r) => <RecordRow key={r.recordId} r={r} showYear onOpenPage={onOpenPage} />)}
+          {shown.map((r) => <RecordRow key={r.recordId} r={r} showYear onOpenPage={onOpenPage} personOf={personOf} onOpenPerson={onOpenPerson} />)}
         </div>
         {unlinkedList.length > 0 && (
           <div data-testid="place-records-unlinked" style={{ marginTop: 10, paddingTop: 8, borderTop: `1px solid ${C.rule}` }}>
@@ -41,7 +41,7 @@ export default function PlaceRecords({ label, data, onOpenPage, onReviewPlaces =
               {onReviewPlaces && <button style={mini} onClick={onReviewPlaces} title="Open Evidence → Places on these texts: you link them there, source by source">Review in Places</button>}
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: 200, overflowY: "auto" }}>
-              {unlinkedList.map((r) => <RecordRow key={r.recordId} r={r} showYear onOpenPage={onOpenPage} />)}
+              {unlinkedList.map((r) => <RecordRow key={r.recordId} r={r} showYear onOpenPage={onOpenPage} personOf={personOf} onOpenPerson={onOpenPerson} />)}
             </div>
           </div>
         )}
