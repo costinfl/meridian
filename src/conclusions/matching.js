@@ -68,8 +68,12 @@ export function noteCandidates(project, subjects = []) {
   return { project: next, added };
 }
 
-/** Candidate links proposed by matching that are still waiting for a decision. */
-export const waitingMatches = (links) => links.filter((l) => l.method === MATCH_METHOD && l.status === "candidate");
+/**
+ * Candidate links waiting for a decision in Matches: those matching proposed, and links made by hand that were put
+ * Back to waiting (reviewer decision, 2026-12-15). Legacy-fact candidates wait in Legacy facts instead.
+ */
+export const MANUAL_METHOD = "manual";
+export const waitingMatches = (links) => links.filter((l) => (l.method === MATCH_METHOD || l.method === MANUAL_METHOD) && l.status === "candidate");
 export const openGroups = (project) => (project?.matchGroups ?? []).filter((g) => g.status === "open");
 
 /* ---------- user actions (Matches review, P9.T4). Each is a decision by the researcher (decidedBy required). ---------- */

@@ -215,4 +215,33 @@ describe("Matches is rechecked after Unlink and Back to waiting (reviewer decisi
     expect(links.find((l) => l.personId === pair.personId)).toMatchObject({ status: "candidate", method: "entity-resolution" });   // proposed for the right person
     expect(links.find((l) => l.personId === wrong.id)).toMatchObject({ status: "candidate", reopenedBy: "user" });                 // the undone link waits too
   });
+
+  it("a link made by hand and put back to waiting is listed among the proposals, marked by hand (reviewer decision, 2026-12-15)", async () => {
+    const { fx, project } = await setup();
+    const [pair] = (await runMatching({ library: fx.library, project })).result.proposals;
+    const person = project.people.find((x) => x.id !== pair.personId);
+    let p = addLink(project, { personId: person.id, personaId: pair.personaId }).project;   // by hand
+    p = decideLink(p, currentLinks(p)[0].id, "accepted", { decidedBy: "user" }).project;
+    expect(waitingMatches(currentLinks(p))).toHaveLength(0);
+    let latest = p;
+    function Spy() { const [proj, setProj] = useState(p); latest = proj; return <MatchesSection library={fx.library} project={proj} onProjectChange={(fn) => setProj((x) => fn(x))} />; }
+    render(<Spy />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+    fireEvent.click(within(screen.getByTestId("linked-list")).getByRole("button", { name: "Back to waiting" }));
+    await waitFor(() => expect(screen.getByTestId("matches-status").textContent).toMatch(/Rechecked:/), { timeout: 4000 });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+    expect(waitingMatches(currentLinks(latest)).some((l) => l.personId === person.id && l.method === "manual")).toBe(true);
+    // listed first, marked by hand, without a score
+    const first = screen.getAllByTestId("match-candidate")[0];
+    expect(within(first).getByTestId("by-hand").textContent).toBe("by hand →");
+    expect(within(first).queryByLabelText(/^score/)).toBeNull();
+    // a score band hides it; any score shows it again
+    fireEvent.change(screen.getByLabelText("Filter by score"), { target: { value: "0.9" } });
+    expect(screen.queryByTestId("by-hand")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Filter by score"), { target: { value: "" } });
+    // Accept links it again
+    fireEvent.click(within(screen.getAllByTestId("match-candidate")[0]).getByRole("button", { name: "Accept" }));
+    await waitFor(() => expect(currentLinks(latest).find((l) => l.personaId === pair.personaId && l.personId === person.id)?.status).toBe("accepted"));
+    expect(screen.queryByTestId("by-hand")).toBeNull();
+  });
 });
