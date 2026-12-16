@@ -321,6 +321,7 @@ function recordsHover(e, place) {
   return [
     `${e.label} · ${e.year}`,
     `your records${place ? ` at ${place}` : ""}${e.proposed ? ` · ${e.proposed} not yet confirmed` : ""}`,
+    (() => { const n = e.records.filter((r) => r.residents.length).length; return n ? `${n} because someone in ${n === 1 ? "it" : "them"} lived here` : ""; })(),
     names.length ? `${names.slice(0, 8).join(", ")}${names.length > 8 ? `, … and ${names.length - 8} more` : ""}` : "",
     "click to see them",
   ].filter(Boolean);
@@ -945,7 +946,7 @@ export default function App() {
                     <div data-testid={`ctx-chips-${lane.id}`} style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 2, maxHeight: 30, overflow: "hidden" }}>
                       {lane.chips.map((c) => (
                         <button key={c.key} onClick={() => toggleChip(lane.id, c.key)} aria-pressed={c.on}
-                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"} · click to ${c.on ? "fade" : "show"}`}
+                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"}${c.undated ? ` · ${c.undated} undated record${c.undated === 1 ? "" : "s"} of yours (no year to place ${c.undated === 1 ? "it" : "them"})` : ""} · click to ${c.on ? "fade" : "show"}`}
                           style={{ font: "600 9px Archivo, sans-serif", padding: "0 5px", borderRadius: 8, cursor: "pointer", lineHeight: "13px",
                             border: `1px solid ${c.on ? C.slate : C.rule}`, background: c.on ? hexA(C.slate, 0.12) : "transparent", color: c.on ? C.ink : C.inkSoft, textDecoration: c.on ? "none" : "line-through" }}>
                           {c.label}
@@ -1087,6 +1088,7 @@ export default function App() {
                 <div style={{ flex: 1, font: "500 12px Archivo, sans-serif", color: C.ink }}>
                   <div><b style={{ textTransform: "capitalize" }}>{r.kind}</b> · {r.when}</div>
                   {r.names.length > 0 && <div style={{ color: C.inkSoft }}>{r.names.join(", ")}</div>}
+                  {r.residents.length > 0 && <div style={{ color: C.inkSoft }}>lived here: {r.residents.join(", ")}</div>}
                   {!r.confirmed && <div style={{ font: "italic 500 11px Archivo, sans-serif", color: C.focus }}>place not yet confirmed</div>}
                 </div>
                 {r.open && (

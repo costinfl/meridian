@@ -173,7 +173,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
   }, [withRecords, chipsKey, recordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lanes = useMemo(() => buildLanes({
-    people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople, records: records.items,
+    people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople, records: records.items, undatedRecords: records.undated,
   }), [boardKey, shown, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople, records]); // eslint-disable-line react-hooks/exhaustive-deps
   return { lanes, source, resolved: shown ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
 }

@@ -50,6 +50,28 @@ describe("Your records on the Local lane (recordMarks)", () => {
     expect(recordMarksFor(s, []).items).toEqual([]);
   });
 
+  it("a record also counts where a person in it lived (a linked residence), once per place; undated ones are counted per place", () => {
+    const home = (id, personaId, placeId, extra = {}) => ({ id, property: "residence", subjectType: "persona", subjectId: personaId, originalValue: "Săhăteni", normalizedValue: { placeId }, status: "proposed", ...extra });
+    const s = snap({
+      records: [rec("d", "death", day(1866, 3, 26)), rec("e", "death", null), rec("g", "baptism", day(1850, 1, 2))],
+      personas: [{ id: "p1", recordId: "d", nameAsWritten: "Loti", role: "deceased" }, { id: "p2", recordId: "d", nameAsWritten: "Cristescu", role: "informant" },
+        { id: "p3", recordId: "e", nameAsWritten: "Ana", role: "deceased" }, { id: "p4", recordId: "g", nameAsWritten: "Ion", role: "child" }],
+      assertions: [place("x1", "d", "P2"), home("h1", "p1", "P1"), home("h2", "p2", "P1"), home("h3", "p3", "P1"), place("x4", "g", "P1"), home("h4", "p4", "P1"),
+        home("h5", "p2", "P3", { status: "rejected" })],
+      decisions: [{ assertionId: "h2", status: "confirmed" }, { assertionId: "x4", status: "confirmed" }],
+    });
+    const chips = [...CHIPS, { key: "craiova", placeId: "P2" }, { key: "other", placeId: "P3" }];
+    const { items, undated } = recordMarksFor(s, chips);
+    expect(items.map((i) => i.id)).toEqual(["rec:sahateni:1850", "rec:craiova:1866", "rec:sahateni:1866"]);
+    const lived = items.find((i) => i.id === "rec:sahateni:1866");
+    expect(lived.records[0]).toMatchObject({ recordId: "d", names: ["Loti"], residents: ["Loti", "Cristescu"], confirmed: true });
+    expect(items.find((i) => i.id === "rec:craiova:1866").records[0]).toMatchObject({ residents: [], confirmed: false });
+    // its own event place there: counted once, not as "lived here"
+    expect(items[0].records).toHaveLength(1);
+    expect(items[0].records[0]).toMatchObject({ residents: [], confirmed: true });
+    expect(undated).toEqual({ sahateni: 1 });
+  });
+
   it("the year is the Gregorian year: Julian 25 December 1850 falls in 1851", () => {
     const s = snap({ records: [rec("a", "baptism", day(1850, 12, 25, "julian"))], assertions: [place("x1", "a", "P1")] });
     expect(recordMarksFor(s, CHIPS).items[0].year).toBe(1851);
@@ -78,5 +100,8 @@ describe("Your records on the Local lane (recordMarks)", () => {
     expect(local.items.filter((i) => i.kind === "records").map((i) => i.id)).toEqual(["rec:sahateni:1850"]);
     const c = (l) => l.chips.find((x) => x.key === "sahateni").count;
     expect(c(local)).toBe(c(before) + 1);
+    const withUndated = buildLanes({ people, source: "builtin", records: items, undatedRecords: { sahateni: 3 } }).find((l) => l.id === "local");
+    expect(withUndated.chips.find((x) => x.key === "sahateni").undated).toBe(3);
+    expect(local.chips.find((x) => x.key === "sahateni").undated).toBeUndefined();
   });
 });
