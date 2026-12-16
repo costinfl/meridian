@@ -21,9 +21,11 @@ import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/ma
 // The Evidence page (its own page beside the timeline; loaded lazily from App.jsx; on unless the project turns it off).
 // Sections: Search, Documents (with the page workspace and the review queue), People (FAN and kinship, Phase 8), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
 export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null }) {
-  // initialOpen ({ copyId, pageId, regionId }) opens that page on its Records tab, as a record from Matches does
-  const [section, setSection] = useState(initialOpen ? "documents" : initialSection);
-  const [openAt, setOpenAt] = useState(() => (initialOpen ? { ...initialOpen, tab: "records", nonce: Date.now() } : null));   // a search hit to open in the page workspace
+  // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
+  // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
+  const placesFocus = initialOpen?.places ? initialOpen : null;
+  const [section, setSection] = useState(placesFocus ? "places" : initialOpen ? "documents" : initialSection);
+  const [openAt, setOpenAt] = useState(() => (initialOpen && !placesFocus ? { ...initialOpen, tab: "records", nonce: Date.now() } : null));   // a search hit to open in the page workspace
   // a hit with records opens the Records tab (on its box); a text-only hit opens the page's text
   const openHit = (h) => {
     const records = h.regionKind !== "page" || h.hasProposed || h.hasConfirmed || h.shownNames?.length;
@@ -126,7 +128,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {section === "search" && library && <SearchSection library={library} project={project} onOpen={openHit} />}
         {section === "matches" && library && <MatchesSection library={library} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
         {section === "people" && library && <PeopleSection library={library} project={project} onOpen={openRecord} />}
-        {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} />}
+        {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} />}
         {section === "documents" && library && <DocumentsSection storage={storage} library={library} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} />}
         {section === "ai" && library && storage?.getSetting && <><AiSettings storage={storage} /><TranskribusSettings storage={storage} /><GeoNamesSettings storage={storage} /><NameVariants library={library} /><DateConverter /></>}
         {section === "legacy" && (

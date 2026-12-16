@@ -946,7 +946,7 @@ export default function App() {
                     <div data-testid={`ctx-chips-${lane.id}`} style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 2, maxHeight: 30, overflow: "hidden" }}>
                       {lane.chips.map((c) => (
                         <button key={c.key} onClick={() => toggleChip(lane.id, c.key)} aria-pressed={c.on}
-                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"}${c.undated ? ` · ${c.undated} undated record${c.undated === 1 ? "" : "s"} of yours (no year to place ${c.undated === 1 ? "it" : "them"})` : ""} · click to ${c.on ? "fade" : "show"}`}
+                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"}${c.undated ? ` · ${c.undated} undated record${c.undated === 1 ? "" : "s"} of yours (no year to place ${c.undated === 1 ? "it" : "them"})` : ""}${c.unlinked ? ` · ${c.unlinked.count} of your records read here ${c.unlinked.count === 1 ? "is" : "are"} not linked (Evidence → Places)` : ""} · click to ${c.on ? "fade" : "show"}`}
                           style={{ font: "600 9px Archivo, sans-serif", padding: "0 5px", borderRadius: 8, cursor: "pointer", lineHeight: "13px",
                             border: `1px solid ${c.on ? C.slate : C.rule}`, background: c.on ? hexA(C.slate, 0.12) : "transparent", color: c.on ? C.ink : C.inkSoft, textDecoration: c.on ? "none" : "line-through" }}>
                           {c.label}
@@ -1185,7 +1185,8 @@ export default function App() {
       {placesOpen && project && (
         <PlacesPanel lanes={ctx.lanes} resolved={ctx.resolved} wikidata={ctx.wikidata} error={ctx.error} onClose={() => setPlacesOpen(false)}
           notablePeople={ctx.notablePeople} onToggleNotable={(on) => setCtxSetting("ctxNotablePeople", on)} onRefresh={ctx.refresh}
-          onChoose={(key, choice) => ctx.choose(key, choice)} />
+          onChoose={(key, choice) => ctx.choose(key, choice)}
+          onReviewPlaces={evidenceOn ? (chip) => { setPlacesOpen(false); setEvidenceOpen({ places: chip.unlinked.keys, placesLabel: chip.title || chip.label }); goTo("evidence"); } : null} />
       )}
 
       {/* family panel */}

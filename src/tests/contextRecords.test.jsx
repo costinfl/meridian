@@ -5,7 +5,10 @@ import { IDBFactory } from "fake-indexeddb";
 
 // Your records on the Local lane (reviewer's choices, 2026-12-16): a baptism read at Săhăteni, its place linked to the
 // gazetteer's Săhăteni, shows as a mark on the lane in Built-in only too; a click lists it and opens its page.
-async function seed() {
+// the storage singleton keeps its database for the whole file: seed it once
+let seeded = null;
+const seed = () => (seeded ??= seedLibrary());
+async function seedLibrary() {
   const ev = await import("../evidence/index.js");
   const { storage } = await import("../storage/StorageService.js");
   const { createProject, normalizeProject } = await import("../models/project.js");
@@ -25,7 +28,10 @@ async function seed() {
     { kind: "death", box: { x0: 0.05, y0: 0.45, x1: 0.95, y1: 0.6 }, eventDate: { asWritten: "3 Mai 1852", year: 1852, month: 5, day: 3 }, eventPlace: "Ploiești",
       personas: [{ key: "d", nameAsWritten: "Radu Hariton", role: "deceased", sex: "male", residence: "Săhăteni" }], relations: [], confidence: 0.9 },
     { kind: "marriage", box: { x0: 0.05, y0: 0.65, x1: 0.95, y1: 0.8 }, eventPlace: "Săhăteni",
-      personas: [{ key: "g", nameAsWritten: "Ion Popa", role: "groom", sex: "male" }], relations: [], confidence: 0.9 }] };
+      personas: [{ key: "g", nameAsWritten: "Ion Popa", role: "groom", sex: "male" }], relations: [], confidence: 0.9 },
+    // read as "com. Săhăteni" and never linked: not on the lane; the chip and the Places panel say so
+    { kind: "burial", box: { x0: 0.05, y0: 0.82, x1: 0.95, y1: 0.95 }, eventDate: { asWritten: "1855", year: 1855 }, eventPlace: "com. Săhăteni",
+      personas: [{ key: "d", nameAsWritten: "Maria Popa", role: "deceased", sex: "female" }], relations: [], confidence: 0.9 }] };
   await ev.writeRecords({ library, runId: run.id, regionId: wholePageRegion.id, records: ev.toEvidence(more), addAssertion: (i) => library.assertions.propose(i) });
   // suggested links (proposed, as automated code may make): a mark is hollow until you confirm them
   for (const a of await library.assertions.listByStatus("proposed")) {
@@ -41,7 +47,7 @@ async function seed() {
 describe("your records on the Local lane", () => {
   let widthGetter;
   beforeEach(() => {
-    global.indexedDB = new IDBFactory();
+    global.indexedDB ??= new IDBFactory();
     global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
     widthGetter = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
     Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1400 });
@@ -80,5 +86,24 @@ describe("your records on the Local lane", () => {
     fireEvent.click(within(row).getByRole("button", { name: "Open the page" }));
     await waitFor(() => expect(window.location.hash).toBe("#evidence"));
     await waitFor(() => expect(screen.getByRole("button", { name: /^Documents/ }).getAttribute("aria-current")).toBe("page"), { timeout: 6000 });
+  }, 20000);
+
+  it("records read at the place but not linked: the chip's hover, the Places panel, and Review in Places on those texts", async () => {
+    await seed();
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    await waitFor(() => expect(within(screen.getByTestId("ctx-chips-local")).getByRole("button", { name: "Săhăteni" }).title).toMatch(/1 of your records read here is not linked \(Evidence → Places\)/), { timeout: 6000 });
+    expect(screen.getAllByTestId("ctx-records")).toHaveLength(2);   // the 1855 burial is not drawn
+    fireEvent.click(screen.getByRole("button", { name: "Places" }));
+    const row = await screen.findByTestId("place-unlinked");
+    expect(row.textContent).toMatch(/1 of your records read as “com. Săhăteni” is not linked to this place/);
+    fireEvent.click(within(row).getByRole("button", { name: "Review in Places" }));
+    await waitFor(() => expect(window.location.hash).toBe("#evidence"));
+    const focus = await screen.findByTestId("places-focus", {}, { timeout: 6000 });
+    expect(focus.textContent).toMatch(/Showing the place texts of the timeline's Săhăteni/);
+    await waitFor(() => expect(screen.getAllByTestId("place-group").map((g) => g.querySelector("strong").textContent)).toEqual(["com. Săhăteni"]), { timeout: 6000 });
+    fireEvent.click(within(focus).getByRole("button", { name: "Show all" }));
+    await waitFor(() => expect(screen.getAllByTestId("place-group").length).toBeGreaterThan(1));
+    expect(screen.queryByTestId("places-focus")).toBeNull();
   }, 20000);
 });

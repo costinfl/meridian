@@ -37,7 +37,7 @@ function ChangePlace({ place, wikidata, onChoose }) {
 }
 
 /** @param {{ lanes, resolved, wikidata, error, onChoose: (placeKey, choice | "none") => void, onClose }} props */
-export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose, onClose, notablePeople = false, onToggleNotable, onRefresh }) {
+export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose, onClose, notablePeople = false, onToggleNotable, onRefresh, onReviewPlaces = null }) {
   const [refreshed, setRefreshed] = useState("");
   const [changing, setChanging] = useState(null);
   const local = lanes.find((l) => l.id === "local");
@@ -77,6 +77,12 @@ export default function PlacesPanel({ lanes, resolved, wikidata, error, onChoose
                   {wikidata && <button style={mini} onClick={() => setChanging(changing === c.key ? null : c.key)}>Change…</button>}
                   {r !== "none" && <button style={mini} onClick={() => onChoose(c.key, "none")} title="No Wikidata place: only your own and built-in events">None</button>}
                 </div>
+                {c.unlinked && (
+                  <div data-testid="place-unlinked" style={{ ...small, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline", marginTop: 2 }}>
+                    <span>{c.unlinked.count} of your records read as {c.unlinked.texts.map((t) => `“${t}”`).join(", ")} {c.unlinked.count === 1 ? "is" : "are"} not linked to this place, so {c.unlinked.count === 1 ? "it does" : "they do"} not show on the lane.</span>
+                    {onReviewPlaces && <button style={mini} onClick={() => onReviewPlaces(c)} title="Open Evidence → Places on these texts: you link them there, source by source">Review in Places</button>}
+                  </div>
+                )}
                 {changing === c.key && <ChangePlace place={c.title || c.label} wikidata={wikidata} onChoose={(choice) => { onChoose(c.key, choice); setChanging(null); }} />}
               </li>
             );

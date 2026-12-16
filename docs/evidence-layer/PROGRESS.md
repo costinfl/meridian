@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** small-places PR in review (PR #31 merged and deployed); waiting for the reviewer.
-- **Last updated:** 2026-12-16 (your records: where someone lived, undated records)
+- **Next action:** unlinked-records PR in review (PR #32 merged and deployed); waiting for the reviewer.
+- **Last updated:** 2026-12-16 (unlinked records hint)
 
 ## Phase overview
 
@@ -281,6 +281,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-16 | Lookup note on switch | Reviewer's choice after PR #30: switching **Context source** to **Built-in only** during a Wikidata look-up left *looking up… 0/3* in the Local header until a reload (a cut-short run never cleared its own status). `useContextLanes` now clears the status (and an old Wikidata error) whenever there is nothing to look up (built-in only, or nobody on the board), and when a run finds nothing pending | Noticed while retaking the screenshot for PR #30 | Leave it until a reload |
 | 2026-12-16 | Your records on the Local lane | Reviewer's choices after PR #31 (small places): the Local lane shows your records at each linked place, **one mark per place and year** (*2 baptisms, 1 marriage · your records*); a record counts when its current `event.place` reading is linked to the chip's gazetteer place, **confirmed or proposed** (proposed counted apart, the mark hollow), or when its `record.placeId` is that place; **no GeoNames nearby places** for now. Read from the library snapshot (no network, any context source), only with the evidence layer on | Wikidata knows little about villages; your registers do | One mark per record; confirmed only; nearby places from GeoNames |
 | 2026-12-16 | Records where someone lived; undated records | Reviewer's answers on PR #32: (a) yes, a record also counts at a place where a person in it lived (a current linked `residence` of one of its personas; once per place, as *lived here* in the list, confirmed when that residence is); (b) yes, a chip's hover counts your records there with no date (*1 undated record of yours*) | Review of PR #32 | (a) the event's place only; (b) leave undated records unseen |
+| 2026-12-16 | Unlinked records hint | Reviewer's choices after PR #32: records read at a Local chip's place but not linked to it are counted on the chip's hover and in its row of the timeline's Places panel. A place text counts when its core matches **any name** of the chip's gazetteer place (not a name two chips share); **Review in Places** opens Evidence → Places filtered to those texts, where linking stays the usual per-source user action; nothing is linked from the timeline (I6). Nothing new on the lane | Unlinked records were silently missing from the lane | The chip's own text only; a Link button on the timeline; a mark on the lane |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -355,6 +356,17 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Unlinked records hint report
+- **Built:** records read at a place of the Local lane but not linked to it no longer go unseen.
+  - *D1* `src/context/unlinkedRecords.js`: `unlinkedFor(collectPlaceTexts(snapshot, null), chips)` counts, per chip, the distinct records of place texts (event places, residences) not linked to any place whose core (`placeNameCore(placeKey(...))`, as `cleanPlaceText`) is the core of a name of the chip's place (`nameCores(places.namesOf(placeId))`), leaving out skipped texts and names two chips share.
+  - *D2* `useContextLanes` computes it beside the record marks (the gazetteer code loaded lazily, as before); `buildLanes({ unlinkedRecords })` puts `unlinked: { count, keys, texts }` on the chip.
+  - *D3* The chip's hover adds *N of your records read here are not linked (Evidence → Places)*; the Places panel row says which texts, with **Review in Places**: App opens Evidence with `initialOpen: { places: keys, placesLabel }`, `PlacesSection focusKeys` lists only those texts under *Showing the place texts of the timeline's Săhăteni* with **Show all**.
+- **IndexedDB:** no change. Read-only (I7); linking stays a user action (I6).
+- **Docs:** user guide (Context lanes, Places).
+- **Tests:** 707 → **712** (`unlinkedRecords.test.js`: name cores, a text by the chip's key, "com. X" and an old name, linked/skipped/shared left out, `buildLanes`; `contextRecords.test.jsx`: the chip's hover, the panel row, Review in Places filtered, Show all).
+- **Browser check:** sample project, Built-in only; one baptism read at "Săhăteni" (linked) and two records read at "com. Săhăteni" (not linked): one mark; the chip's hover and the panel said *2 … not linked*; **Review in Places** showed only "com. Săhăteni" with the suggestion Săhăteni; **Link all 2**; back on the timeline three marks and no hint. No page errors.
+- **Limitations:** only texts already in the library; a name in another script than its stored names (Cyrillic) matches only through the stored keys.
 
 ### Your records on the Local lane report
 - **Built:** the Local lane of a village now shows what you read in its registers.
@@ -996,3 +1008,4 @@ Template for each phase:
 | 2026-12-16 | Lookup note on switch | see git log | PR #30 merged and deployed. The look-up note clears when switching to Built-in only (699 tests); PR opened. |
 | 2026-12-16 | Your records on the Local lane | see git log | PR #31 merged and deployed. Records read at a linked place show on the Local lane, one mark a year (706 tests); PR opened. |
 | 2026-12-16 | Review follow-up (PR #32) | see git log | Answers (a) yes, (b) yes: records count where someone in them lived; undated records on the chip's hover (707 tests). |
+| 2026-12-16 | Unlinked records hint | see git log | PR #32 merged and deployed. Records read at a chip's place but not linked are counted on the chip and in Places, with Review in Places (712 tests); PR opened. |
