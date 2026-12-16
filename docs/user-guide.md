@@ -107,7 +107,7 @@ Each place or country is a **chip** in the lane's header; click it to fade its e
 
 **Refresh history** (in **Places**) looks everything up again on Wikidata instead of using what this device remembers, for example after Wikidata was corrected. Your place matches are kept.
 
-**Where the history comes from.** With **Wikidata + built-in** (the default), Meridian looks the places up on Wikidata: only place names and years are sent, never anything about your people. Answers are kept on this device for 30 days, so the second time is instant and works offline. The first look-up can take a minute or two (Wikidata is slow for big countries); events appear as they arrive, with "looking up… 3/14" in the Local header, and "partly offline" if Wikidata did not answer (it is tried again next time). **Built-in only (offline)** uses no network: the built-in Romanian history (Ploiești, Săhăteni, Romania, the world) and your own events.
+**Where the history comes from.** With **Wikidata + built-in** (the default), Meridian looks the places up on Wikidata: only place names and years are sent, never anything about your people. Answers are kept on this device for 30 days, so the second time is instant and works offline. The first look-up can take a minute or two (Wikidata is slow for big countries); events appear as they arrive, with "looking up… 3/14" in the Local header, and "partly offline" if Wikidata did not answer (it is tried again next time). **Built-in only (offline)** uses no network: the built-in Romanian history (Ploiești, Săhăteni, Romania, the world) and your own events. Switching to it during a look-up stops the look-up at once (answers still on their way are ignored); switching back starts it again.
 
 ## Editing: research mode
 

@@ -38,6 +38,8 @@ function Harness({ initial, wikidata, library = createEvidenceLibrary(freshStora
       <output data-testid="settings">{JSON.stringify({ placeLinks: project.settings.placeLinks, placeLinkAuto: project.settings.placeLinkAuto, contextPlaces: project.settings.contextPlaces })}</output>
       {Object.keys(ctx.resolved).map((k) => <button key={k} onClick={() => ctx.choose(k, ctx.resolved[k].placeId)}>{`confirm ${k}`}</button>)}
       <output data-testid="loading">{String(ctx.loading)}</output>
+      <output data-testid="ctx-error">{ctx.error}</output>
+      <button onClick={() => setProject((p) => ({ ...p, settings: { ...p.settings, ctxSource: p.settings.ctxSource === "builtin" ? "wikidata" : "builtin" } }))}>switch source</button>
     </div>
   );
 }
@@ -189,5 +191,37 @@ describe("Context lanes on the timeline (B3)", () => {
     await waitFor(() => expect(parseFloat(track().style.height)).toBe(71));
     fireEvent.doubleClick(handle);
     await waitFor(() => expect(parseFloat(track().style.height)).toBe(auto));
+  });
+});
+
+describe("Switching to Built-in only during a lookup (2026-12-16)", () => {
+  it("clears 'looking up…' at once; back on Wikidata, the lookups start again", async () => {
+    const wd = fakeWikidata();
+    let answer;
+    const search = wd.searchPlace;
+    wd.searchPlace = (t) => { wd.calls.push(["search-held", t]); return new Promise((r) => { answer = () => r(search(t)); }); };   // Wikidata busy
+    const initial = { ...createProject("T"), people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Cluj" }, death: { year: 1950 } }] };
+    render(<Harness initial={initial} wikidata={wd} />);
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("true"));
+    fireEvent.click(screen.getByRole("button", { name: "switch source" }));                 // Built-in only
+    await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
+    answer();                                                                                 // the late answer is ignored
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.getByTestId("loading").textContent).toBe("false");
+    expect(JSON.parse(screen.getByTestId("resolved").textContent)).toEqual({});
+    wd.searchPlace = search;
+    fireEvent.click(screen.getByRole("button", { name: "switch source" }));                 // back to Wikidata
+    await waitFor(() => expect(screen.getByTestId("lane-local").textContent).toMatch(/\[Cluj-Napoca\].*Cluj bombing@1/));
+    expect(screen.getByTestId("loading").textContent).toBe("false");
+  });
+
+  it("an old Wikidata error is not shown on Built-in only", async () => {
+    const wd = fakeWikidata();
+    wd.globalEvents = async () => { throw new Error("Wikidata answered 502"); };
+    const initial = { ...createProject("T"), people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Cluj" }, death: { year: 1950 } }] };
+    render(<Harness initial={initial} wikidata={wd} />);
+    await waitFor(() => expect(screen.getByTestId("ctx-error").textContent).toMatch(/Wikidata did not answer 1 lookup/));
+    fireEvent.click(screen.getByRole("button", { name: "switch source" }));
+    await waitFor(() => expect(screen.getByTestId("ctx-error").textContent).toBe(""));
   });
 });
