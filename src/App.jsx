@@ -240,7 +240,7 @@ function LaneResizer({ label, height, auto, onChange, onReset }) {
   );
 }
 
-function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpenOwn }) {
+function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpenOwn, onOpenRecords }) {
   const H = layout.height;
   // items come computed from the board (src/context/lanes.js): each with its opacity (there then / not / chip off);
   // your own context events are drawn in the focus colour and open in the editor
@@ -249,14 +249,17 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
   const points = lane.items.filter((i) => !(i.end && i.end > i.year));
   // labels only where they fit: your own events first, then the most notable (Wikidata sitelinks), then the rest;
   // a label that would overlap one already placed is left out (its dot stays, the label shows on hover)
+  // your records (src/context/recordMarks.js) come right after your own events
+  const isRecords = (e) => e.kind === "records";
+  const labelOf = (e) => (isRecords(e) ? `${e.label} · your records` : e.label);
   const labelled = useMemo(() => {
     if (!showLabels) return new Set();
     const order = points.filter((e) => visible(e.year, e.year) && e.opacity > 0.2)
-      .sort((a, b) => (b.own ? 1 : 0) - (a.own ? 1 : 0) || (b.opacity - a.opacity) || (b.links ?? (b.source === "builtin" ? 50 : 0)) - (a.links ?? (a.source === "builtin" ? 50 : 0)));
+      .sort((a, b) => (b.own ? 1 : 0) - (a.own ? 1 : 0) || (isRecords(b) ? 1 : 0) - (isRecords(a) ? 1 : 0) || (b.opacity - a.opacity) || (b.links ?? (b.source === "builtin" ? 50 : 0)) - (a.links ?? (a.source === "builtin" ? 50 : 0)));
     const taken = [];
     const out = new Set();
     for (const e of order) {
-      const x0 = x(e.year) + 6, x1 = x0 + 24 + e.label.length * 4.6;
+      const x0 = x(e.year) + 6, x1 = x0 + 24 + labelOf(e).length * 4.6;
       if (taken.some(([a, b]) => x0 < b + 6 && a < x1 + 6)) continue;
       taken.push([x0, x1]); out.add(e.id);
     }
@@ -277,7 +280,12 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
       ))}
       {points.filter((e) => visible(e.year, e.year)).map((e) => (
         <React.Fragment key={"e" + e.id}>
-          {e.kind === "person" ? (
+          {isRecords(e) ? (
+            <div data-testid="ctx-records" role="button" aria-label={`${e.label} in ${e.year}, your records`}
+              onMouseEnter={(ev) => onHover(ev, recordsHover(e, lane.chips.find((c) => c.key === e.chip)?.label))} onMouseLeave={onLeave}
+              onPointerDown={stopPD} onClick={(ev) => { ev.stopPropagation(); onLeave(); onOpenRecords?.(e, lane.chips.find((c) => c.key === e.chip)?.label ?? e.chip); }}
+              style={{ position: "absolute", left: x(e.year) - 4, top: H - 18, width: 8, height: 8, boxSizing: "border-box", border: `1.5px solid ${C.ink}`, background: e.proposed ? C.paperHi : C.ink, opacity: e.opacity, zIndex: 3, cursor: "pointer" }} />
+          ) : e.kind === "person" ? (
             <div data-testid="ctx-person" onMouseEnter={(ev) => onHover(ev, [e.label, "notable person of this place (Wikidata)"])} onMouseLeave={onLeave}
               style={{ position: "absolute", left: x(e.year) - 5, top: H - 22, font: "500 11px Archivo, sans-serif", lineHeight: "12px", color: C.rel[1], opacity: e.opacity, zIndex: 2 }}>☆</div>
           ) : (
@@ -287,7 +295,7 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
           )}
           {labelled.has(e.id) && (
             <div style={{ position: "absolute", left: x(e.year) + 6, top: H - 21, font: "500 9px Archivo, sans-serif", color: e.own ? C.focus : C.inkSoft, whiteSpace: "nowrap", opacity: e.opacity, pointerEvents: "none" }}>
-              <span style={{ font: "500 8.5px 'IBM Plex Mono', monospace", color: tone(e), marginRight: 3 }}>{e.year}</span>{e.label}
+              <span style={{ font: "500 8.5px 'IBM Plex Mono', monospace", color: tone(e), marginRight: 3 }}>{e.year}</span>{labelOf(e)}
             </div>
           )}
         </React.Fragment>
@@ -305,6 +313,18 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
       )}
     </React.Fragment>
   );
+}
+
+// the hover of a records mark: what, where, how sure, and some names
+function recordsHover(e, place) {
+  const names = e.records.flatMap((r) => r.names);
+  return [
+    `${e.label} · ${e.year}`,
+    `your records${place ? ` at ${place}` : ""}${e.proposed ? ` · ${e.proposed} not yet confirmed` : ""}`,
+    (() => { const n = e.records.filter((r) => r.residents.length).length; return n ? `${n} because someone in ${n === 1 ? "it" : "them"} lived here` : ""; })(),
+    names.length ? `${names.slice(0, 8).join(", ")}${names.length > 8 ? `, … and ${names.length - 8} more` : ""}` : "",
+    "click to see them",
+  ].filter(Boolean);
 }
 
 /* ---------------- main app ---------------- */
@@ -334,6 +354,8 @@ export default function App() {
   const [tooltip, setTooltip] = useState(null);
   const [draft, setDraft] = useState(null);
   const [itemModal, setItemModal] = useState(null);
+  const [recordsModal, setRecordsModal] = useState(null);   // { place, item }: your records at a place in one year
+  const [evidenceOpen, setEvidenceOpen] = useState(null);   // a page to open when the Evidence page next shows
   const [legendOpen, setLegendOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [addRelOpen, setAddRelOpen] = useState(false);
@@ -351,14 +373,14 @@ export default function App() {
   // the Evidence page is its own page beside the timeline, mirrored in the URL hash (#evidence) so reload and Back work
   const [page, setPage] = useState(() => (typeof window !== "undefined" && window.location.hash === "#evidence" ? "evidence" : "timeline"));
   useEffect(() => {
-    const onHash = () => setPage(window.location.hash === "#evidence" ? "evidence" : "timeline");
+    const onHash = () => { const ev = window.location.hash === "#evidence"; setPage(ev ? "evidence" : "timeline"); if (!ev) setEvidenceOpen(null); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const goTo = (next) => {
     if (next === page) return;
     if (next === "evidence") window.location.hash = "evidence";
-    else window.history.pushState(null, "", window.location.pathname + window.location.search);
+    else { window.history.pushState(null, "", window.location.pathname + window.location.search); setEvidenceOpen(null); }
     setPage(next);
   };
   const evidenceOn = isEvidenceEnabled(project);
@@ -390,7 +412,7 @@ export default function App() {
   const relatives = relativeIds.map((id) => byId[id]).filter(Boolean);
   // context lanes from the people on the board: their places, the countries at the time, the world (Wikidata, the
   // built-in sample and your own events)
-  const ctx = useContextLanes({ project, people: [focus, ...relatives], storage, updateProject });
+  const ctx = useContextLanes({ project, people: [focus, ...relatives], storage, updateProject, withRecords: evidenceOn, recordsKey: page });
   const ctxLanes = ctx.lanes.filter((l) => ctxOn[l.id]);
   // each lane's height: grows with its overlapping periods, or the height you dragged it to (settings.ctxLaneHeights)
   const ctxLayouts = Object.fromEntries(ctxLanes.map((l) => [l.id, laneLayout(l.items.filter((i) => i.end && i.end > i.year).map((i) => ({ ...i, start: i.year })), project?.settings?.ctxLaneHeights?.[l.id] ?? null)]));
@@ -865,7 +887,7 @@ export default function App() {
       {/* ------- evidence page (replaces the board while shown; the timeline keeps its state) ------- */}
       {evidenceOn && page === "evidence" && (
         <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
-          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} />
+          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} />
         </Suspense>
       )}
 
@@ -924,7 +946,7 @@ export default function App() {
                     <div data-testid={`ctx-chips-${lane.id}`} style={{ display: "flex", flexWrap: "wrap", gap: 3, marginTop: 2, maxHeight: 30, overflow: "hidden" }}>
                       {lane.chips.map((c) => (
                         <button key={c.key} onClick={() => toggleChip(lane.id, c.key)} aria-pressed={c.on}
-                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"} · click to ${c.on ? "fade" : "show"}`}
+                          title={`${c.title || c.label}${c.people.length ? ` · ${c.people.join(", ")}` : ""} · ${c.count} item${c.count === 1 ? "" : "s"}${c.undated ? ` · ${c.undated} undated record${c.undated === 1 ? "" : "s"} of yours (no year to place ${c.undated === 1 ? "it" : "them"})` : ""} · click to ${c.on ? "fade" : "show"}`}
                           style={{ font: "600 9px Archivo, sans-serif", padding: "0 5px", borderRadius: 8, cursor: "pointer", lineHeight: "13px",
                             border: `1px solid ${c.on ? C.slate : C.rule}`, background: c.on ? hexA(C.slate, 0.12) : "transparent", color: c.on ? C.ink : C.inkSoft, textDecoration: c.on ? "none" : "line-through" }}>
                           {c.label}
@@ -937,7 +959,8 @@ export default function App() {
               {track("ctx:" + lane.id, ctxLayouts[lane.id].height,
                 <ContextLane lane={lane} layout={ctxLayouts[lane.id]} x={x} ppy={view.ppy} viewRange={viewRange} onHover={showTip} onLeave={hideTip}
                   onOpenOwn={(it) => openItem({ kind: it.end && it.end > it.year ? "ctxPeriod" : "ctxEvent", laneKey: "ctx:" + lane.id, laneId: lane.id, scopes: ctxScopes(lane.id),
-                    item: { ...it, start: it.year, end: it.end ?? it.year } })} />
+                    item: { ...it, start: it.year, end: it.end ?? it.year } })}
+                  onOpenRecords={(item, place) => setRecordsModal({ item, place })} />
               )}
               <LaneResizer label={lane.label} height={ctxLayouts[lane.id].height} auto={ctxLayouts[lane.id].auto}
                 onChange={(h) => setCtxSetting("ctxLaneHeights", (m = {}) => ({ ...m, [lane.id]: h }))}
@@ -1054,6 +1077,30 @@ export default function App() {
             <div key={i} style={{ font: i === 0 ? "600 11.5px Archivo, sans-serif" : "400 10.5px 'IBM Plex Mono', monospace", opacity: i === 0 ? 1 : 0.8 }}>{l}</div>
           ))}
         </div>
+      )}
+
+      {/* your records at a place in one year (the Local lane's records marks) */}
+      {recordsModal && (
+        <Modal title={`Your records · ${recordsModal.place} · ${recordsModal.item.year}`} onClose={() => setRecordsModal(null)} width={440}>
+          <div data-testid="records-list" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {recordsModal.item.records.map((r) => (
+              <div key={r.recordId} data-testid="records-row" style={{ display: "flex", alignItems: "flex-start", gap: 10, borderBottom: `1px solid ${C.rule}`, paddingBottom: 6 }}>
+                <div style={{ flex: 1, font: "500 12px Archivo, sans-serif", color: C.ink }}>
+                  <div><b style={{ textTransform: "capitalize" }}>{r.kind}</b> · {r.when}</div>
+                  {r.names.length > 0 && <div style={{ color: C.inkSoft }}>{r.names.join(", ")}</div>}
+                  {r.residents.length > 0 && <div style={{ color: C.inkSoft }}>lived here: {r.residents.join(", ")}</div>}
+                  {!r.confirmed && <div style={{ font: "italic 500 11px Archivo, sans-serif", color: C.focus }}>place not yet confirmed</div>}
+                </div>
+                {r.open && (
+                  <button style={btnStyle(false)} onClick={() => { setEvidenceOpen(r.open); setRecordsModal(null); goTo("evidence"); }}>Open the page</button>
+                )}
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 12 }}>
+            <button style={btnStyle(false)} onClick={() => setRecordsModal(null)}>Close</button>
+          </div>
+        </Modal>
       )}
 
       {/* item modal — create / edit / view */}

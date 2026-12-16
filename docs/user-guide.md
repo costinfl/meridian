@@ -103,6 +103,8 @@ Each place or country is a **chip** in the lane's header; click it to fade its e
 
 **Places** (in the Local header) shows how each place was matched on Wikidata and the countries it belonged to; **Change…** picks another match, **None** keeps it off Wikidata. A place found automatically is a suggestion: **Confirm** makes it yours (matching then uses it too). The places go into your place list (**Evidence → Places**), shared with your records. In research mode, click a context lane to add **your own context event** (or drag for a period) and choose its place or country; your events are drawn in the focus colour.
 
+**Your records.** With the evidence layer on, the Local lane also shows what you read in the registers of its places: one small square a year, *1850 · 2 baptisms, 1 marriage · your records*. A record counts when its place (as read) is linked to the chip's place in your place list (**Evidence → Places**), and also where someone in it lived (a linked residence: a death registered in Ploiești of a man living at Săhăteni shows at Săhăteni too, with *lived here: …* in the list). A record whose place link is still a suggestion counts too, but the square is hollow until you confirm it (hover says *1 not yet confirmed*). Records with no date cannot be placed on a year; the chip's hover counts them (*1 undated record of yours*). Hover a square for the names; click to list the records, and **Open the page** to go to the record on its page in Evidence. This works in **Built-in only** too: nothing is looked up.
+
 **Notable people.** In **Places**, tick **Show notable people of these places** to see people born or who died in the places on the board, as a ☆ at their birth (hover for the name and years). It is off by default and looked up only while it is on; the first time can take a couple of minutes for a large town.
 
 **Refresh history** (in **Places**) looks everything up again on Wikidata instead of using what this device remembers, for example after Wikidata was corrected. Your place matches are kept.
@@ -447,7 +449,7 @@ With the evidence layer on, the editor of a birth, death, event, role or group s
 
 ## Limits you should know about
 
-- **Wikidata knows little about small places.** The Local lane of a village may show only what you add yourself and notable things founded nearby.
+- **Wikidata knows little about small places.** The Local lane of a village may show only your records from its registers (when their places are linked), what you add yourself, and notable things founded nearby.
 - **One browser, one device.** There is no sync. Move data with bundles.
 - **Desktop only.** The board needs a mouse or trackpad and a wide window.
 

@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 8 — Graph projection
 - **Phase status:** in progress  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** lookup-note PR in review (PR #30 merged and deployed); waiting for the reviewer.
-- **Last updated:** 2026-12-16 (lookup note cleared on Built-in only)
+- **Next action:** small-places PR in review (PR #31 merged and deployed); waiting for the reviewer.
+- **Last updated:** 2026-12-16 (your records: where someone lived, undated records)
 
 ## Phase overview
 
@@ -279,6 +279,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-16 | Era labels in their own row | Reviewer's choice after PR #29: era names move from the board's background (under the lanes, where a context item over a name took its click) to an **Eras** row above the context lanes (`src/eraLabels.js`); a name stays at the left edge while its era began before the view, overlapping names take another row; the bands still shade the whole board | Noticed in the PR #29 browser check | Raise the names above the lanes (they would then cover context items) |
 | 2026-12-16 | Refresh the timeline screenshot | Reviewer's answer (a) on PR #30: `docs/images/timeline.png` (user guide and README) retaken with the Eras row, same framing as before (sample project, built-in context, 1440×800, crosshair at 1918) | Review of PR #30 | Keep the old screenshot |
 | 2026-12-16 | Lookup note on switch | Reviewer's choice after PR #30: switching **Context source** to **Built-in only** during a Wikidata look-up left *looking up… 0/3* in the Local header until a reload (a cut-short run never cleared its own status). `useContextLanes` now clears the status (and an old Wikidata error) whenever there is nothing to look up (built-in only, or nobody on the board), and when a run finds nothing pending | Noticed while retaking the screenshot for PR #30 | Leave it until a reload |
+| 2026-12-16 | Your records on the Local lane | Reviewer's choices after PR #31 (small places): the Local lane shows your records at each linked place, **one mark per place and year** (*2 baptisms, 1 marriage · your records*); a record counts when its current `event.place` reading is linked to the chip's gazetteer place, **confirmed or proposed** (proposed counted apart, the mark hollow), or when its `record.placeId` is that place; **no GeoNames nearby places** for now. Read from the library snapshot (no network, any context source), only with the evidence layer on | Wikidata knows little about villages; your registers do | One mark per record; confirmed only; nearby places from GeoNames |
+| 2026-12-16 | Records where someone lived; undated records | Reviewer's answers on PR #32: (a) yes, a record also counts at a place where a person in it lived (a current linked `residence` of one of its personas; once per place, as *lived here* in the list, confirmed when that residence is); (b) yes, a chip's hover counts your records there with no date (*1 undated record of yours*) | Review of PR #32 | (a) the event's place only; (b) leave undated records unseen |
 | 2026-12-15 | CI npm pin | CI installs `npm@12` instead of `npm@latest` (both jobs); the development guide says the same. Supersedes the answer to Open question 6 (install the latest npm): a new npm major can require a newer Node than the runner has, as npm 12 did with Node 20 in November (every deploy failed 2–6 November). npm 12.2.3 runs `npm ci` on the lockfile unchanged | Reviewer's choice after the PR #24 investigation | Keep `npm@latest`; drop the step (npm 10 bundled with Node 22 cannot read the lockfile) |
 | 2026-12-15 | Delete a person review | Reviewer answers on PR #25: (a) the Undo notice stays until something else changes in the project (a pan or zoom, and the deletion's own recheck, do not count) or it is closed; (b) yes, recheck Matches in full after a deletion that freed record links | Reviewer answers on PR #25 | Undo for 10 s; Recheck everything by hand |
 | 2026-12-15 | Delete a person start | Reviewer decisions: deleting asks for confirmation naming what goes, then offers Undo for a short while (10 s); record links of the deleted person go back to waiting (superseded with *Person deleted*, history kept; proposals rejected only because of an accepted link come back). The library is not touched | Reviewer answers 2026-12-15 | A bin with Restore; confirmation only; links rejected |
@@ -353,6 +355,19 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Your records on the Local lane report
+- **Built:** the Local lane of a village now shows what you read in its registers.
+  - *D1* `src/context/recordMarks.js`: `recordMarksFor(snapshot, chips)` groups the records of each linked chip's place by Gregorian year (from `event.earliestDay`), with the kinds counted (`countLabel`), the principal names (child, groom and bride, deceased, subject, head; else the first persona), confirmed or not, and the page to open (`{ copyId, pageId, regionId }`). Rejected and superseded readings are left out; undated records are counted apart.
+  - *D2* `useContextLanes({ withRecords, recordsKey })` reads `library.searchIndex.snapshot()` when the linked places change and when App's page changes (coming back from Evidence); `buildLanes({ records })` adds them to their Local chip (counted, faded like other items).
+  - *D3* `ContextLane` draws a small square (hollow while any record's place is only proposed), labelled after your own events; hover: year, place, *N not yet confirmed*, up to 8 names. A click opens *Your records · Săhăteni · 1850* with **Open the page**, which opens the Evidence page on that record (`EvidencePage initialOpen`, Records tab).
+- **IndexedDB:** no change. Read-only projection (I7).
+- **Docs:** user guide (Context lanes: *Your records*; the small-places Limit reworded), evidence model (place links).
+- **Tests:** 699 → **706** (`recordMarks.test.js`: grouping, plurals, proposed vs confirmed, superseded and rejected left out, the Julian year boundary, a linked record of the 1866 page, `buildLanes`; `contextRecords.test.jsx`: the mark in Built-in only, hover, the list, Open the page).
+- **Browser check:** sample project, Built-in only; a 1850 baptism read at Săhăteni with a proposed link: a hollow square *1850 1 baptism · your records*, hover *1 not yet confirmed · Dumitru Hariton*; after confirming the link, solid; the click listed it and **Open the page** opened the record in Evidence. No page errors.
+- **Questions for the reviewer:** **Answered 2026-12-16:** (a) yes, count a record where someone in it lived; (b) yes, show undated records on the chip's hover.
+- **Review follow-up:** `recordMarksFor` also reads current, linked `residence` assertions of personas: a record counts at each such place once (not again where its event is), with `residents` (*lived here: Radu Hariton* in the list, *1 because someone in it lived here* in the hover), confirmed when one of those residences is. Undated records are counted for every place they count at; `buildLanes({ undatedRecords })` puts the count on the chip (`undated`) and its hover says *N undated records of yours (no year to place them)*. In the browser: a 1852 death in Ploiești of a man living at Săhăteni showed on Săhăteni's lane; an undated Săhăteni marriage showed on the chip's hover. Tests 706 → **707**.
+- **Limitations:** birth and death places of personas are not counted; nearby places (GeoNames) not counted.
 
 ### Dates on roles, groups and eras report
 - **Built:** each end of a role, group or era may have a day and month, in its own calendar; the board draws the range from the start of its first day (or month) to the end of its last.
@@ -979,3 +994,5 @@ Template for each phase:
 | 2026-12-16 | Era labels | see git log | PR #29 merged and deployed. Era names in their own row, clickable (697 tests; the board test's waits lengthened after one slow cold run); PR opened. |
 | 2026-12-16 | Review follow-up (PR #30) | see git log | Answer (a) yes: the timeline screenshot retaken with the Eras row. |
 | 2026-12-16 | Lookup note on switch | see git log | PR #30 merged and deployed. The look-up note clears when switching to Built-in only (699 tests); PR opened. |
+| 2026-12-16 | Your records on the Local lane | see git log | PR #31 merged and deployed. Records read at a linked place show on the Local lane, one mark a year (706 tests); PR opened. |
+| 2026-12-16 | Review follow-up (PR #32) | see git log | Answers (a) yes, (b) yes: records count where someone in them lived; undated records on the chip's hover (707 tests). |

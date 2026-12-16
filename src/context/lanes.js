@@ -94,7 +94,7 @@ const presentIn = (spans, item) => spans.some((s) => overlaps(item, s.from, s.to
  * @param {string} a.source        "wikidata" | "builtin"
  * @returns {{ id, label, sub, chips: [{ key, label, people, on, count }], items: [...], empty }[]}
  */
-export function buildLanes({ people, resolved = {}, histories = {}, fetched = {}, own = [], filters = {}, source = "wikidata", notablePeople = false, thisYear = THIS_YEAR }) {
+export function buildLanes({ people, resolved = {}, histories = {}, fetched = {}, own = [], filters = {}, source = "wikidata", notablePeople = false, records = [], undatedRecords = {}, thisYear = THIS_YEAR }) {
   const board = people.filter(Boolean);
   const names = Object.fromEntries(board.map((p) => [p.id, firstName(p)]));
   const { local, national } = chipsOfBoard(board, { resolved, histories, thisYear });
@@ -138,8 +138,11 @@ export function buildLanes({ people, resolved = {}, histories = {}, fetched = {}
       }
       for (const e of BUILTIN.local.filter((x) => x.chip === c.key)) raw.push(e);
     }
+    // your records at the chip's place, one mark a year (src/context/recordMarks.js); no network, any source
+    for (const e of records) if (local.has(e.chip)) raw.push(e);
     for (const e of own.filter((x) => x.lane === "local")) raw.push({ ...e, own: true, end: e.end ?? null });
     const items = finish("local", chips, raw, (chip) => local.get(chip)?.spans ?? []);
+    for (const c of chips) if (undatedRecords[c.key]) c.undated = undatedRecords[c.key];   // your records with no date to place them
     lanes.push({ id: "local", label: "Local", sub: chips.map((c) => c.label).join(" · "), chips, items, empty: !chips.length });
   }
   // national
