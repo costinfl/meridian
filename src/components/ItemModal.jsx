@@ -218,6 +218,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     <Suspense fallback={null}>
       <FactEvidence storage={storage} fact={descriptor.item} defaultQuery={evidence.defaultQuery}
         onUseDate={mode === "edit" && DATED.has(kind) ? (d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: factDateFields(d) }) : null}
+        onUseRangeDate={mode === "edit" && DATED_RANGE.has(kind) ? (which, d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: rangeEndFields(which, d) }) : null}
         onAttach={mode === "edit" ? (assertionId) => evidence.onAttach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionId }) : null} />
     </Suspense>
   ) : null;

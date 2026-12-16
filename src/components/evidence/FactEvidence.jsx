@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { createEvidenceLibrary } from "../../evidence/index.js";
-import { factEvidence, searchConfirmedEvidence, dateOfferFor } from "../../conclusions/factEvidence.js";
+import { factEvidence, searchConfirmedEvidence, dateOfferFor, rangeDateOffersFor } from "../../conclusions/factEvidence.js";
 import { propertyLabel } from "./RecordsTab.jsx";
 import { PageCrop } from "./AssertionReview.jsx";
 import LatinHint from "./LatinHint.jsx";
@@ -56,7 +56,9 @@ function Row({ library, p, action }) {
 }
 
 /** @param {{ storage, fact, defaultQuery?: string, onAttach: (assertionId) => Promise<void> }} props */
-export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null }) {
+// onUseDate(date): a birth, death or event takes a record's day and month; onUseRangeDate(which, date): a role or group
+// takes it for its start or its end (PR #29 review, b)
+export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null, onUseRangeDate = null }) {
   const [library] = useState(() => createEvidenceLibrary(storage));
   const [ids, setIds] = useState(() => fact?.assertionIds ?? []);
   const [items, setItems] = useState(null);
@@ -77,6 +79,9 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
 
   // a record attached to a year-only fact may give its day and month: offered, applied only on a click
   const offer = onUseDate && items ? dateOfferFor({ fact, assertions: items.map((p) => p.assertion) }) : null;
+  // for a range: one line per date the records give, with a button for each end it fits
+  const rangeOffers = onUseRangeDate && items ? rangeDateOffersFor({ item: fact, assertions: items.map((p) => p.assertion) }) : [];
+  const byText = [...new Set(rangeOffers.map((o) => o.text))].map((text) => rangeOffers.filter((o) => o.text === text));
 
   return (
     <div data-testid="fact-evidence" style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.rule}` }}>
@@ -90,6 +95,16 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
           <button style={mini} onClick={() => onUseDate({ year: offer.year, month: offer.month, day: offer.day, calendar: offer.calendar })}>Use the record's date</button>
         </div>
       )}
+      {byText.map((group) => (
+        <div key={group[0].text} data-testid="date-offer" style={{ ...small, color: C.ink, marginTop: 6, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span>The record gives the date <strong>{group[0].text}</strong>.</span>
+          {group.map((o) => (
+            <button key={o.which} style={mini} onClick={() => onUseRangeDate(o.which, { year: o.year, month: o.month, day: o.day, calendar: o.calendar })}>
+              {o.which === "start" ? "Use it for the start" : "Use it for the end"}
+            </button>
+          ))}
+        </div>
+      ))}
       {onAttach && (
         <div style={{ marginTop: 8 }}>
           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
