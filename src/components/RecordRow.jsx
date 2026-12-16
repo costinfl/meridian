@@ -16,9 +16,14 @@ const small = { ...btnStyle(false), padding: "1px 6px", fontSize: 11 };
 // personOf(personaId) → { id, name } | null and onOpenPerson(id): the people of the record accepted for someone in the
 // tree are links to their Family panel (place lists; PR #37 review, b)
 export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null,
-  personOf = null, onOpenPerson = null }) {
+  personOf = null, onOpenPerson = null, onAddFact = null }) {
   const [choosing, setChoosing] = useState(false);
   const [detached, setDetached] = useState(null);   // { uf } just detached, or { error }
+  // "Add Birth from this record" (reviewer's choices, 2026-12-16): onAddFact(entry) → { text, undo }
+  const [added, setAdded] = useState(null);
+  const offer = research && person && onAddFact && !r.waiting && !added ? r.addOffer : null;
+  const doAdd = async () => { try { setAdded(await onAddFact(r)); } catch (e) { setAdded({ error: `Not added: ${e.message}` }); } };
+  const doUndoAdd = () => { try { added.undo(); setAdded({ text: "Undone. The record's values stay confirmed.", done: true }); } catch (e) { setAdded({ error: e.message }); } };
   const detachable = research && person && onDetach && !r.waiting ? (r.usedFacts ?? []).filter((uf) => uf.assertionIds?.length) : [];
   const doDetach = async (uf) => { try { await onDetach(uf); setDetached({ uf }); } catch (e) { setDetached({ error: `Not detached: ${e.message}` }); } };
   const doUndo = async () => { const { uf } = detached; setDetached(null); try { await onUndoDetach(uf); } catch (e) { setDetached({ error: `Not attached: ${e.message}` }); } };
@@ -61,6 +66,17 @@ export default function RecordRow({ r, person = null, year = null, research = fa
           <div role="status" data-testid="records-detached" style={{ ...note, color: detached.error ? C.focus : C.ink, display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
             <span>{detached.error ?? `Detached from ${detached.uf.label}. The fact's own values are unchanged.`}</span>
             {detached.uf && onUndoDetach && <button style={small} onClick={doUndo}>Undo</button>}
+          </div>
+        )}
+        {offer && (
+          <button style={{ ...small, marginTop: 4, alignSelf: "flex-start" }} onClick={doAdd}
+            title={`Adds ${offer.label} (${offer.year}${offer.place ? `, ${offer.place}` : ""}) to ${displayName(person)}, with this record's date and place as its evidence${offer.needsConfirm ? "; confirms them too" : ""}`}>
+            {offer.needsConfirm ? `Confirm and add ${offer.label}` : `Add ${offer.label} from this record`}</button>
+        )}
+        {added && (
+          <div role="status" data-testid="records-added" style={{ ...note, color: added.error ? C.focus : C.ink, display: "flex", gap: 6, alignItems: "center", marginTop: 4, flexWrap: "wrap" }}>
+            <span>{added.error ?? added.text}</span>
+            {added.undo && !added.done && <button style={small} onClick={doUndoAdd}>Undo</button>}
           </div>
         )}
         {canUse && (choosing ? (

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { personRecordsFor, factsOf, factChoicesFor } from "../conclusions/personRecords.js";
+import { personRecordsFor, factsOf, factChoicesFor, recordFactOffer } from "../conclusions/personRecords.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
 
 const day = (y, m, d, cal = "gregorian") => toJdn(y, m, d, cal);
@@ -96,5 +96,34 @@ describe("records on a person's lane (personRecords)", () => {
     const out = personRecordsFor(snap, p, ["i1"]);
     expect(out.i1.list[0].onceUsed).toEqual(["Death"]);   // Birth: still evidence for it (a-date is on the birth)
     expect(out.i1.list[1].onceUsed).toEqual([]);
+  });
+
+  it("recordFactOffer (reviewer's choices, 2026-12-16): the missing fact a record can add, by kind and role", () => {
+    const date = (y, m, d, status = "confirmed") => ({ id: "d1", status, normalizedValue: { earliestDay: day(y, m, d), latestDay: day(y, m, d), precision: "day", calendar: "gregorian" } });
+    const place = { id: "p1", status: "proposed", originalValue: "Săhăteni" };
+    const none = { id: "x", events: [] }, born = { id: "y", birth: { year: 1850 }, death: { year: 1900 }, events: [{ type: "marriage", year: 1876 }] };
+    expect(recordFactOffer(none, { kind: "baptism", roles: ["child"], year: 1850, date: date(1850, 3, 12), place })).toEqual({
+      factKind: "birth", label: "Birth", kind: "baptism", year: 1850, date: { month: 3, day: 12, calendar: "gregorian" }, place: "Săhăteni", assertionIds: ["d1", "p1"], needsConfirm: true });
+    expect(recordFactOffer(born, { kind: "baptism", roles: ["child"], year: 1850 })).toBeNull();            // has a birth
+    expect(recordFactOffer(none, { kind: "baptism", roles: ["godparent"], year: 1850 })).toBeNull();        // not theirs
+    expect(recordFactOffer(none, { kind: "burial", roles: ["deceased"], year: 1900, date: date(1900, 1, 2) })).toMatchObject({ factKind: "death", needsConfirm: false });
+    expect(recordFactOffer(none, { kind: "marriage", roles: ["groom"], year: 1876 })).toMatchObject({ factKind: "event", label: "Marriage", date: null, place: "", assertionIds: [] });
+    expect(recordFactOffer(born, { kind: "marriage", roles: ["bride"], year: 1877 })).toBeNull();          // a marriage within a year
+    expect(recordFactOffer(born, { kind: "marriage", roles: ["bride"], year: 1880 })).toMatchObject({ label: "Marriage" });
+    expect(recordFactOffer(none, { kind: "marriage", roles: ["witness"], year: 1876 })).toBeNull();
+    expect(recordFactOffer(none, { kind: "census", roles: ["head"], year: 1838 })).toMatchObject({ factKind: "event", label: "Census", kind: "census" });
+    expect(recordFactOffer(none, { kind: "baptism", roles: ["child"], year: null })).toBeNull();            // undated
+  });
+
+  it("personRecordsFor: addOffer on records not used yet, from the record's current readings", () => {
+    const s2 = { ...snap, assertions: [...snap.assertions, { id: "pl", subjectType: "record", subjectId: "bap", property: "event.place", originalValue: "Săhăteni", status: "proposed" },
+      { id: "pl0", subjectType: "record", subjectId: "bap", property: "event.place", originalValue: "Sahateni", status: "proposed" }].map((a) => (a.id === "pl" ? { ...a, supersedesId: "pl0" } : a)) };
+    const p2 = { ...project, personaLinks: [...project.personaLinks, link("l10", "i2", "c1")] };
+    const out = personRecordsFor(s2, p2, ["i1", "i2"]);
+    // i1: every dated record is used or not theirs to add from; the census is undated
+    expect(out.i1.list.map((e) => `${e.kind}:${e.role}:${e.addOffer?.label ?? "-"}`)).toEqual([
+      "baptism:child:-", "baptism:godparent:-", "baptism:father:-", "marriage:witness:-", "census:head:-"]);
+    // i2 has no birth: the baptism where they are the child offers it, with its current place reading (not the superseded one)
+    expect(out.i2.list[0].addOffer).toMatchObject({ factKind: "birth", label: "Birth", year: 1850, place: "Săhăteni", assertionIds: ["a-date", "pl"] });
   });
 });

@@ -57,7 +57,7 @@ export function describeDeletion(s) {
 // records = usePersonRecords(…)[personId] with the evidence layer on (null: no Records section); research: waiting
 // records and "Use for a fact…" (records in the Family panel, reviewer's choices 2026-12-16)
 /** Every record linked to the person, by date (undated last); research mode adds those waiting in Matches. */
-function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDetach, onUndoDetach, focus = false }) {
+function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDetach, onUndoDetach, onAddFact, focus = false }) {
   // opened from a lane's "Show all records…" (PR #35 review, a): bring the section into view
   const ref = useRef(null);
   useEffect(() => { if (focus) ref.current?.scrollIntoView?.({ block: "start" }); }, [focus]);
@@ -66,7 +66,7 @@ function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDe
   const unused = list.filter((r) => !r.used.length);
   const waiting = research ? records?.waitingList ?? [] : [];
   const shown = onlyUnused ? unused : list;
-  const row = (r) => <RecordRow key={r.recordId} r={r} person={person} research={research} showYear onOpenPage={onOpenPage} onUseFact={onUseFact} onDetach={onDetach} onUndoDetach={onUndoDetach} />;
+  const row = (r) => <RecordRow key={r.recordId} r={r} person={person} research={research} showYear onOpenPage={onOpenPage} onUseFact={onUseFact} onDetach={onDetach} onUndoDetach={onUndoDetach} onAddFact={onAddFact} />;
   return (
     <div ref={ref} data-testid="panel-records" style={{ marginTop: 10, paddingTop: 8, borderTop: `1px solid ${C.rule}` }}>
       <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", marginBottom: 6 }}>
@@ -95,7 +95,7 @@ function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDe
   );
 }
 
-export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null }) {
+export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null, onAddFact = null }) {
   const fam = useMemo(() => familyOf(project, personId), [project, personId]);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -156,7 +156,7 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
             onPick={(pick) => withPick(pick, "U", (p, id) => addChild(p, personId, id))} />
         </div>
 
-        {records !== undefined && <RecordsSection focus={focus === "records"} records={records} person={fam.person} research={research} onOpenPage={onOpenPage} onUseFact={onUseFact} onDetach={onDetach} onUndoDetach={onUndoDetach} />}
+        {records !== undefined && <RecordsSection focus={focus === "records"} records={records} person={fam.person} research={research} onOpenPage={onOpenPage} onUseFact={onUseFact} onDetach={onDetach} onUndoDetach={onUndoDetach} onAddFact={onAddFact} />}
 
         {error && <div role="alert" style={{ ...small, color: C.focus }}>{error}</div>}
         <div style={{ ...small, marginTop: 8 }}>

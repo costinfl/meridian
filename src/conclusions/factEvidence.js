@@ -7,7 +7,8 @@ import { factDateOf, formatFactDate, rangeEnd, rangeEndFields, checkRange } from
 // "<personId>#death", or "<personId>#<event|period|group>:<factId>".
 
 import { FACT_KINDS, ARRAY_OF, factRefOf, factOf, isEntryOf } from "./attachedEvidence.js";
-export { FACT_KINDS, factRefOf, detachableIds, detachedEvidenceOf, detachFromProject } from "./attachedEvidence.js";
+export { FACT_KINDS, factRefOf, detachableIds, detachedEvidenceOf, detachFromProject, preciseDateOf } from "./attachedEvidence.js";
+import { preciseDateOf } from "./attachedEvidence.js";
 
 /** Where an assertion was read: { assertion, subject (persona or record), record, region, page, copy, source }. */
 export async function provenanceOf(library, assertion) {
@@ -77,16 +78,6 @@ export async function attachAssertionToFact({ library, project, personId, kind, 
   if (!assertion) throw new Error("that evidence no longer exists");
   if (assertion.status !== "confirmed") throw new Error("only confirmed evidence can be attached to a fact; confirm it first");
   return attachToProject(project, { personId, kind, factId, assertionId, stance });
-}
-
-/** The plain date of a FuzzyDate precise to a day or a month: { year, month, day, calendar }, else null. */
-export function preciseDateOf(fd) {
-  if (!fd || fd.earliestDay == null || fd.latestDay == null || !fd.calendar) return null;
-  if (fd.precision !== "day" && fd.precision !== "month") return null;
-  const a = fromJdn(fd.earliestDay, fd.calendar);
-  if (fd.precision === "day") return fd.earliestDay === fd.latestDay ? { ...a, calendar: fd.calendar } : null;
-  const b = fromJdn(fd.latestDay, fd.calendar);
-  return a.year === b.year && a.month === b.month ? { year: a.year, month: a.month, day: null, calendar: fd.calendar } : null;
 }
 
 /**

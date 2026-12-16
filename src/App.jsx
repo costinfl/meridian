@@ -640,6 +640,19 @@ export default function App() {
     ...laneQuery,
   });
   // a record row's "Detach from Birth": the person's fact (usedFacts entry), and Undo puts them back
+  // "Add Birth from this record" (reviewer's choices, 2026-12-16): the click confirms the record's proposed date and
+  // place, puts the fact on the person and attaches them; Undo takes the fact off again (the values stay confirmed)
+  const addFactFromRecord = async (p, r) => {
+    const [{ createEvidenceLibrary }, { addRecordFact, applyRecordFact, undoRecordFact }] = await Promise.all([import("./evidence/index.js"), import("./conclusions/recordFacts.js")]);
+    const offer = r.addOffer;
+    const factId = offer.factKind === "event" ? crypto.randomUUID() : null;
+    const before = offer.factKind === "event" ? null : people.find((q) => q.id === p.id)?.[offer.factKind] ?? null;
+    await addRecordFact({ library: createEvidenceLibrary(storage), project, personId: p.id, recordId: r.recordId, offer });   // checks, confirms
+    updateProject((prev) => applyRecordFact(prev, { personId: p.id, recordId: r.recordId, offer, factId }).project);
+    const parts = [offer.date?.month ? formatFactDate({ year: offer.year, ...offer.date }, { both: false }) : String(offer.year), offer.place].filter(Boolean).join(", ");
+    return { text: `Added ${offer.label}: ${parts}. The record is attached as its evidence.`,
+      undo: () => updateProject((prev) => undoRecordFact(prev, { personId: p.id, factKind: offer.factKind, factId, before, assertionIds: offer.assertionIds })) };
+  };
   const detachUsedFact = (p, uf) => detachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionIds: uf.assertionIds });
   const undoUsedFact = async (p, uf) => { for (const assertionId of uf.assertionIds) await attachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionId }); };
 
@@ -1157,6 +1170,7 @@ export default function App() {
                 onOpenPage={(open) => { setEvidenceOpen(open); setRecordsModal(null); goTo("evidence"); }}
                 onUseFact={(f, query) => { const p = recordsModal.person; setRecordsModal(null); useFactOf(p, f, query); }}
                 onDetach={recordsModal.person ? (uf) => detachUsedFact(recordsModal.person, uf) : null}
+                onAddFact={recordsModal.person ? (entry) => addFactFromRecord(recordsModal.person, entry) : null}
                 onUndoDetach={recordsModal.person ? (uf) => undoUsedFact(recordsModal.person, uf) : null} />
             ))}
           </div>
@@ -1289,7 +1303,8 @@ export default function App() {
           records={!evidenceOn ? undefined : !panelRecords.ready && !panelRecords[personPanelId] ? null : panelRecords[personPanelId] ?? { list: [], waitingList: [], undated: 0 }} research={research}
           onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
           onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }}
-          onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)} />
+          onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)}
+          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)} />
       )}
 
       {/* project manager */}

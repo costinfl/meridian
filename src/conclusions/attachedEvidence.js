@@ -2,6 +2,8 @@
 // the board can read it while rendering. A fact is identified like the legacy conversion does: "<personId>#birth",
 // "<personId>#death", or "<personId>#<event|period|group>:<factId>".
 
+import { fromJdn } from "../evidence/domain/fuzzyDate.js";
+
 export const FACT_KINDS = ["birth", "death", "event", "period", "group"];
 export const ARRAY_OF = { event: "events", period: "periods", group: "groups" };
 
@@ -55,4 +57,14 @@ export function detachFromProject(project, { personId, kind, factId = null, asse
   });
   const conclusionEvidence = project.conclusionEvidence.map((e) => (isEntryOf(e, ref) && ids.has(e.assertionId) && !e.detachedAt ? { ...e, detachedAt: at } : e));
   return { ...project, people, conclusionEvidence };
+}
+
+/** The plain date of a FuzzyDate precise to a day or a month: { year, month, day, calendar }, else null. */
+export function preciseDateOf(fd) {
+  if (!fd || fd.earliestDay == null || fd.latestDay == null || !fd.calendar) return null;
+  if (fd.precision !== "day" && fd.precision !== "month") return null;
+  const a = fromJdn(fd.earliestDay, fd.calendar);
+  if (fd.precision === "day") return fd.earliestDay === fd.latestDay ? { ...a, calendar: fd.calendar } : null;
+  const b = fromJdn(fd.latestDay, fd.calendar);
+  return a.year === b.year && a.month === b.month ? { year: a.year, month: a.month, day: null, calendar: fd.calendar } : null;
 }

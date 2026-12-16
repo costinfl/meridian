@@ -4,7 +4,7 @@
 // the others are not used yet. Records of personas still waiting in Matches (candidate links) come apart, as
 // `waiting` marks (shown in research mode only; review answer b on PR #34). Pure, read-only (I7).
 import { currentLinks } from "./personaLinks.js";
-import { detachableIds, detachedEvidenceOf } from "./attachedEvidence.js";
+import { detachableIds, detachedEvidenceOf, preciseDateOf } from "./attachedEvidence.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
 
 /** Every fact of a person with a label and how to open it: [{ label, kind, item, assertionIds }]. */
@@ -29,6 +29,34 @@ const BIRTH_KINDS = ["baptism", "birth"], DEATH_KINDS = ["death", "burial"];
  * birth for a baptism where they are the child, their death for a death or burial where they died, an event of the
  * record's kind in its year), then the rest.
  */
+const PRINCIPAL = ["child", "groom", "bride", "deceased", "subject", "head"];
+const cap = (s) => String(s ?? "").charAt(0).toUpperCase() + String(s ?? "").slice(1);
+
+/**
+ * A fact the record can add when the person does not have it (reviewer's choices, 2026-12-16): Birth from a baptism
+ * or birth where they are the child, Death from a death or burial where they died (when the person has none), a
+ * Marriage event as groom or bride, an event of the record's kind in another principal role, when no event of that
+ * kind is within a year. `roles`: the person's roles in the record; `date`/`place`: its current readings.
+ * @returns {{ factKind, label, kind, year, date, place, assertionIds, needsConfirm } | null}
+ */
+export function recordFactOffer(person, { kind, roles, year, date = null, place = null }) {
+  if (!person || year == null) return null;
+  const has = (r) => roles.includes(r);
+  const precise = preciseDateOf(date?.normalizedValue);
+  const y = precise?.year ?? year;
+  let factKind = null, label = "";
+  if (BIRTH_KINDS.includes(kind) && has("child")) { if (!person.birth?.year) { factKind = "birth"; label = "Birth"; } }
+  else if (DEATH_KINDS.includes(kind) && has("deceased")) { if (!person.death?.year) { factKind = "death"; label = "Death"; } }
+  else if (kind === "marriage" ? has("groom") || has("bride") : !BIRTH_KINDS.concat(DEATH_KINDS).includes(kind) && roles.some((r) => PRINCIPAL.includes(r))) {
+    const same = (person.events ?? []).some((e) => e.type === kind && Number.isFinite(e.year) && Math.abs(e.year - y) <= 1);
+    if (!same) { factKind = "event"; label = cap(kind); }
+  }
+  if (!factKind) return null;
+  const vals = [date, place].filter(Boolean);
+  return { factKind, label, kind, year: y, date: precise ? { month: precise.month, day: precise.day, calendar: precise.calendar } : null,
+    place: place?.originalValue ?? "", assertionIds: vals.map((a) => a.id), needsConfirm: vals.some((a) => a.status === "proposed") };
+}
+
 export function factChoicesFor(person, record, year) {
   const facts = allFactsOf(person);
   const role = String(record?.role ?? "");
@@ -56,6 +84,18 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   // the record an assertion is about (its own subject, or a persona of it)
   const recordOfAssertion = (a) => (!a ? null : a.subjectType === "record" ? a.subjectId : a.subjectType === "persona" ? personaById.get(a.subjectId)?.recordId ?? null : null);
   const people = new Map((project.people ?? []).map((p) => [p.id, p]));
+  // each record's current date and place readings (not superseded, not rejected), for "Add Birth from this record"
+  const decisionOf = new Map((snapshot.decisions ?? []).map((d) => [d.assertionId, d.status]));
+  const superseded = new Set((snapshot.assertions ?? []).map((a) => a.supersedesId).filter(Boolean));
+  const readings = new Map();   // recordId → { date, place }
+  for (const a of snapshot.assertions ?? []) {
+    if (a.subjectType !== "record" || superseded.has(a.id) || (a.property !== "event.date" && a.property !== "event.place")) continue;
+    const status = decisionOf.get(a.id) ?? a.status;
+    if (status === "rejected") continue;
+    const r = readings.get(a.subjectId) ?? {};
+    r[a.property === "event.date" ? "date" : "place"] = { ...a, status };
+    readings.set(a.subjectId, r);
+  }
   // the personas of each record, for "also in it" (PR #35 review, b)
   const personasOf = new Map();
   for (const p of snapshot.personas ?? []) { if (!personasOf.has(p.recordId)) personasOf.set(p.recordId, []); personasOf.get(p.recordId).push(p); }
@@ -119,7 +159,9 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     // every record as an entry (with its year and day; undated: null), in date order, undated last
     const dayOf = (rid) => { const r = records.get(rid); const d = r.event?.earliestDay ?? r.eventEarliestDay; return Number.isInteger(d) ? d : null; };
     const byDate = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.day ?? 0) || String(a.when).localeCompare(String(b.when));
-    const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); return { ...entry(recordId, ps, year, usedBy.get(recordId) ?? []), usedFacts: usedFactsBy.get(recordId) ?? [],
+    const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); const used = usedBy.get(recordId) ?? [];
+      const addOffer = used.length ? null : recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, ...(readings.get(recordId) ?? {}) });
+      return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], addOffer,
       onceUsed: (onceBy.get(recordId) ?? []).filter((l) => !(usedBy.get(recordId) ?? []).includes(l)), year, day: dayOf(recordId) }; }).sort(byDate);
     // waiting in Matches: a record already accepted for them is not shown twice
     const waitingList = [...(pending.get(personId) ?? [])].filter(([recordId]) => !byRecord.has(recordId))
