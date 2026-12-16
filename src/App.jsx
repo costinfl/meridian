@@ -8,6 +8,7 @@ import PlacesPanel from "./components/PlacesPanel.jsx";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange } from "./models/factDate.js";
+import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
 import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
 import { createPerson } from "./models/personEdit.js";
@@ -721,6 +722,10 @@ export default function App() {
   }, [view, trackW]);
 
   const ctxAreaH = ctxLanes.reduce((h, l) => h + ctxLayouts[l.id].height, 0);
+  // era labels: their own row above the context lanes, when the project has eras
+  const eraBands = eras.map(onBoard);
+  const eraLabels = layoutEraLabels(eraBands, x, trackW);
+  const eraStripH = eras.length ? eraLabels.rows * ERA_ROW_H + 4 : 0;
   const laneFor = (key) => annotations.filter((a) => a.laneKey === key);
   const relColor = (i) => C.rel[i % C.rel.length];
 
@@ -874,22 +879,35 @@ export default function App() {
           {/* grid underlay */}
           <div style={{ position: "absolute", top: 0, bottom: 0, left: HEADER_W, right: 0, zIndex: 0, pointerEvents: "none" }}>
             {focusLife && (
-              <div style={{ position: "absolute", left: x(focusLife[0]), width: Math.max(0, (focusLife[1] - focusLife[0]) * view.ppy), top: 0, height: ctxAreaH, background: hexA(C.focus, 0.06), borderLeft: `1px solid ${hexA(C.focus, 0.25)}`, borderRight: `1px solid ${hexA(C.focus, 0.25)}` }} />
+              <div style={{ position: "absolute", left: x(focusLife[0]), width: Math.max(0, (focusLife[1] - focusLife[0]) * view.ppy), top: eraStripH, height: ctxAreaH, background: hexA(C.focus, 0.06), borderLeft: `1px solid ${hexA(C.focus, 0.25)}`, borderRight: `1px solid ${hexA(C.focus, 0.25)}` }} />
             )}
             {ticks.minor.map((y) => <div key={"m" + y} style={{ position: "absolute", left: x(y), top: 0, bottom: 0, width: 1, background: C.ruleFaint }} />)}
             {ticks.major.map((y) => <div key={"M" + y} style={{ position: "absolute", left: x(y), top: 0, bottom: 0, width: 1, background: y % 100 === 0 ? hexA(C.ink, 0.35) : C.rule }} />)}
 
             {/* era bands — full-board shared periods */}
-            {eras.map(onBoard).filter((e) => e.x1 >= viewRange[0] && e.x0 <= viewRange[1]).map((e) => {
+            {eraBands.filter((e) => e.x1 >= viewRange[0] && e.x0 <= viewRange[1]).map((e) => {
               const ec = e.color || C.slate;
               return (
-                <div key={e.id} data-testid="era-band" style={{ position: "absolute", left: x(e.x0), width: Math.max(2, (e.x1 - e.x0) * view.ppy), top: 0, bottom: 0, background: hexA(ec, 0.07), borderLeft: `1px solid ${hexA(ec, 0.4)}`, borderRight: `1px solid ${hexA(ec, 0.4)}` }}>
-                  <span onPointerDown={stopPD} onClick={() => openItem({ kind: "era", item: e, laneKey: null, laneId: null })} title={`${e.label} · ${formatRange(e)}`}
-                    style={{ position: "absolute", top: 2, left: 5, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".1em", textTransform: "uppercase", color: C.paperHi, background: hexA(ec, 0.92), padding: "1px 5px", borderRadius: 2, cursor: "pointer", pointerEvents: "auto", whiteSpace: "nowrap" }}>{e.label}</span>
-                </div>
+                <div key={e.id} data-testid="era-band" style={{ position: "absolute", left: x(e.x0), width: Math.max(2, (e.x1 - e.x0) * view.ppy), top: 0, bottom: 0, background: hexA(ec, 0.07), borderLeft: `1px solid ${hexA(ec, 0.4)}`, borderRight: `1px solid ${hexA(ec, 0.4)}` }} />
               );
             })}
           </div>
+
+          {/* era labels, in their own row: nothing on a lane covers them */}
+          {eras.length > 0 && (
+            <div data-testid="era-strip" style={{ display: "flex", position: "relative", zIndex: 1 }}>
+              {headerCell(null, eraStripH, "Eras")}
+              <div style={{ flex: 1, height: eraStripH, position: "relative", overflow: "hidden", borderBottom: `1px solid ${C.rule}`, boxSizing: "border-box", cursor: "grab" }}>
+                {eraLabels.labels.map(({ era: e, left, row }) => {
+                  const ec = e.color || C.slate;
+                  return (
+                    <button key={e.id} data-testid="era-label" onPointerDown={stopPD} onClick={() => openItem({ kind: "era", item: e, laneKey: null, laneId: null })} title={`${e.label} · ${formatRange(e)}`}
+                      style={{ position: "absolute", top: 3 + row * ERA_ROW_H, left, height: ERA_ROW_H - 3, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".1em", textTransform: "uppercase", color: C.paperHi, background: hexA(ec, 0.92), border: "none", padding: "0 5px", borderRadius: 2, cursor: "pointer", whiteSpace: "nowrap", lineHeight: `${ERA_ROW_H - 3}px` }}>{e.label}</button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {/* context lanes */}
           {ctxLanes.map((lane, i) => (
@@ -1005,7 +1023,7 @@ export default function App() {
           {crosshair && (
             <div style={{ position: "absolute", top: 0, bottom: 0, left: HEADER_W, right: 0, zIndex: 20, pointerEvents: "none" }}>
               <div style={{ position: "absolute", left: crosshair.px, top: 0, bottom: 0, width: 1, background: hexA(C.ink, 0.55) }} />
-              <div style={{ position: "absolute", left: crosshair.px + 6, top: ctxAreaH + 7, background: C.focus, color: C.paperHi, font: "600 11px 'IBM Plex Mono', monospace", padding: "1px 6px", borderRadius: 2 }}>
+              <div style={{ position: "absolute", left: crosshair.px + 6, top: eraStripH + ctxAreaH + 7, background: C.focus, color: C.paperHi, font: "600 11px 'IBM Plex Mono', monospace", padding: "1px 6px", borderRadius: 2 }}>
                 {Math.round(crosshair.year)}
               </div>
             </div>

@@ -25,6 +25,7 @@ From top to bottom:
 | Area | What it shows |
 | --- | --- |
 | **Toolbar** | Project name, focus person, and the main actions |
+| **Eras** | The names of the era bands (e.g. *Kingdom of Romania*), when the project has any; each band's shading runs down the whole board. Click a name to open the era. A name stays at the left edge while its era began before the view; names that would overlap take a second row |
 | **Context** | History lanes that follow the people on the board: **Local** (the places they lived in), **National** (the countries those places belonged to at the time), **Global** (the world over their combined lifetimes). See [Context lanes](#context-lanes) |
 | **Years** | The time axis, shared by every lane |
 | **Focus** | The person you are studying |
