@@ -9,10 +9,7 @@
 import { isAnnotationRegion, noteLinks, recordLabel } from "../evidence/index.js";
 import { currentLinks } from "./personaLinks.js";
 import { attachToProject, preciseDateOf } from "./factEvidence.js";
-import { createEvent } from "../models/project.js";
-
-// a note's day and month on a timeline fact (only the parts known; reviewer decision, 2026-12-15)
-const dateFields = (d) => (d?.month ? { month: d.month, ...(d.day ? { day: d.day } : {}), calendar: d.calendar } : {});
+import { putRecordFact } from "./recordFacts.js";
 
 const DEATH_KINDS = new Set(["death", "burial"]);
 const yearOf = (iso) => (iso ? Number(String(iso).slice(0, 4)) || null : null);
@@ -83,13 +80,11 @@ export async function addNoteFact({ library, project, offer, decidedBy = "user" 
     else if (a?.status === "rejected") throw new Error("a value of this note was rejected; correct it first");
   }
   let next = project, factId = offer.factId ?? null;
-  const update = (fn) => { next = { ...next, people: next.people.map((p) => (p.id === offer.personId ? fn(p) : p)) }; };
-  if (offer.action === "fill-death") {
-    update((p) => ({ ...p, death: { ...(p.death ?? {}), year: offer.year, ...dateFields(offer.date), ...(offer.place ? { place: offer.place } : {}), fromRecordId: offer.recordId } }));
-  } else if (offer.action === "new-event") {
-    const ev = { ...createEvent({ year: offer.year, ...(offer.date ?? {}), label: offer.label, type: offer.kind, place: offer.place }), fromRecordId: offer.recordId };
-    factId = ev.id;
-    update((p) => ({ ...p, events: [...(p.events ?? []), ev] }));
+  // the fill and the new event are shared with "Add Birth from this record" (recordFacts.js)
+  if (offer.action === "fill-death" || offer.action === "new-event") {
+    const put = putRecordFact(project, { personId: offer.personId, factKind: offer.action === "fill-death" ? "death" : "event", year: offer.year, date: offer.date,
+      place: offer.place, label: offer.label, kind: offer.kind, recordId: offer.recordId });
+    next = put.project; factId = put.factId ?? factId;
   }
   for (const assertionId of offer.assertionIds) {
     next = attachToProject(next, { personId: offer.personId, kind: offer.factKind, factId, assertionId, stance: offer.stance ?? "supports" });

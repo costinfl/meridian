@@ -198,4 +198,37 @@ describe("records on the person lanes", () => {
     expect(within(panel).queryByTestId("records-once")).toBeNull();
     expect(within(panel).getByRole("button", { name: "Detach from Birth" })).toBeTruthy();
   }, 30000);
+
+  it("research mode: Add Birth from this record for a person with no birth; Undo takes it off (reviewer's choices, 2026-12-16)", async () => {
+    const { storage, project } = await seed();
+    const ev = await import("../evidence/index.js");
+    const snap = await ev.createEvidenceLibrary(storage).searchIndex.snapshot();
+    const child = snap.personas.find((p) => p.role === "child");
+    const now = new Date().toISOString();
+    // Nicolae (i6, off the board) with no birth, accepted as the child of the baptism
+    await storage.saveProject({ ...project, conclusionEvidence: [],
+      people: project.people.map((p) => (p.id === "i6" ? { ...p, birth: { year: null, assertionIds: [], preferredAssertionId: null } } : p)),
+      personaLinks: [{ id: "x6", personId: "i6", personaId: child.id, status: "accepted", score: null, signals: null, method: "manual", rationale: "", decidedBy: "user", decidedAt: now, supersedesId: null, createdAt: now }] });
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    const openNicolae = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Family of Dumitru D. Hariton" }, { timeout: 6000 }));
+      fireEvent.click(within(await screen.findByTestId("panel-children")).getByRole("button", { name: "Nicolae D. Hariton" }));
+      return screen.findByTestId("panel-records");
+    };
+    let panel = await openNicolae();
+    await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("not used yet"), { timeout: 6000 });
+    expect(within(panel).queryByRole("button", { name: /Add Birth/ })).toBeNull();   // not outside research mode
+    fireEvent.mouseDown(screen.getByTestId("person-panel").closest("[role=dialog]").parentElement);
+    fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
+    panel = await openNicolae();
+    fireEvent.click(await within(panel).findByRole("button", { name: /^(Confirm and add|Add) Birth/ }, { timeout: 6000 }));
+    await waitFor(() => expect(within(panel).getByTestId("records-added").textContent).toMatch(/^Added Birth: 12 March 1850.*Săhăteni\. The record is attached as its evidence\.Undo$/), { timeout: 6000 });
+    await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("evidence for: Birth"), { timeout: 6000 });
+    expect(screen.getByTestId("person-panel").textContent).toMatch(/born 12 March 1850/);
+    fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("not used yet"), { timeout: 6000 });
+    expect(within(panel).getByTestId("records-added").textContent).toBe("Undone. The record's values stay confirmed.");
+    expect(screen.getByTestId("person-panel").textContent).not.toMatch(/born 12 March/);
+  }, 30000);
 });

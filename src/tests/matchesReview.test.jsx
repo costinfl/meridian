@@ -84,8 +84,10 @@ describe("Matches review logic (P9.T4)", () => {
   });
 });
 
+let latestProject = null;   // the Harness's project, for checks
 function Harness({ library, initial, onOpen }) {
   const [project, setProject] = useState(initial);
+  latestProject = project;
   return <MatchesSection library={library} project={project} onOpen={onOpen} onProjectChange={(fn) => setProject((p) => fn(p))} />;
 }
 
@@ -135,6 +137,28 @@ describe("Matches section (P9.T4)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Find matches" }));
     await waitFor(() => expect(screen.getByTestId("matches-status").textContent).toMatch(/· 0 proposed/));
     // the run reloads after its message: wait for it, or it updates React after the test environment is gone
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+  });
+});
+
+describe("a fact from the accepted record, in Matches (PR #38 review, b)", () => {
+  it("accepting the groom of a marriage offers the Marriage event the person lacks; the click adds it; Undo takes it off", async () => {
+    const { fx, project } = await setup();
+    render(<Harness library={fx.library} initial={project} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Find matches" }));
+    await waitFor(() => expect(screen.getAllByTestId("match-candidate").length).toBeGreaterThan(0));
+    const groom = screen.getAllByTestId("match-candidate").find((c) => /“Ioan Haritonu”/.test(c.textContent) && /Ion Hariton/.test(c.textContent));
+    fireEvent.click(within(groom).getByRole("button", { name: "Accept" }));
+    const card = await screen.findByTestId("record-fact");
+    expect(card.textContent).toMatch(/^The marriage gives Ion Hariton a marriage the timeline doesn't have: 1875\./);
+    fireEvent.click(within(card).getByRole("button", { name: "Add Marriage from this record" }));
+    await waitFor(() => expect(screen.getByTestId("record-fact").textContent).toMatch(/^Added Marriage to Ion Hariton's timeline: 1875\. The record is attached as its evidence\./));
+    const ion = () => latestProject.people.find((p) => p.id === "t3");
+    expect(ion().events).toEqual([expect.objectContaining({ label: "Marriage", type: "marriage", year: 1875, month: 10, day: 12, calendar: "julian", fromRecordId: expect.any(String) })]);
+    fireEvent.click(within(screen.getByTestId("record-fact")).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(screen.getByTestId("record-fact").textContent).toBe("Undone. The record's values stay confirmed."));
+    expect(ion().events).toEqual([]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
   });
 });

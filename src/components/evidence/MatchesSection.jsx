@@ -14,6 +14,8 @@ import { displayName } from "../../models/project.js";
 import { HitCrop } from "./SearchSection.jsx";
 import LatinHint from "./LatinHint.jsx";
 import { noteFactOffers, addNoteFact, skipNoteFact } from "../../conclusions/noteFacts.js";
+import { personRecordsFor } from "../../conclusions/personRecords.js";
+import { addRecordFact, applyRecordFact, undoRecordFact } from "../../conclusions/recordFacts.js";
 
 // Matches (P9.T4): who in the records is who in the tree. "Find matches" runs locally (no AI, no cost) and proposes
 // candidates; nothing is linked until you decide here. Rejected pairs are never proposed again.
@@ -128,6 +130,9 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
   const [linkedFilter, setLinkedFilter] = useState("");
   const [linkedShown, setLinkedShown] = useState(20);
   const [offers, setOffers] = useState([]);            // stamps' and notes' events that can go on the timeline
+  // after an accept, the fact the record gives that the person lacks (PR #38 review, b): { personId, personName, recordId, offer }
+  const [factOffer, setFactOffer] = useState(null);
+  const [factDone, setFactDone] = useState(null);       // { text, undo }
   const clientRef = useRef(null);
   useEffect(() => () => { clientRef.current?.close(); clientRef.current = null; }, []);
 
@@ -144,6 +149,19 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
       const next = await addNoteFact({ library, project, offer: o, decidedBy: DECIDED_BY });
       onProjectChange(() => next);
       setMessage(o.action === "attach" ? `Attached to ${o.personName}'s ${o.factKind === "death" ? "death" : `“${o.existingLabel}”`} as evidence.` : `Added to ${o.personName}'s timeline: ${o.label}, ${o.year}.`);
+      await reload();
+    } catch (e) { setError(e.message); }
+  };
+
+  const addFactOffer = async (f) => {
+    const factId = f.offer.factKind === "event" ? crypto.randomUUID() : null;
+    const before = f.offer.factKind === "event" ? null : (project.people ?? []).find((p) => p.id === f.personId)?.[f.offer.factKind] ?? null;
+    try {
+      await addRecordFact({ library, project, personId: f.personId, recordId: f.recordId, offer: f.offer, decidedBy: DECIDED_BY });   // checks, confirms
+      onProjectChange((latest) => applyRecordFact(latest, { personId: f.personId, recordId: f.recordId, offer: f.offer, factId }).project);
+      setFactOffer(null);
+      setFactDone({ text: `Added ${f.offer.label} to ${f.personName}'s timeline: ${f.offer.year}${f.offer.place ? `, ${f.offer.place}` : ""}. The record is attached as its evidence.`,
+        undo: () => { onProjectChange((latest) => undoRecordFact(latest, { personId: f.personId, factKind: f.offer.factKind, factId, before, assertionIds: f.offer.assertionIds })); setFactDone({ text: "Undone. The record's values stay confirmed." }); } });
       await reload();
     } catch (e) { setError(e.message); }
   };
@@ -197,6 +215,16 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
   const accept = (l) => {
     const prof = profiles.get(l.personaId), person = byId[l.personId];
     decide((p) => acceptMatch(p, l.id, { decidedBy: DECIDED_BY }), `Accepted: “${prof?.nameAsWritten}” is ${displayName(person)}.${l.signals?.note || prof?.noteOf ? " Its event can now go on the timeline (From stamps and notes, above)." : ""}`);
+    // the record gives a fact they don't have: offer it here (stamps and notes have their own offers above)
+    setFactDone(null); setFactOffer(null);
+    if (!(l.signals?.note || prof?.noteOf) && snapshot && person) {
+      try {
+        const recordId = snapshot.personas.find((p) => p.id === l.personaId)?.recordId;
+        const after = acceptMatch(project, l.id, { decidedBy: DECIDED_BY }).project;
+        const entry = personRecordsFor(snapshot, after, [l.personId], { waiting: false })[l.personId]?.list.find((e) => e.recordId === recordId);
+        if (entry?.addOffer) setFactOffer({ personId: l.personId, personName: displayName(person), recordId, kind: entry.kind, offer: entry.addOffer });
+      } catch { /* no offer */ }
+    }
     const s = variantSuggestions(prof?.name, displayName(person), snapshot?.nameVariants ?? []);
     if (s.length) setSuggest((x) => [...x, ...s.filter((n) => !x.some((y) => y.canonical === n.canonical && y.variant === n.variant))]);
   };
@@ -236,6 +264,21 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
               <button style={{ ...mini, border: "none" }} aria-label={`Ignore ${v.canonical} – ${v.variant}`} onClick={() => setSuggest((x) => x.filter((y) => y !== v))}>×</button>
             </span>
           ))}
+        </div>
+      )}
+
+      {(factOffer || factDone) && (
+        <div data-testid="record-fact" style={{ ...card, background: C.paperHi, ...small, color: C.ink, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+          {factOffer ? <>
+            <span>The {factOffer.kind} gives <strong>{factOffer.personName}</strong> a {factOffer.offer.label.toLowerCase()} the timeline doesn't have: {factOffer.offer.year}{factOffer.offer.place ? `, ${factOffer.offer.place}` : ""}.</span>
+            <button style={{ ...mini, ...btnStyle(true), padding: "2px 8px", fontSize: 11 }} onClick={() => addFactOffer(factOffer)}
+              title={factOffer.offer.needsConfirm ? "The record's date and place are still proposed: this click also confirms them" : undefined}>
+              {factOffer.offer.needsConfirm ? `Confirm and add ${factOffer.offer.label}` : `Add ${factOffer.offer.label} from this record`}</button>
+            <button style={mini} onClick={() => setFactOffer(null)}>Not now</button>
+          </> : <>
+            <span role="status">{factDone.text}</span>
+            {factDone.undo && <button style={mini} onClick={factDone.undo}>Undo</button>}
+          </>}
         </div>
       )}
 
