@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildLanes, lookupsFor } from "../context/lanes.js";
+import { recordMarksFor } from "../context/recordMarks.js";
 import { createWikidata, settingsCache } from "../context/wikidata.js";
 
 // The context lanes of the board (context lanes B3): built from the people on the board, their places, Wikidata
@@ -22,7 +23,9 @@ const gazetteerFor = async (library, storage) => {
   return lib ? { library: lib, ...links } : null;
 };
 
-export function useContextLanes({ project, people, storage, library = null, updateProject, wikidata = null, debounceMs = 600 }) {
+// withRecords: your records on the Local lane (the evidence layer is on); recordsKey: read them again when it changes
+// (App passes its page, so coming back from Evidence shows what was read there)
+export function useContextLanes({ project, people, storage, library = null, updateProject, wikidata = null, debounceMs = 600, withRecords = false, recordsKey = null }) {
   const source = project?.settings?.ctxSource ?? "wikidata";
   const notablePeople = !!project?.settings?.ctxNotablePeople;   // on demand: looked up only when switched on
   const [refreshing, setRefreshing] = useState(0);              // "Refresh history": a run that ignores what it knows
@@ -153,8 +156,24 @@ export function useContextLanes({ project, people, storage, library = null, upda
     setGazVersion((n) => n + 1);
   };
 
+  // your records at the linked places of the board (reviewer's choices, 2026-12-16): read from the library, no network
+  const [records, setRecords] = useState({ items: [], undated: {} });
+  const linkedChips = useMemo(() => Object.entries(shown ?? {}).filter(([, r]) => r && r !== "none" && r.placeId).map(([key, r]) => ({ key, placeId: r.placeId, label: r.label })), [shown]);
+  const chipsKey = JSON.stringify(linkedChips);
+  useEffect(() => {
+    if (!withRecords || !linkedChips.length) { setRecords((r) => (r.items.length ? { items: [], undated: {} } : r)); return undefined; }
+    let alive = true;
+    (async () => {
+      const g = await gazetteer();
+      if (!g || !alive) return;
+      const snap = await g.library.searchIndex.snapshot();
+      if (alive) setRecords(recordMarksFor(snap, linkedChips));
+    })().catch(() => {});
+    return () => { alive = false; };
+  }, [withRecords, chipsKey, recordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const lanes = useMemo(() => buildLanes({
-    people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople,
-  }), [boardKey, shown, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople]); // eslint-disable-line react-hooks/exhaustive-deps
+    people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople, records: records.items,
+  }), [boardKey, shown, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople, records]); // eslint-disable-line react-hooks/exhaustive-deps
   return { lanes, source, resolved: shown ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
 }
