@@ -80,4 +80,21 @@ describe("records on a person's lane (personRecords)", () => {
     expect(out.i1.list[0].others).toEqual(["Ioan Hariton (father)"]);
     expect(out.i1.list[1].others).toEqual([]);
   });
+
+  it("usedFacts (PR #36): per record, the facts with the ids Detach may take off (attached with Attach only)", () => {
+    const withEntry = { ...project, conclusionEvidence: [{ id: "ce", conclusion: { kind: "fact", id: "i1#birth" }, assertionId: "a-date", stance: "supports" }] };
+    const out = personRecordsFor(snap, withEntry, ["i1"]);
+    expect(out.i1.list[0].usedFacts).toEqual([{ label: "Birth", kind: "birth", factId: null, assertionIds: ["a-date"] }]);
+    expect(out.i1.list[2].usedFacts).toEqual([]);   // "Son born" rests on a-name without an Attach entry: not offered
+    expect(personRecordsFor(snap, project, ["i1"]).i1.list[0].usedFacts).toEqual([]);
+  });
+
+  it("onceUsed (PR #36 review, b): the facts a record was detached from, not those it is still evidence for", () => {
+    const detached = (fact, assertionId) => ({ id: `ce-${assertionId}`, conclusion: { kind: "fact", id: fact }, assertionId, stance: "supports", detachedAt: "2026-12-16T10:00:00.000Z" });
+    const p = { ...project, people: project.people.map((x) => (x.id === "i1" ? { ...x, death: { year: 1900, assertionIds: [] } } : x)),
+      conclusionEvidence: [detached("i1#death", "a-date"), detached("i1#birth", "a-date")] };
+    const out = personRecordsFor(snap, p, ["i1"]);
+    expect(out.i1.list[0].onceUsed).toEqual(["Death"]);   // Birth: still evidence for it (a-date is on the birth)
+    expect(out.i1.list[1].onceUsed).toEqual([]);
+  });
 });

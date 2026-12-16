@@ -5,6 +5,7 @@ import { LANES } from "./context/lanes.js";
 import { useContextLanes } from "./hooks/useContextLanes.js";
 import { usePersonRecords } from "./hooks/usePersonRecords.js";
 import RecordRow from "./components/RecordRow.jsx";
+import { detachFromProject, detachableIds, detachedEvidenceOf } from "./conclusions/attachedEvidence.js";
 import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
@@ -615,6 +616,22 @@ export default function App() {
     await attachAssertionToFact({ library: createEvidenceLibrary(storage), project, ...target });   // checks: confirmed, fact exists
     updateProject((prev) => attachToProject(prev, target));                                           // applied to the latest project
   };
+  // detach evidence from a fact (PR #36): the entry is kept, marked detached; assertions and the fact's values untouched
+  const factIdOf = (kind, id) => (kind === "birth" || kind === "death" ? null : id);
+  const detachEvidence = async ({ kind, id, laneId, assertionIds }) => {
+    const target = { personId: laneId, kind, factId: factIdOf(kind, id), assertionIds };
+    detachFromProject(project, target);   // checks: the fact exists, the ids were attached with Attach
+    updateProject((prev) => detachFromProject(prev, target));
+  };
+  const evidenceProps = (laneQuery) => ({
+    onAttach: attachEvidence, onDetach: detachEvidence,
+    detachableFor: ({ kind, id, laneId }) => detachableIds(project, laneId, kind, factIdOf(kind, id)),
+    detachedFor: ({ kind, id, laneId }) => detachedEvidenceOf(project, laneId, kind, factIdOf(kind, id)),
+    ...laneQuery,
+  });
+  // a record row's "Detach from Birth": the person's fact (usedFacts entry), and Undo puts them back
+  const detachUsedFact = (p, uf) => detachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionIds: uf.assertionIds });
+  const undoUsedFact = async (p, uf) => { for (const assertionId of uf.assertionIds) await attachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionId }); };
 
   const saveItem = ({ kind, mode, id, laneKey, laneId, values }) => {
     if (mode === "edit" && (kind === "birth" || kind === "death" || ["event", "period", "group"].includes(kind))) {
@@ -1120,10 +1137,16 @@ export default function App() {
       {recordsModal && (
         <Modal title={recordsModal.title ?? `Your records · ${recordsModal.place} · ${recordsModal.item.year}`} onClose={() => setRecordsModal(null)} width={440}>
           <div data-testid="records-list" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-            {recordsModal.item.records.map((r) => (
+            {(() => {
+              // a person's list follows the project (a detach shows at once); the Local lane's is as opened
+              const p = recordsModal.person, live = p ? personRecords[p.id] : null;
+              return (live ? [...(live.marks ?? []), ...(live.waitingMarks ?? [])].find((m) => m.id === recordsModal.item.id) : null) ?? recordsModal.item;
+            })().records.map((r) => (
               <RecordRow key={r.recordId} r={r} person={recordsModal.person ?? null} year={recordsModal.item.year} research={research}
                 onOpenPage={(open) => { setEvidenceOpen(open); setRecordsModal(null); goTo("evidence"); }}
-                onUseFact={(f, query) => { const p = recordsModal.person; setRecordsModal(null); useFactOf(p, f, query); }} />
+                onUseFact={(f, query) => { const p = recordsModal.person; setRecordsModal(null); useFactOf(p, f, query); }}
+                onDetach={recordsModal.person ? (uf) => detachUsedFact(recordsModal.person, uf) : null}
+                onUndoDetach={recordsModal.person ? (uf) => undoUsedFact(recordsModal.person, uf) : null} />
             ))}
           </div>
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 12 }}>
@@ -1145,7 +1168,7 @@ export default function App() {
           onSave={saveItem}
           onDelete={deleteItem}
           onClose={() => setItemModal(null)}
-          evidence={evidenceOn ? { onAttach: attachEvidence, defaultQuery: itemModal.evidenceQuery ?? people.find((p) => p.id === itemModal.laneId)?.name ?? "", autoSearch: !!itemModal.evidenceQuery } : null}
+          evidence={evidenceOn ? evidenceProps({ defaultQuery: itemModal.evidenceQuery ?? people.find((p) => p.id === itemModal.laneId)?.name ?? "", autoSearch: !!itemModal.evidenceQuery }) : null}
         />
       )}
 
@@ -1234,9 +1257,10 @@ export default function App() {
         <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => { setPersonPanelId(null); setPanelFocus(null); }}
           focus={panelFocus}
           onOpenPerson={(id) => { setPanelFocus(null); setPersonPanelId(id); }} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson}
-          records={!evidenceOn ? undefined : !panelRecords.ready ? null : panelRecords[personPanelId] ?? { list: [], waitingList: [], undated: 0 }} research={research}
+          records={!evidenceOn ? undefined : !panelRecords.ready && !panelRecords[personPanelId] ? null : panelRecords[personPanelId] ?? { list: [], waitingList: [], undated: 0 }} research={research}
           onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
-          onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }} />
+          onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }}
+          onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)} />
       )}
 
       {/* project manager */}

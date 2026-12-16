@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { createEvidenceLibrary } from "../../evidence/index.js";
-import { factEvidence, searchConfirmedEvidence, dateOfferFor, rangeDateOffersFor } from "../../conclusions/factEvidence.js";
+import { factEvidence, searchConfirmedEvidence, dateOfferFor, rangeDateOffersFor, yearOnlyOffersFor } from "../../conclusions/factEvidence.js";
 import { propertyLabel } from "./RecordsTab.jsx";
 import { PageCrop } from "./AssertionReview.jsx";
 import LatinHint from "./LatinHint.jsx";
@@ -59,13 +59,24 @@ function Row({ library, p, action }) {
 // onUseDate(date): a birth, death or event takes a record's day and month; onUseRangeDate(which, date): a role or group
 // takes it for its start or its end (PR #29 review, b)
 // autoSearch: search at once for defaultQuery (opened from a record on the person's lane: its name as written)
-export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null, onUseRangeDate = null, autoSearch = false }) {
+// onDetach (edit mode): detach evidence attached with Attach (`detachable`: those ids, from the project); `detached`:
+// the conclusionEvidence entries detached earlier, with Attach again (PR #36: detach evidence)
+export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null, onUseRangeDate = null, autoSearch = false,
+  onDetach = null, detachable = [], detached = [] }) {
   const [library] = useState(() => createEvidenceLibrary(storage));
   const [ids, setIds] = useState(() => fact?.assertionIds ?? []);
   const [items, setItems] = useState(null);
   const [query, setQuery] = useState(defaultQuery);
   const [found, setFound] = useState(null);
   const [message, setMessage] = useState("");
+  const [undo, setUndo] = useState(null);           // ids just detached: Undo re-attaches them
+  const [showDetached, setShowDetached] = useState(false);
+  const [detachedItems, setDetachedItems] = useState([]);
+  const detachedKey = detached.map((e) => e.assertionId).join(",");
+  useEffect(() => {
+    if (!detachedKey) { setDetachedItems([]); return; }
+    factEvidence(library, { assertionIds: detachedKey.split(",") }).then(setDetachedItems).catch(() => setDetachedItems([]));
+  }, [library, detachedKey]);
 
   useEffect(() => { factEvidence(library, { assertionIds: ids }).then(setItems).catch((e) => setMessage(`Failed: ${e.message}`)); }, [library, ids]);
 
@@ -75,21 +86,37 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
   };
   useEffect(() => { if (autoSearch && defaultQuery.trim() && onAttach) search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const attach = async (assertionId) => {
-    try { await onAttach(assertionId); setIds((x) => (x.includes(assertionId) ? x : [...x, assertionId])); setMessage("Attached. The fact's own values are unchanged."); }
+    try { await onAttach(assertionId); setIds((x) => (x.includes(assertionId) ? x : [...x, assertionId])); setUndo(null); setMessage("Attached. The fact's own values are unchanged."); }
     catch (e) { setMessage(`Not attached: ${e.message}`); }
   };
+  const detach = async (assertionIds) => {
+    try { await onDetach(assertionIds); setIds((x) => x.filter((id) => !assertionIds.includes(id))); setUndo(assertionIds); setMessage("Detached. The fact's own values are unchanged."); }
+    catch (e) { setUndo(null); setMessage(`Not detached: ${e.message}`); }
+  };
+  const undoDetach = async () => {
+    const back = undo; setUndo(null);
+    try { for (const id of back) await onAttach(id); setIds((x) => [...x, ...back.filter((id) => !x.includes(id))]); setMessage("Attached again. The fact's own values are unchanged."); }
+    catch (e) { setMessage(`Not attached: ${e.message}`); }
+  };
+  const canDetach = (id) => onDetach && detachable.includes(id);
+  const detachedAt = (id) => detached.find((e) => e.assertionId === id)?.detachedAt?.slice(0, 10) ?? "";
 
   // a record attached to a year-only fact may give its day and month: offered, applied only on a click
   const offer = onUseDate && items ? dateOfferFor({ fact, assertions: items.map((p) => p.assertion) }) : null;
   // for a range: one line per date the records give, with a button for each end it fits
   const rangeOffers = onUseRangeDate && items ? rangeDateOffersFor({ item: fact, assertions: items.map((p) => p.assertion) }) : [];
   const byText = [...new Set(rangeOffers.map((o) => o.text))].map((text) => rangeOffers.filter((o) => o.text === text));
+  // a day or month taken from a record now detached: back to the year only, on a click (PR #36 review, a)
+  const yearOnly = (onUseDate || onUseRangeDate) && items ? yearOnlyOffersFor({ item: fact, range: !onUseDate,
+    detached: detachedItems.map((p) => p.assertion), attached: items.filter((p) => ids.includes(p.assertion.id)).map((p) => p.assertion) }) : [];
 
   return (
     <div data-testid="fact-evidence" style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${C.rule}` }}>
       <div style={{ font: "700 12px Archivo, sans-serif", color: C.ink, marginBottom: 4 }}>Evidence</div>
       {items == null ? <div style={small}>Loading…</div> : items.length === 0 ? <div style={small}>No evidence attached to this fact yet.</div> : (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{items.map((p) => <Row key={p.assertion.id} library={library} p={p} />)}</ul>
+        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{items.map((p) => <Row key={p.assertion.id} library={library} p={p} action={canDetach(p.assertion.id)
+          ? <button style={mini} aria-label={`Detach ${describeProvenance(p).what} ${describeProvenance(p).value}`} title="Detach it from this fact: the fact's own values stay; it is kept under Detached earlier" onClick={() => detach([p.assertion.id])}>Detach</button>
+          : null} />)}</ul>
       )}
       {offer && (
         <div data-testid="date-offer" style={{ ...small, color: C.ink, marginTop: 6, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -105,6 +132,13 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
               {o.which === "start" ? "Use it for the start" : "Use it for the end"}
             </button>
           ))}
+        </div>
+      ))}
+      {yearOnly.map((o) => (
+        <div key={o.which ?? "fact"} data-testid="year-only-offer" style={{ ...small, color: C.ink, marginTop: 6, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span>{o.which ? `The ${o.which}, ` : "The date "}<strong>{o.text}</strong> came from a record you detached.</span>
+          <button style={mini} onClick={() => (o.which ? onUseRangeDate(o.which, { year: o.year, month: null, day: null, calendar: null }) : onUseDate({ year: o.year, month: null, day: null, calendar: null }))}>
+            {o.which ? `Go back to the year only (${o.which})` : "Go back to the year only"}</button>
         </div>
       ))}
       {onAttach && (
@@ -125,7 +159,28 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
           ))}
         </div>
       )}
-      {message && <div role="status" data-testid="fact-evidence-status" style={{ ...small, color: message.startsWith("Not") || message.startsWith("Failed") ? C.focus : C.ink, marginTop: 4 }}>{message}</div>}
+      {onDetach && detachedItems.length > 0 && (
+        <div data-testid="evidence-detached" style={{ marginTop: 8 }}>
+          <button style={{ ...mini, border: "none", background: "none", padding: 0, textDecoration: "underline", color: C.inkSoft }} aria-expanded={showDetached}
+            onClick={() => setShowDetached((x) => !x)}>Detached earlier ({detachedItems.length})</button>
+          {showDetached && (
+            <ul style={{ listStyle: "none", margin: "4px 0 0", padding: 0, opacity: 0.85 }}>
+              {detachedItems.map((p) => (
+                <Row key={p.assertion.id} library={library} p={p} action={<>
+                  <span style={mono}>detached {detachedAt(p.assertion.id)}</span>
+                  {onAttach && <button style={mini} aria-label={`Attach again ${describeProvenance(p).what} ${describeProvenance(p).value}`} onClick={() => attach(p.assertion.id)}>Attach again</button>}
+                </>} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      {message && (
+        <div role="status" data-testid="fact-evidence-status" style={{ ...small, color: message.startsWith("Not") || message.startsWith("Failed") ? C.focus : C.ink, marginTop: 4, display: "flex", gap: 6, alignItems: "center" }}>
+          <span>{message}</span>
+          {undo && onAttach && <button style={mini} onClick={undoDetach}>Undo</button>}
+        </div>
+      )}
     </div>
   );
 }

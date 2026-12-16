@@ -12,8 +12,13 @@ const small = { ...btnStyle(false), padding: "1px 6px", fontSize: 11 };
  * "Use for a fact…" (PR #34 review, a): the choice opens that fact's editor with the record's name to search.
  * @param {{ r, person?, year?, research?, showYear?, onOpenPage?: (open) => void, onUseFact?: (fact, query) => void }} props
  */
-export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null }) {
+// onDetach(usedFact) / onUndoDetach(usedFact): "Detach from Birth" in research mode, with Undo (PR #36)
+export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null }) {
   const [choosing, setChoosing] = useState(false);
+  const [detached, setDetached] = useState(null);   // { uf } just detached, or { error }
+  const detachable = research && person && onDetach && !r.waiting ? (r.usedFacts ?? []).filter((uf) => uf.assertionIds?.length) : [];
+  const doDetach = async (uf) => { try { await onDetach(uf); setDetached({ uf }); } catch (e) { setDetached({ error: `Not detached: ${e.message}` }); } };
+  const doUndo = async () => { const { uf } = detached; setDetached(null); try { await onUndoDetach(uf); } catch (e) { setDetached({ error: `Not attached: ${e.message}` }); } };
   const canUse = research && person && onUseFact && !r.waiting && r.used?.length === 0;
   return (
     <div data-testid="records-row" style={{ display: "flex", alignItems: "flex-start", gap: 10, borderBottom: `1px solid ${C.rule}`, paddingBottom: 6 }}>
@@ -26,6 +31,21 @@ export default function RecordRow({ r, person = null, year = null, research = fa
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
           : r.used && <div data-testid="records-used" style={{ ...note, color: r.used.length ? C.slate : C.focus }}>{r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}</div>}
+        {!r.waiting && r.onceUsed?.length > 0 && <div data-testid="records-once" style={{ ...note, color: C.inkSoft }}>once evidence for: {r.onceUsed.join(", ")} (detached)</div>}
+        {detachable.length > 0 && !detached?.uf && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+            {detachable.map((uf) => (
+              <button key={`${uf.kind}:${uf.factId}`} style={small} title="Take this record off the fact: the fact's own values stay; the fact's editor keeps it under Detached earlier"
+                onClick={() => doDetach(uf)}>Detach from {uf.label}</button>
+            ))}
+          </div>
+        )}
+        {detached && (
+          <div role="status" data-testid="records-detached" style={{ ...note, color: detached.error ? C.focus : C.ink, display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
+            <span>{detached.error ?? `Detached from ${detached.uf.label}. The fact's own values are unchanged.`}</span>
+            {detached.uf && onUndoDetach && <button style={small} onClick={doUndo}>Undo</button>}
+          </div>
+        )}
         {canUse && (choosing ? (
           <div data-testid="fact-choices" style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
             {factChoicesFor(person, r, year ?? r.year).map((f, k) => (

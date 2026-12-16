@@ -5,7 +5,7 @@ import path from "node:path";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, toEvidence, writeRecords } from "../evidence/index.js";
-import { attachAssertionToFact, attachToProject, factEvidence, searchConfirmedEvidence, factRefOf, dateOfferFor, rangeDateOffersFor } from "../conclusions/factEvidence.js";
+import { attachAssertionToFact, attachToProject, detachFromProject, detachableIds, detachedEvidenceOf, factEvidence, searchConfirmedEvidence, factRefOf, dateOfferFor, rangeDateOffersFor, yearOnlyOffersFor } from "../conclusions/factEvidence.js";
 import FactEvidence from "../components/evidence/FactEvidence.jsx";
 import { ItemModal } from "../components/ItemModal.jsx";
 import { checkUserActionOnly } from "./archRules.js";
@@ -61,6 +61,55 @@ describe("evidence on timeline facts (P6.T5)", () => {
 
   it("I6: automated code may not attach evidence to facts", () => {
     expect(checkUserActionOnly({ "extract/y.js": "attachAssertionToFact({ library, project })" })).toHaveLength(1);
+    expect(checkUserActionOnly({ "resolve/y.js": "detachFromProject(project, {})" })).toHaveLength(1);
+  });
+
+  it("detach (PR #36): off the fact, the entry kept and marked; attach again revives the same entry; own assertions stay", async () => {
+    // the death already rests on its own (legacy) assertion "own": not attached with Attach, so never detachable
+    const base = { ...project(), people: project().people.map((p) => ({ ...p, death: { ...p.death, assertionIds: ["own"], preferredAssertionId: "own" } })) };
+    const p1 = attachToProject(attachToProject(base, { personId: "i1", kind: "death", assertionId: deathDate.id }), { personId: "i1", kind: "death", assertionId: nameA.id });
+    expect(detachableIds(p1, "i1", "death")).toEqual([deathDate.id, nameA.id]);
+    const p2 = detachFromProject(p1, { personId: "i1", kind: "death", assertionIds: [deathDate.id, "own"], at: "2026-12-16T10:00:00.000Z" });
+    expect(p2.people[0].death).toEqual({ year: 1866, place: "Craiova", assertionIds: ["own", nameA.id], preferredAssertionId: "own" });   // values untouched
+    expect(p2.conclusionEvidence).toHaveLength(2);
+    expect(p2.conclusionEvidence.find((e) => e.assertionId === deathDate.id).detachedAt).toBe("2026-12-16T10:00:00.000Z");
+    expect(detachableIds(p2, "i1", "death")).toEqual([nameA.id]);
+    expect(detachedEvidenceOf(p2, "i1", "death").map((e) => e.assertionId)).toEqual([deathDate.id]);
+    expect(() => detachFromProject(p2, { personId: "i1", kind: "death", assertionIds: ["own"] })).toThrow(/nothing attached/);
+    expect(() => detachFromProject(p2, { personId: "i1", kind: "event", factId: "nope", assertionIds: [nameA.id] })).toThrow(/no longer exists/);
+    // attached again: the same entry, live, the id back on the fact
+    const p3 = attachToProject(p2, { personId: "i1", kind: "death", assertionId: deathDate.id });
+    expect(p3.conclusionEvidence).toHaveLength(2);
+    expect(p3.conclusionEvidence.find((e) => e.assertionId === deathDate.id)).not.toHaveProperty("detachedAt");
+    expect(p3.people[0].death.assertionIds).toEqual(["own", nameA.id, deathDate.id]);
+    expect(detachedEvidenceOf(p3, "i1", "death")).toEqual([]);
+    // I1: the assertions themselves are not touched
+    expect((await library.assertions.get(deathDate.id)).status).toBe("confirmed");
+  });
+
+  it("the Evidence section: Detach, Undo, Detached earlier and Attach again", async () => {
+    const onAttach = vi.fn(async () => {}), onDetach = vi.fn(async () => {});
+    const fact = { year: 1866, assertionIds: [deathDate.id, nameA.id] };
+    const { rerender } = render(<FactEvidence storage={storage} fact={fact} onAttach={onAttach} onDetach={onDetach} detachable={[deathDate.id]} />);
+    const box = await screen.findByTestId("fact-evidence");
+    await waitFor(() => expect(within(box).getAllByTestId("evidence-row")).toHaveLength(2));
+    expect(within(box).getAllByRole("button", { name: /^Detach / })).toHaveLength(1);   // only what was attached with Attach
+    fireEvent.click(within(box).getByRole("button", { name: /^Detach date/ }));
+    await waitFor(() => expect(within(box).getByTestId("fact-evidence-status").textContent).toMatch(/^Detached\. The fact's own values are unchanged\./));
+    expect(onDetach).toHaveBeenCalledWith([deathDate.id]);
+    await waitFor(() => expect(within(box).getAllByTestId("evidence-row")).toHaveLength(1));
+    fireEvent.click(within(box).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(onAttach).toHaveBeenCalledWith(deathDate.id));
+    await waitFor(() => expect(within(box).getAllByTestId("evidence-row")).toHaveLength(2));
+    // detached earlier (from the project): collapsed, with Attach again
+    rerender(<FactEvidence storage={storage} fact={fact} onAttach={onAttach} onDetach={onDetach} detachable={[]} detached={[{ assertionId: deathDate.id, detachedAt: "2026-12-16T10:00:00.000Z" }]} />);
+    const earlier = await within(box).findByTestId("evidence-detached");
+    expect(earlier.textContent).toBe("Detached earlier (1)");
+    fireEvent.click(within(earlier).getByRole("button", { name: "Detached earlier (1)" }));
+    expect(earlier.textContent).toMatch(/detached 2026-12-16/);
+    onAttach.mockClear();
+    fireEvent.click(within(earlier).getByRole("button", { name: /^Attach again date/ }));
+    await waitFor(() => expect(onAttach).toHaveBeenCalledWith(deathDate.id));
   });
 
   it("the Evidence section searches, attaches and lists", async () => {
@@ -98,6 +147,25 @@ describe("Use the record's date (reviewer decision, 2026-12-15)", () => {
     expect(dateOfferFor({ fact: { year: 1867 }, assertions: [date] })).toBeNull();
     expect(dateOfferFor({ fact: { year: 1866, month: 3, day: 26, calendar: "julian" }, assertions: [date] })).toBeNull();
     expect(dateOfferFor({ fact: { year: 1866 }, assertions: [{ ...date, status: "proposed" }] })).toBeNull();
+  });
+
+  it("Go back to the year only (PR #36 review, a): when the fact's day came from a detached record no attached one gives", async () => {
+    const date = await library.assertions.get(deathDate.id);                    // 26 March 1866, Julian
+    const fact = { year: 1866, month: 3, day: 26, calendar: "julian" };
+    expect(yearOnlyOffersFor({ item: fact, detached: [date] })).toEqual([{ which: null, year: 1866, text: "26 March 1866 (Julian) = 7 April 1866 (Gregorian)" }]);
+    expect(yearOnlyOffersFor({ item: fact, detached: [date], attached: [date] })).toEqual([]);           // still given by an attached one
+    expect(yearOnlyOffersFor({ item: { year: 1866 }, detached: [date] })).toEqual([]);                  // already the year only
+    expect(yearOnlyOffersFor({ item: { ...fact, day: 25 }, detached: [date] })).toEqual([]);            // typed by hand, not the record's
+    const role = { start: 1866, startMonth: 3, startDay: 26, startCalendar: "julian", end: 1870 };
+    expect(yearOnlyOffersFor({ item: role, range: true, detached: [date] }).map((o) => o.which)).toEqual(["start"]);
+    // the editor: the offer, and the click saves the year only
+    const onUseDate = vi.fn();
+    render(<FactEvidence storage={storage} fact={{ ...fact, assertionIds: [] }} onAttach={async () => {}} onDetach={async () => {}} onUseDate={onUseDate}
+      detached={[{ assertionId: deathDate.id, detachedAt: "2026-12-16T10:00:00.000Z" }]} />);
+    const offer = await screen.findByTestId("year-only-offer", {}, { timeout: 4000 });
+    expect(offer.textContent).toMatch(/^The date 26 March 1866 \(Julian\).* came from a record you detached\./);
+    fireEvent.click(within(offer).getByRole("button", { name: "Go back to the year only" }));
+    expect(onUseDate).toHaveBeenCalledWith({ year: 1866, month: null, day: null, calendar: null });
   });
 
   it("the item editor shows the offer; the click saves the record's day and month on the fact", async () => {
