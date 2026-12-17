@@ -7,7 +7,7 @@
  * The offers are pure and read-only (I7); `addRecordRelative` is a USER ACTION (I6). Assertions are only confirmed
  * (I1): the record's stated relation, when it is still proposed ("Confirm and add").
  */
-import { currentLinks } from "./personaLinks.js";
+import { currentLinks, addLink, decideLink } from "./personaLinks.js";
 import { createPersonFromPersonas } from "./matching.js";
 import { addConclusionEvidence, addRelationship } from "./conclusions.js";
 import { displayName } from "../models/project.js";
@@ -130,6 +130,13 @@ export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
       } else if (waiting) {
         out.notes.push({ key, kind: "waiting", text: `The record names ${name} as ${word}: waiting in Matches, accept or create them there first.` });
         continue;
+      } else if (rel.relation === "spouse" && (me.spouseIds ?? []).length) {
+        // the person has a spouse already: the record's bride may be her under another name (PR #39 review, a)
+        const spouses = me.spouseIds.map((id) => people.get(id)).filter(Boolean);
+        out.notes.push({ key, kind: "spouse-known", otherPersonaId: other.id, otherName: name, word,
+          sameAs: spouses.map((sp) => ({ personId: sp.id, name: displayName(sp) })),
+          text: `The record names ${name} as ${word}; the timeline has ${spouses.map(displayName).join(", ")}.` });
+        continue;
       } else if (rel.relation === "parent" && me[`${slot}Id`]) {
         const current = people.get(me[`${slot}Id`]);
         out.notes.push({ key, kind: "conflict", text: `The record names ${name} as ${slot}; the timeline has ${current ? displayName(current) : "someone else"}.` });
@@ -213,6 +220,21 @@ export function undoRecordRelative(project, done) {
   }
   return next;
 }
+
+/**
+ * USER ACTION: the record person is someone already on the timeline (the spouse under another name; PR #39 review,
+ * a): their link is accepted for that person. Returns { project, done: { linkIds } } for undoRecordLink.
+ */
+export function linkRecordPerson(project, { personaId, personId, decidedBy = "user" }) {
+  if (!(project.people ?? []).some((p) => p.id === personId)) throw new Error("that person no longer exists");
+  const before = new Set((project.personaLinks ?? []).map((l) => l.id));
+  const added = addLink(project, { personId, personaId, method: "manual", rationale: "The same person, from a record's relatives" });
+  const next = decideLink(added.project, added.link.id, "accepted", { decidedBy, rationale: "The same person, from a record's relatives" }).project;
+  return { project: next, done: { linkIds: next.personaLinks.filter((l) => !before.has(l.id)).map((l) => l.id) } };
+}
+
+/** Pure: Undo of linkRecordPerson: the link entries it added go. */
+export const undoRecordLink = (project, done) => ({ ...project, personaLinks: (project.personaLinks ?? []).filter((l) => !done.linkIds.includes(l.id)) });
 
 /** USER ACTION: add the offered relative (relativesFor) from the record; the record's stated relation is confirmed when still proposed. */
 export async function addRecordRelative({ library, project, personId, recordId, offer, decidedBy = "user", newId = null }) {

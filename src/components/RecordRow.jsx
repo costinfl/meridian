@@ -16,7 +16,7 @@ const small = { ...btnStyle(false), padding: "1px 6px", fontSize: 11 };
 // personOf(personaId) → { id, name } | null and onOpenPerson(id): the people of the record accepted for someone in the
 // tree are links to their Family panel (place lists; PR #37 review, b)
 export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null,
-  personOf = null, onOpenPerson = null, onAddFact = null, onAddRelative = null }) {
+  personOf = null, onOpenPerson = null, onAddFact = null, onAddRelative = null, onLinkSame = null }) {
   const [choosing, setChoosing] = useState(false);
   const [detached, setDetached] = useState(null);   // { uf } just detached, or { error }
   // "Add Birth from this record" (reviewer's choices, 2026-12-16): onAddFact(entry) → { text, undo }
@@ -28,6 +28,8 @@ export default function RecordRow({ r, person = null, year = null, research = fa
   const [relDone, setRelDone] = useState({});   // offer key → { text, undo, done } or { error }
   const relOffers = research && person && onAddRelative && !r.waiting ? (r.relativeOffers ?? []).filter((o) => !relDone[o.key]?.undo || relDone[o.key].done) : [];
   const doAddRelative = async (o) => { let res; try { res = await onAddRelative(r, o); } catch (e) { res = { error: `Not added: ${e.message}` }; } setRelDone((d) => ({ ...d, [o.key]: res })); };
+  // the record's bride is the wife already on the timeline (PR #39 review, a): onLinkSame(entry, note, sameAs) → { text, undo }
+  const doLinkSame = async (n, to) => { let res; try { res = await onLinkSame(r, n, to); } catch (e) { res = { error: `Not linked: ${e.message}` }; } setRelDone((d) => ({ ...d, [n.key]: res })); };
   const doUndoRelative = (k) => { const x = relDone[k]; try { x.undo(); setRelDone((d) => ({ ...d, [k]: { text: x.undoneText ?? "Undone.", done: true } })); } catch (e) { setRelDone((d) => ({ ...d, [k]: { error: e.message } })); } };
   const detachable = research && person && onDetach && !r.waiting ? (r.usedFacts ?? []).filter((uf) => uf.assertionIds?.length) : [];
   const doDetach = async (uf) => { try { await onDetach(uf); setDetached({ uf }); } catch (e) { setDetached({ error: `Not detached: ${e.message}` }); } };
@@ -58,8 +60,16 @@ export default function RecordRow({ r, person = null, year = null, research = fa
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
           : r.used && <div data-testid="records-used" style={{ ...note, color: r.used.length ? C.slate : C.focus }}>{r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}</div>}
-        {!r.waiting && r.relativesPresent?.length > 0 && <div data-testid="records-relatives" style={{ ...note, color: C.slate }}>relations it shows: {r.relativesPresent.join(", ")}</div>}
-        {research && person && !r.waiting && (r.relativeNotes ?? []).map((n) => <div key={n.key} data-testid="records-conflict" style={{ ...note, color: C.inkSoft }}>{n.text}</div>)}
+        {research && !r.waiting && r.relativesPresent?.length > 0 && <div data-testid="records-relatives" style={{ ...note, color: C.slate }}>relations it shows: {r.relativesPresent.join(", ")}</div>}
+        {research && person && !r.waiting && (r.relativeNotes ?? []).filter((n) => !relDone[n.key]?.undo || relDone[n.key].done).map((n) => (
+          <div key={n.key} data-testid="records-conflict" style={{ ...note, color: C.inkSoft, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span>{n.text}</span>
+            {n.kind === "spouse-known" && onLinkSame && n.sameAs.map((to) => (
+              <button key={to.personId} style={small} onClick={() => doLinkSame(n, to)}
+                title={`Links ${n.otherName} in this record to ${to.name}, already on the timeline`}>Same person as {to.name}</button>
+            ))}
+          </div>
+        ))}
         {!r.waiting && r.onceUsed?.length > 0 && <div data-testid="records-once" style={{ ...note, color: C.inkSoft }}>once evidence for: {r.onceUsed.join(", ")} (detached)</div>}
         {detachable.length > 0 && !detached?.uf && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>

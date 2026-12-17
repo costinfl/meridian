@@ -668,6 +668,14 @@ export default function App() {
       undoneText: `Undone.${offer.needsConfirm ? " The record's relation stays confirmed." : ""}`,
       undo: () => { if (done) updateProject((prev) => undoRecordRelative(prev, done)); } };
   };
+  // the record's bride is the wife already on the timeline (PR #39 review, a): her record person is linked to her
+  const linkSameFromRecord = async (n, to) => {
+    const { linkRecordPerson, undoRecordLink } = await import("./conclusions/recordRelatives.js");
+    linkRecordPerson(project, { personaId: n.otherPersonaId, personId: to.personId });   // checks
+    let done = null;
+    updateProject((prev) => { const out = linkRecordPerson(prev, { personaId: n.otherPersonaId, personId: to.personId }); done = out.done; return out.project; });
+    return { text: `Linked: ${n.otherName} in this record is ${to.name}.`, undo: () => { if (done) updateProject((prev) => undoRecordLink(prev, done)); } };
+  };
   const detachUsedFact = (p, uf) => detachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionIds: uf.assertionIds });
   const undoUsedFact = async (p, uf) => { for (const assertionId of uf.assertionIds) await attachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionId }); };
 
@@ -1187,6 +1195,7 @@ export default function App() {
                 onDetach={recordsModal.person ? (uf) => detachUsedFact(recordsModal.person, uf) : null}
                 onAddFact={recordsModal.person ? (entry) => addFactFromRecord(recordsModal.person, entry) : null}
                 onAddRelative={recordsModal.person ? (entry, o) => addRelativeFromRecord(recordsModal.person, entry, o) : null}
+                onLinkSame={(entry, n, to) => linkSameFromRecord(n, to)}
                 onUndoDetach={recordsModal.person ? (uf) => undoUsedFact(recordsModal.person, uf) : null} />
             ))}
           </div>
@@ -1321,7 +1330,8 @@ export default function App() {
           onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }}
           onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)}
           onAddFact={(entry) => addFactFromRecord(panelPerson, entry)}
-          onAddRelative={(entry, o) => addRelativeFromRecord(panelPerson, entry, o)} />
+          onAddRelative={(entry, o) => addRelativeFromRecord(panelPerson, entry, o)}
+          onLinkSame={(entry, n, to) => linkSameFromRecord(n, to)} />
       )}
 
       {/* project manager */}

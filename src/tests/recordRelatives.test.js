@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
-import { relativesIndex, relativesFor, applyRecordRelative, undoRecordRelative, addRecordRelative } from "../conclusions/recordRelatives.js";
+import { relativesIndex, relativesFor, applyRecordRelative, undoRecordRelative, addRecordRelative, linkRecordPerson, undoRecordLink } from "../conclusions/recordRelatives.js";
 import { personRecordsFor } from "../conclusions/personRecords.js";
-import { setParent } from "../models/personEdit.js";
+import { setParent, addSpouse } from "../models/personEdit.js";
+import { currentLinks } from "../conclusions/personaLinks.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
 
 const rec = (id, kind, y) => ({ id, kind, regionIds: [], event: { asWritten: `${kind} ${y}`, earliestDay: toJdn(y, 6, 1, "gregorian") } });
@@ -65,6 +66,18 @@ describe("relatives from a record: the offers", () => {
     expect(out.present).toEqual(["mother Elena"]);
     expect(out.notes.map((n) => n.text)).toEqual(["The record names Dumitru D. Hariton as father; the timeline has Ion."]);
     expect(offersOf(p, "g", "mar", ["gr"]).notes.map((n) => n.kind)).toEqual(["waiting"]);
+  });
+
+  it("a spouse already on the timeline: the unlinked bride is pointed to her, not offered as a new wife; Same person links her, Undo unlinks (PR #39 review, a)", () => {
+    const p0 = { ...base, people: [...base.people, { id: "w", name: "Ana Hariton", sex: "F" }] };
+    const p = addSpouse(p0, "g", "w");
+    const out = offersOf(p, "g", "mar", ["gr"]);
+    expect(out.offers).toEqual([]);
+    expect(out.notes).toEqual([expect.objectContaining({ kind: "spouse-known", otherPersonaId: "br", text: "The record names Ana as wife; the timeline has Ana Hariton.", sameAs: [{ personId: "w", name: "Ana Hariton" }] })]);
+    const { project, done } = linkRecordPerson(p, { personaId: "br", personId: "w" });
+    expect(currentLinks(project).find((l) => l.personaId === "br")).toMatchObject({ personId: "w", status: "accepted" });
+    expect(offersOf(project, "g", "mar", ["gr"])).toMatchObject({ offers: [], notes: [], present: ["wife Ana Hariton"] });
+    expect(undoRecordLink(project, done).personaLinks).toEqual(p.personaLinks);
   });
 
   it("personRecordsFor carries them on each record", () => {
