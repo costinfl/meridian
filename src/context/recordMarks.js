@@ -6,6 +6,7 @@
 // A read-only view of the library (I7): nothing is stored.
 import { linkedPlaceId } from "../evidence/domain/placeLink.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
+import { regionResolver } from "../evidence/domain/regionVersions.js";
 
 // the kinds in the order a mark names them (as RECORD_KINDS in the evidence layer), with their plurals
 const KINDS = [["baptism", "baptisms"], ["birth", "births"], ["marriage", "marriages"], ["death", "deaths"], ["burial", "burials"],
@@ -101,13 +102,14 @@ const byDay = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.d
 // one record as a list entry: kind, date, its principal names, the others as "name (role)", where to open it
 function entryMaker(snapshot, personasOf) {
   const regions = new Map((snapshot.regions ?? []).map((r) => [r.id, r])), pages = new Map((snapshot.pages ?? []).map((p) => [p.id, p]));
+  const latest = regionResolver(regions);   // a corrected box: its newest version
   return (rec) => {
     const d = rec.event?.earliestDay ?? rec.eventEarliestDay;
     const day = Number.isInteger(d) ? d : null, year = day == null ? null : fromJdn(day, "gregorian").year;
     const people = personasOf.get(rec.id) ?? [];
     const principal = people.filter((p) => PRINCIPAL.includes(p.role));
     const named = principal.length ? principal : people.slice(0, 1);
-    const region = regions.get(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
+    const region = latest(rec.regionIds?.[0]).region, page = region ? pages.get(region.pageId) : null;
     return {
       recordId: rec.id, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || (year == null ? "no date" : String(year)), year, day,
       names: named.map((p) => p.nameAsWritten),

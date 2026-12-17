@@ -14,7 +14,8 @@ import { preciseDateOf } from "./attachedEvidence.js";
 export async function provenanceOf(library, assertion) {
   const persona = assertion.subjectType === "persona" ? await library.records.getPersona(assertion.subjectId) : null;
   const record = persona ? await library.records.getRecord(persona.recordId) : assertion.subjectType === "record" ? await library.records.getRecord(assertion.subjectId) : null;
-  const region = assertion.citation?.regionId ? await library.pages.getRegion(assertion.citation.regionId) : null;
+  // the box it was read in, as corrected since (its newest version; the citation itself keeps the old one)
+  const region = assertion.citation?.regionId ? await library.pages.currentRegion(assertion.citation.regionId) : null;
   const page = region ? await library.pages.getPage(region.pageId) : null;
   const copy = page ? await library.copies.get(page.copyId) : null;
   const sourceId = copy?.sourceId ?? assertion.citation?.sourceId ?? null;

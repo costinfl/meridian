@@ -34,7 +34,7 @@ export async function noteFactOffers({ library, project }) {
     const persona = person && (await library.records.getPersona(link.personaId));
     const record = persona && (await library.records.getRecord(persona.recordId));
     if (!record) continue;
-    const region = record.regionIds?.[0] ? await library.pages.getRegion(record.regionIds[0]) : null;
+    const region = record.regionIds?.[0] ? await library.pages.currentRegion(record.regionIds[0]) : null;   // a box switched to a stamp counts
     if (!isAnnotationRegion(region) && !entryOf.has(record.id)) continue;            // only stamps and margin notes
     const key = noteFactKey(record.id, person.id);
     if (skips.has(key)) continue;

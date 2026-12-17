@@ -80,7 +80,7 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
     (async () => {
       const rec = await library.records.getRecord(fact.fromRecordId);
       if (!rec || !live) return;
-      const region = rec.regionIds?.[0] ? await library.pages.getRegion(rec.regionIds[0]) : null;
+      const region = rec.regionIds?.[0] ? await library.pages.currentRegion(rec.regionIds[0]) : null;   // a corrected box: its newest version
       const year = rec.event?.earliest ? String(rec.event.earliest).slice(0, 4) : "";
       if (live) setOrigin({ text: `Added from the ${rec.kind}${year ? ` of ${Number(year)}` : ""}${rec.event?.asWritten ? ` (${rec.event.asWritten})` : ""}.`, open: region ? { copyId: (await library.pages.getPage(region.pageId))?.copyId, pageId: region.pageId, regionId: region.id } : null });
     })().catch(() => {});

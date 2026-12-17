@@ -30,7 +30,7 @@ export function valueOf(a, personaNames) {
 /**
  * @param {{ items: object[], selectedRegionId?: string, onSelectRegion: (id) => void, renderActions?: (assertion, item) => React.ReactNode, renderRecordActions?: (item) => React.ReactNode, renderCrop?: (item) => React.ReactNode, renderNote?: (item) => React.ReactNode }} props
  */
-export default function RecordsTab({ items, selectedRegionId, onSelectRegion, renderActions, renderRecordActions, renderCrop, renderNote }) {
+export default function RecordsTab({ items, selectedRegionId, onSelectRegion, renderActions, renderRecordActions, renderCrop, renderNote, onShowHistory = null }) {
   if (!items.length) return <div style={small}>No records on this page yet.</div>;
   return (
     <div data-testid="records-list" style={{ display: "grid", gap: 8 }}>
@@ -55,6 +55,8 @@ export default function RecordsTab({ items, selectedRegionId, onSelectRegion, re
               <span style={{ display: "flex", gap: 6, alignItems: "center" }}>
                 <span style={mono}>{item.counts.proposed} proposed · {item.counts.confirmed} confirmed{item.counts.rejected ? ` · ${item.counts.rejected} rejected` : ""}</span>
                 {item.region && item.region.kind !== "page" && <button style={mini} onClick={() => onSelectRegion(item.regionId)}>Show region</button>}
+                {item.history?.length > 0 && <span data-testid="box-corrected" style={{ ...mono, color: C.inkSoft }}>box corrected</span>}
+                {item.history?.length > 0 && onShowHistory && <button style={mini} onClick={() => onShowHistory(item)} title="Show the earlier boxes dashed on the image">Earlier boxes ({item.history.length})</button>}
                 {renderRecordActions?.(item)}
               </span>
             </div>

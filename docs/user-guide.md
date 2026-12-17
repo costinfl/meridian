@@ -346,6 +346,13 @@ What you get: a new **Transkribus** transcription for each page, next to the OCR
 Open **Review text** and the **Records** tab.
 
 - **Draw entry box**, then drag a box around one entry on the image. **Draw stamp / margin note** does the same for a stamp or a note in the margin: registers, especially birth registers, often carry later events there (a marriage, an adoption, a death, a divorce), added by another office. Click a box to select it; **Use whole page** goes back to the page.
+- **Correct a box.** With a box selected:
+  - **Adjust box** shows handles on its corners and edges. Drag a handle to move one edge, or drag the box itself to move it. The saved outline stays dashed until you click **Save box** (or **Cancel**).
+  - **Rename…** gives the box a name.
+  - **Make it a stamp / margin note** (or **Make it an entry**) changes its kind.
+  - **Withdraw box** removes a box drawn by mistake. It only works when nothing was read from the box yet; otherwise the button says why not.
+
+  A box is never changed in place. Each correction is a new version, and the old one is kept, because the values read from it cite it. Records read from the box follow it everywhere: their crop here, search hits, a fact's evidence, and **Open the page** from a person's records. A record card says *box corrected*, and **Earlier boxes (n)** draws the earlier versions dashed on the image.
 - **New record…** types a record by hand: kind, date as written (and day, month, year), place, and the people in it with their role, age, occupation and residence. Relations the record states (child of, informant for, …) are suggested from the roles; tick the ones the record really says. Everything you save this way is confirmed, because you stated it.
 - **Extract with AI** is for entries that are very hard to read yourself. It reads **only the selected box** (draw one first) and lists the records in it, with every value as written. For a stamp or margin note, the AI is told it records a later event and reads its kind (marriage, adoption, death, divorce), date, place and issuing office. Extracting a box again proposes everything it reads again (a new reading may bring new information); only values you rejected are not proposed again.
 
