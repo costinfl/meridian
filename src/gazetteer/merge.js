@@ -22,7 +22,7 @@ export async function mergePlaces({ library, project, fromId, intoId, decidedBy 
   if (into.mergedInto) throw new Error("that place was itself merged; choose the place it was merged into");
   const moved = { records: 0, tree: 0, names: 0, children: 0 };
   // record and persona places
-  const snap = await library.searchIndex.snapshot();
+  const snap = await library.searchIndex.snapshot({ includeWithdrawn: true });   // a withdrawn record moves too (it may be restored)
   const superseded = new Set(snap.assertions.map((a) => a.supersedesId).filter(Boolean));
   for (const a of snap.assertions) if (!superseded.has(a.id) && linkedPlaceId(a) === fromId) { await linkRecordPlace({ library, assertionId: a.id, placeId: intoId, decidedBy }); moved.records++; }
   // tree links

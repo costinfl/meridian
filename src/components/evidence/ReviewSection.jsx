@@ -4,6 +4,7 @@ import { recordsToReview, orderForReview, proposerLabel } from "../../evidence/i
 import { ConfirmAll } from "./AssertionReview.jsx";
 import { HitCrop } from "./SearchSection.jsx";
 import LatinHint from "./LatinHint.jsx";
+import WithdrawAsk from "./WithdrawRecord.jsx";
 
 // To review (2026-12-17): every record with values still proposed, across documents and pages. Nothing is decided
 // here but by your click: Confirm all (as on the page), or open the page to confirm, reject or correct each value.
@@ -32,12 +33,13 @@ const pageName = (r) => `${r.copy.fileName ?? "document"} · page ${r.page.label
 /**
  * @param {{ library, onOpen: ({ copyId, pageId, regionId }) => void, onCount?: (n) => void }} props
  */
-export default function ReviewSection({ library, onOpen, onCount = null }) {
+export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null }) {
   const [list, setList] = useState(null);
   const [filter, setFilter] = useState({ sort: "oldest", documentId: "", kind: "", proposer: "" });
   const [skipped, setSkipped] = useState(() => reviewSkips.get());
   const [message, setMessage] = useState("");
-  const [asking, setAsking] = useState(null);   // the record whose Confirm all waits for a yes (PR #42 review, b)
+  const [asking, setAsking] = useState(null);
+  const [withdrawing, setWithdrawing] = useState(null);   // the record whose Withdraw question is open (withdraw a record, 2026-12-17)   // the record whose Confirm all waits for a yes (PR #42 review, b)
 
   const load = useCallback(async () => {
     const l = await recordsToReview(library);
@@ -97,7 +99,10 @@ export default function ReviewSection({ library, onOpen, onCount = null }) {
                 <button style={{ ...mini, ...btnStyle(true) }} onClick={() => onOpen({ copyId: r.copy.id, pageId: r.page.id, regionId: r.regionId })}>Open the page</button>
                 {asking !== r.id && <button style={mini} aria-label={`Confirm all ${r.proposed} proposed values of this record…`} onClick={() => setAsking(r.id)}>Confirm all {r.proposed}…</button>}
                 {!skipped.includes(r.id) && asking !== r.id && <button style={mini} onClick={() => skip(r.id)}>Skip for now</button>}
+                {withdrawing !== r.id && asking !== r.id && <button style={mini} onClick={() => setWithdrawing(r.id)} title="A record read by mistake or read twice: kept in the history, no longer shown">Withdraw…</button>}
               </div>
+              {withdrawing === r.id && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={r.id}
+                onDone={async (msg) => { setWithdrawing(null); await load(); setMessage(msg); }} onCancel={() => setWithdrawing(null)} />}
               {asking === r.id && (
                 // confirming here decides without the page: say what, and ask first
                 <div data-testid="confirm-all-ask" role="alertdialog" aria-label="Confirm all?" style={{ ...small, color: C.ink, marginTop: 6, padding: "4px 8px", borderLeft: `2px solid ${C.focus}`, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
