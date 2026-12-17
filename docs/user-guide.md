@@ -374,9 +374,9 @@ Dates before 1919 are read as Julian-calendar dates (Romania's civil and church 
 
 **Withdraw a record.** A record read by mistake (a wrong box, a misreading) or read twice can be withdrawn. It is not deleted: it stays in the history and is no longer shown in lists, search, matches or a person's records.
 
-- **Withdraw record…** on a record first lists what will change: links of its people to people in your tree end (kept in their history), it is detached from the timeline facts it is evidence for (the facts stay), note links end, and its values are kept in the history. **Withdraw** does it; **Cancel** changes nothing.
-- **Read twice:** when two records on a page have the same kind, date and main person, both say *Looks like a duplicate of the … read earlier/later on this page*; the newer one offers **Withdraw this one…**.
-- *Withdrawn (n)* under the page's records lists the withdrawn ones with the day they were withdrawn; **Restore** brings one back as it was. Links and attachments it had do not come back by themselves: link or attach them again where needed.
+- **Withdraw record…** on a record first lists what will change: links of its people to people in your tree end (kept in their history), it is detached from the timeline facts it is evidence for (the facts stay), note links end, and its values are kept in the history. **Reason (optional)**: *read twice*, *wrong box*, *misread* or **other…** in your words; it is shown under *Withdrawn (n)*. **Withdraw** does it; **Cancel** changes nothing.
+- **Read twice:** when two records on a page have the same kind, date and main person, both say *Looks like a duplicate of the … read earlier/later on this page*; the newer one offers **Withdraw this one…** (the reason is set to *read twice*).
+- *Withdrawn (n)* under the page's records lists the withdrawn ones with the day they were withdrawn and the reason; **Restore** brings one back as it was. It also offers back what withdrawing ended (its links, its evidence on timeline facts, its note links), each ticked: untick what should stay ended, then **Restore**. Something changed since (a link you decided again, a fact removed, a note linked to another entry) is not offered; it says how many.
 - **To review** offers **Withdraw…** on each card too, with the same question.
 
 ### To review: records waiting for you

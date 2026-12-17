@@ -13,7 +13,8 @@ import {
   recordsToReview, linkNote, noteLinks, markWithdrawn,
 } from "../evidence/index.js";
 import { rebuildIndex, updateIndex } from "../search/index.js";
-import { withdrawalEffects, withdrawRecord, restoreRecord } from "../conclusions/recordWithdrawal.js";
+import { withdrawalEffects, withdrawRecord, restoreRecord, restorable } from "../conclusions/recordWithdrawal.js";
+import { RestoreAsk } from "../components/evidence/WithdrawRecord.jsx";
 import { attachToProject } from "../conclusions/factEvidence.js";
 import { addLink, decideLink, currentLinks } from "../conclusions/personaLinks.js";
 import { personRecordsFor } from "../conclusions/personRecords.js";
@@ -46,7 +47,7 @@ describe("the withdrawal mark", () => {
     expect(await recordsOfPage(library, page.id)).toEqual([]);
     const [w] = await withdrawnOfPage(library, page.id);
     expect(w.record.id).toBe(id);
-    expect(w.withdrawal.normalizedValue).toEqual({ withdrawn: true, reason: "read twice" });
+    expect(w.withdrawal.normalizedValue).toEqual({ withdrawn: true, reason: "read twice", ended: { links: [], facts: [], notes: [] } });
     expect(await recordsToReview(library)).toEqual([]);
     const snap = await library.searchIndex.snapshot();
     expect(snap.records).toEqual([]);
@@ -104,8 +105,8 @@ describe("withdrawRecord: what it ends, shown first", () => {
     const fx = await withdrawalEffects({ library, project, recordId: item.record.id });
     expect(fx.label).toBe("death · 1866 · Șfatu Loti");
     expect(fx.links.map((l) => [l.personName, l.link.status])).toEqual([["Șfatu Loti", "accepted"], ["Alecsandru Drăgoiescu", "candidate"]]);
-    expect(fx.facts).toEqual([{ personId: p1.id, kind: "death", factId: null, label: "Șfatu Loti's death", assertionIds: [date.id] }]);
-    expect(fx.notes).toEqual([{ recordId: note.record.id, label: "marriage · 1870 · Loti", role: "note" }]);
+    expect(fx.facts).toEqual([{ personId: p1.id, kind: "death", factId: null, label: "Șfatu Loti's death", assertionIds: [date.id], stances: { [date.id]: "supports" } }]);
+    expect(fx.notes).toEqual([{ recordId: note.record.id, label: "marriage · 1870 · Loti", role: "note", noteRecordId: note.record.id, entryRecordId: item.record.id, notePersonaId: null, entryPersonaId: null }]);
     expect(fx).toMatchObject({ confirmed: 1 });
     expect(fx.proposed).toBeGreaterThan(10);
 
@@ -124,6 +125,61 @@ describe("withdrawRecord: what it ends, shown first", () => {
     await restoreRecord({ library, recordId: item.record.id });
     expect(currentLinks(next).filter((l) => personaIds.has(l.personaId) && l.status === "accepted")).toEqual([]);   // links do not come back
     expect((await noteLinks(library)).entryOf.has(note.record.id)).toBe(false);
+  });
+
+  it("Restore offers back what was ended, unchanged since; the ticked ones come back (PR #43 review, a)", async () => {
+    const { library, project, item, p1, date, note } = await inUse();
+    const { project: next } = await withdrawRecord({ library, project, recordId: item.record.id, reason: "wrong box" });
+    const offer = await restorable({ library, project: next, recordId: item.record.id });
+    expect(offer.reason).toBe("wrong box");
+    expect([...offer.links, ...offer.facts, ...offer.notes].map((x) => x.line)).toEqual([
+      "The link of Șfatu Loti to Șfatu Loti", expect.stringMatching(/^The waiting match of .+ with Alecsandru Drăgoiescu$/),
+      "Its evidence on Șfatu Loti's death", "The link of the note marriage · 1870 · Loti to this entry",
+    ]);
+    expect(offer.changed).toBe(0);
+    // without a project, only the note link is offered
+    expect((await restorable({ library, project: null, recordId: item.record.id })).notes).toHaveLength(1);
+    // the waiting match left ended (unticked)
+    const { project: back, brought } = await restoreRecord({ library, project: next, recordId: item.record.id, bringBack: [offer.links[0].key, offer.facts[0].key, offer.notes[0].key] });
+    expect(brought).toEqual({ links: 1, facts: 1, notes: 1 });
+    const personaIds = new Set(item.personas.map((p) => p.persona.id));
+    expect(currentLinks(back).filter((l) => personaIds.has(l.personaId)).map((l) => [l.personId, l.status, l.rationale]).sort()).toEqual([["p1", "accepted", "Record restored"], ["p2", "rejected", "Record withdrawn"]]);
+    const death = back.people.find((p) => p.id === p1.id).death;
+    expect(death.assertionIds).toEqual([date.id]);
+    expect(back.conclusionEvidence.filter((e) => e.assertionId === date.id).map((e) => e.detachedAt ?? null)).toEqual([null]);   // the same entry, live again
+    expect((await noteLinks(library)).entryOf.get(note.record.id)).toBe(item.record.id);
+    await expect(restorable({ library, project: back, recordId: item.record.id })).rejects.toThrow(/not withdrawn/);
+  });
+
+  it("Restore does not offer what changed since: a link decided again, a fact gone, a note linked elsewhere", async () => {
+    const { library, project, item, p1, note } = await inUse();
+    let { project: next } = await withdrawRecord({ library, project, recordId: item.record.id });
+    const loti = item.personas.find((p) => p.persona.role === "deceased").persona;
+    const now = currentLinks(next).find((l) => l.personaId === loti.id);
+    next = decideLink(next, now.id, "accepted", { decidedBy: "user" }).project;              // accepted again by hand
+    next = { ...next, people: next.people.map((p) => (p.id === p1.id ? { ...p, death: null } : p)) };   // the death removed
+    const run = await library.runs.startRun({ processor: "manual" });
+    const other = await library.records.createRecord({ kind: "birth", regionIds: [item.record.regionIds[0]], runId: run.id, personas: [{ nameAsWritten: "X", role: "child" }] });
+    await linkNote({ library, noteRecordId: note.record.id, entryRecordId: other.record.id });   // the stamp now on another entry
+    const offer = await restorable({ library, project: next, recordId: item.record.id });
+    expect([...offer.links, ...offer.facts, ...offer.notes].map((x) => x.line)).toEqual([expect.stringMatching(/^The waiting match of .+ with Alecsandru Drăgoiescu$/)]);
+    expect(offer.changed).toBe(3);
+  });
+
+  it("RestoreAsk: each ticked; untick, then Restore brings back the rest", async () => {
+    const { library, project, item } = await inUse();
+    const { project: next } = await withdrawRecord({ library, project, recordId: item.record.id });
+    const changed = [], done = [];
+    render(<RestoreAsk library={library} project={next} onProjectChange={(p) => changed.push(p)} recordId={item.record.id} name="death record of Șfatu Loti" onDone={(m) => done.push(m)} onCancel={() => {}} />);
+    const ask = await screen.findByTestId("restore-ask");
+    await waitFor(() => expect(within(ask).getAllByRole("checkbox")).toHaveLength(4));
+    expect(ask.textContent).toMatch(/^Restore the death record of Șfatu Loti\? Bring back what withdrawing it ended/);
+    expect(within(ask).getAllByRole("checkbox").every((c) => c.checked)).toBe(true);
+    fireEvent.click(within(ask).getByLabelText(/The waiting match of/));
+    fireEvent.click(within(ask).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(done).toEqual(["Restored: the death record of Șfatu Loti, with 1 link, 1 attachment, 1 note link brought back."]));
+    expect(changed).toHaveLength(1);
+    cleanup();
   });
 
   it("without a project: the evidence half only", async () => {
@@ -187,17 +243,24 @@ describe("withdraw in the page workspace and in To review", () => {
     fireEvent.click(within(newer).getByRole("button", { name: "Withdraw this one…" }));
     const ask = await within(newer).findByTestId("withdraw-ask");
     await waitFor(() => expect(ask.textContent).toMatch(/^Withdraw this record \(death · 1866 · Șfatu Loti\)\? It is not deleted/));
-    expect(ask.textContent).toMatch(/Its \d+ proposed values are kept in the history, not shown\.WithdrawCancel$/);
+    expect(ask.textContent).toMatch(/Its \d+ proposed values are kept in the history, not shown\.Reason/);
+    expect(within(ask).getByLabelText("Reason for withdrawing").value).toBe("read twice");   // from the duplicate hint (PR #43 review, b)
     fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
     expect(within(dialog).queryByTestId("withdraw-ask")).toBeNull();
     expect(within(dialog).getAllByTestId("record-card")).toHaveLength(2);
     fireEvent.click(within(within(dialog).getAllByTestId("record-card")[0]).getByRole("button", { name: "Withdraw record…" }));
-    fireEvent.click(await within(await within(dialog).findByTestId("withdraw-ask")).findByRole("button", { name: "Withdraw" }));
+    const ask2 = await within(dialog).findByTestId("withdraw-ask");
+    const reason = await within(ask2).findByLabelText("Reason for withdrawing");
+    expect(reason.value).toBe("");
+    fireEvent.change(reason, { target: { value: "other" } });
+    fireEvent.change(within(ask2).getByLabelText("Reason, in your words"), { target: { value: "  copy of page 3 " } });
+    fireEvent.click(within(ask2).getByRole("button", { name: "Withdraw" }));
     await waitFor(() => expect(within(dialog).getAllByTestId("record-card")).toHaveLength(1));
     expect(within(dialog).getByTestId("records-status").textContent).toBe("Withdrawn: death · 1866 · Șfatu Loti. It is listed under Withdrawn on its page, where it can be restored.");
     expect(within(dialog).queryByTestId("duplicate-hint")).toBeNull();
     const gone = within(dialog).getByTestId("withdrawn-records");
     expect(gone.querySelector("summary").textContent).toBe("Withdrawn (1)");
+    expect(within(gone).getByTestId("withdrawn-record").textContent).toMatch(/withdrawn .* · copy of page 3Restore$/);
     fireEvent.click(within(gone).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(within(dialog).getAllByTestId("record-card")).toHaveLength(2));
     expect(within(dialog).getByTestId("records-status").textContent).toBe("Restored: the death record of Șfatu Loti. Links and attachments it had are not restored; link or attach them again where needed.");

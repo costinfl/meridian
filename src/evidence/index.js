@@ -60,5 +60,5 @@ export { PLACE_KINDS, HIERARCHIES } from "./repositories/placeStore.js";
 export { toLatin, hasOldScript, LETTERS } from "./domain/transliterate.js";
 export { alignWords, mapWords, doubtfulSpans, DOUBTFUL, VERY_DOUBTFUL } from "./domain/doubtful.js";
 export { refreshKeys, KEY_VERSION } from "./maintenance.js";
-export { WITHDRAWAL_PROPERTY, HIDDEN_PROPERTIES, withdrawalMarks, withdrawnRecordIds, isWithdrawn, markWithdrawn, markRestored, withoutWithdrawn } from "./withdrawal.js";
+export { WITHDRAWAL_PROPERTY, HIDDEN_PROPERTIES, withdrawalMarks, withdrawnRecordIds, isWithdrawn, markWithdrawn, markRestored, withoutWithdrawn, withdrawalOf, WITHDRAWAL_REASONS } from "./withdrawal.js";
 export { ANNOTATION_LABEL, isAnnotationRegion, NOTE_PROPERTIES, recordLabel, suggestEntries, suggestSubject, noteLinks, noteSubjects, linkNote, unlinkNote } from "./notes.js";

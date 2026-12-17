@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { recordsOfPage, withdrawnOfPage, duplicatesOnPage, noteLinks, ANNOTATION_LABEL, isAnnotationRegion, boxContains, followBox, unionBox } from "../../evidence/index.js";
-import { restoreRecord } from "../../conclusions/recordWithdrawal.js";
-import WithdrawAsk from "./WithdrawRecord.jsx";
+import WithdrawAsk, { RestoreAsk } from "./WithdrawRecord.jsx";
 import NoteLink from "./NoteLink.jsx";
 import ManualRecordForm from "./ManualRecordForm.jsx";
 import RecordsTab from "./RecordsTab.jsx";
@@ -38,6 +37,8 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
   const [items, setItems] = useState([]);
   const [withdrawnItems, setWithdrawnItems] = useState([]);   // withdrawn records of this page (Restore)
   const [withdrawing, setWithdrawing] = useState(null);       // the record whose Withdraw question is open
+  const [withdrawPreset, setWithdrawPreset] = useState("");  // "read twice" when asked from the duplicate hint
+  const [restoring, setRestoring] = useState(null);           // the withdrawn record whose Restore question is open
   const [links, setLinks] = useState({ entryOf: new Map(), notesOf: new Map(), subjectOf: new Map() });
   const [entering, setEntering] = useState(false);
   const [message, setMessage] = useState("");
@@ -181,13 +182,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
   const duplicates = duplicatesOnPage(items);
   const nameOfRecord = (item) => item ? `${item.record.kind} record${item.personas[0] ? ` of ${(item.personas.find((p) => ["child", "groom", "bride", "deceased", "subject", "head"].includes(p.persona.role)) ?? item.personas[0]).persona.nameAsWritten}` : ""}` : "record";
   const withdrawn = async (msg) => { setWithdrawing(null); await load(); setMessage(msg); };
-  const restore = async (item) => {
-    try {
-      await restoreRecord({ library, recordId: item.record.id });
-      await load();
-      setMessage(`Restored: the ${nameOfRecord(item)}. Links and attachments it had are not restored; link or attach them again where needed.`);
-    } catch (e) { setMessage(`Not restored: ${e.message}`); }
-  };
+  const restored = async (msg) => { setRestoring(null); await load(); setMessage(msg); };
   const reviewed = async (msg) => {
     const before = new Map(items.map((i) => [i.record.id, i.counts.proposed]));
     const its = (await load()) ?? [];
@@ -266,7 +261,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
           renderActions={(a) => <ReviewActions library={library} assertion={a} onDone={reviewed} />}
           renderRecordActions={(item) => <>
             <ConfirmAll library={library} item={item} onDone={reviewed} />
-            {withdrawing !== item.record.id && <button style={mini} onClick={() => setWithdrawing(item.record.id)} title="A record read by mistake or read twice: kept in the history, no longer shown">Withdraw record…</button>}
+            {withdrawing !== item.record.id && <button style={mini} onClick={() => { setWithdrawPreset(""); setWithdrawing(item.record.id); }} title="A record read by mistake or read twice: kept in the history, no longer shown">Withdraw record…</button>}
           </>}
           renderBanner={(item) => <>
             {duplicates.has(item.record.id) && (() => {
@@ -274,11 +269,11 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
               return (
                 <div data-testid="duplicate-hint" style={{ ...small, color: C.rel[1], display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "4px 0" }}>
                   <span>Looks like a duplicate of the {nameOfRecord(other)} read {d.newer ? "earlier" : "later"} on this page (same kind, date and person).</span>
-                  {d.newer && withdrawing !== item.record.id && <button style={mini} onClick={() => setWithdrawing(item.record.id)}>Withdraw this one…</button>}
+                  {d.newer && withdrawing !== item.record.id && <button style={mini} onClick={() => { setWithdrawPreset("read twice"); setWithdrawing(item.record.id); }}>Withdraw this one…</button>}
                 </div>
               );
             })()}
-            {withdrawing === item.record.id && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={item.record.id} onDone={withdrawn} onCancel={() => setWithdrawing(null)} />}
+            {withdrawing === item.record.id && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={item.record.id} defaultReason={withdrawPreset} onDone={withdrawn} onCancel={() => setWithdrawing(null)} />}
           </>}
           renderCrop={(item) => <RecordCrop imageUrl={imageUrl} item={item} page={page} />}
           renderNote={(item) => <NoteLink library={library} page={page} item={item} items={items} links={links} onSelectRegion={onSelectRegion}
@@ -289,8 +284,10 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
             {withdrawnItems.map((item) => (
               <div key={item.record.id} data-testid="withdrawn-record" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "4px 0" }}>
                 <span style={{ color: C.ink }}>{nameOfRecord(item)}</span>
-                <span>withdrawn {new Date(item.withdrawal.createdAt).toLocaleDateString()}</span>
-                <button style={mini} onClick={() => restore(item)}>Restore</button>
+                <span>withdrawn {new Date(item.withdrawal.createdAt).toLocaleDateString()}{item.withdrawal.normalizedValue?.reason ? ` · ${item.withdrawal.normalizedValue.reason}` : ""}</span>
+                {restoring !== item.record.id && <button style={mini} onClick={() => setRestoring(item.record.id)}>Restore</button>}
+                {restoring === item.record.id && <RestoreAsk library={library} project={project} onProjectChange={onProjectChange} recordId={item.record.id}
+                  name={nameOfRecord(item)} onDone={restored} onCancel={() => setRestoring(null)} />}
               </div>
             ))}
           </details>

@@ -1,9 +1,13 @@
 import { NOTE_PROPERTIES } from "./notes.js";
 
 // Withdraw a record (reviewer's choices, 2026-12-17). A record read by mistake or read twice is not deleted: one
-// confirmed user assertion on it, `withdrawn` with normalizedValue { withdrawn: true, reason }, citing its first box,
+// confirmed user assertion on it, `withdrawn` with normalizedValue { withdrawn: true, reason, ended }, citing its first box,
 // takes it out of every list; Restore supersedes it with { withdrawn: false } (I1). The project's half (links,
-// attached evidence) is in conclusions/recordWithdrawal.js.
+// attached evidence) is in conclusions/recordWithdrawal.js. `ended` (PR #43 review, a) remembers what withdrawing
+// ended (links, attachments, note links), so Restore can offer them back; `reason` (b) is optional.
+
+/** The reasons offered when withdrawing (any typed text is kept as written). */
+export const WITHDRAWAL_REASONS = ["read twice", "wrong box", "misread"];
 
 export const WITHDRAWAL_PROPERTY = "withdrawn";
 /** Properties that are marks, not values read from the record: never shown or counted as values. */
@@ -30,7 +34,7 @@ export async function isWithdrawn(library, recordId) {
   return !!(await currentMark(library, recordId))?.normalizedValue?.withdrawn;
 }
 
-async function mark(library, recordId, withdrawn, reason, decidedBy) {
+async function mark(library, recordId, withdrawn, reason, decidedBy, ended = null) {
   const record = await library.records.getRecord(recordId);
   if (!record) throw new Error(`No record ${recordId}`);
   const old = await currentMark(library, recordId);
@@ -39,7 +43,7 @@ async function mark(library, recordId, withdrawn, reason, decidedBy) {
   try {
     const a = await library.assertions.enterAsUser({
       subjectType: "record", subjectId: recordId, property: WITHDRAWAL_PROPERTY, originalValue: withdrawn ? "withdrawn" : "restored",
-      normalizedValue: withdrawn ? { withdrawn: true, reason: reason ?? "" } : { withdrawn: false }, runId: run.id,
+      normalizedValue: withdrawn ? { withdrawn: true, reason: String(reason ?? "").trim(), ended: ended ?? { links: [], facts: [], notes: [] } } : { withdrawn: false }, runId: run.id,
       citation: { regionId: record.regionIds[0] ?? null }, supersedesId: old?.id ?? null,
     }, { decidedBy });
     await library.runs.finishRun(run.id, "succeeded");
@@ -50,7 +54,12 @@ async function mark(library, recordId, withdrawn, reason, decidedBy) {
   }
 }
 /** USER ACTION (the evidence half of withdrawRecord): mark the record withdrawn. */
-export const markWithdrawn = ({ library, recordId, reason = "", decidedBy = "user" }) => mark(library, recordId, true, reason, decidedBy);
+export const markWithdrawn = ({ library, recordId, reason = "", ended = null, decidedBy = "user" }) => mark(library, recordId, true, reason, decidedBy, ended);
+/** The current withdrawal mark of a withdrawn record (its reason and what it ended), or null. */
+export async function withdrawalOf(library, recordId) {
+  const m = await currentMark(library, recordId);
+  return m?.normalizedValue?.withdrawn ? m : null;
+}
 /** USER ACTION: Restore, the record is shown again (its links and attachments do not come back by themselves). */
 export const markRestored = ({ library, recordId, decidedBy = "user" }) => mark(library, recordId, false, "", decidedBy);
 
