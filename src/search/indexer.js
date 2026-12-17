@@ -58,7 +58,9 @@ export function changedRegions(snapshot, seen) {
   const assertionById = new Map(snapshot.assertions.map((a) => [a.id, a]));
   const regionOfAssertion = (a) => a?.citationRegionId ?? a?.citation?.regionId ?? null;
   for (const l of snapshot.textLayers) if (newer("textLayers")(l)) ids.add(l.regionId);
-  for (const r of snapshot.regions) if (newer("regions")(r)) { ids.add(r.id); if (r.supersedesId) ids.add(r.supersedesId); }
+  // a corrected box: every earlier version is re-done (their documents show the newest box)
+  const regionById = new Map(snapshot.regions.map((r) => [r.id, r]));
+  for (const r of snapshot.regions) if (newer("regions")(r)) { ids.add(r.id); const seen = new Set([r.id]); for (let b = regionById.get(r.supersedesId); b && !seen.has(b.id); b = regionById.get(b.supersedesId)) { seen.add(b.id); ids.add(b.id); } }
   for (const r of snapshot.records) if (newer("records")(r)) r.regionIds.forEach((id) => ids.add(id));
   for (const p of snapshot.personas) if (newer("personas")(p)) (recordById.get(p.recordId)?.regionIds ?? []).forEach((id) => ids.add(id));
   for (const a of snapshot.assertions) if (newer("assertions")(a)) {

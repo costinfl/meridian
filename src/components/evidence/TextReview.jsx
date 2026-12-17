@@ -142,6 +142,9 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
   const [regions, setRegions] = useState([]);
   const [selectedRegionId, setSelectedRegionId] = useState(null);
   const [drawing, setDrawing] = useState(false);
+  // correct a record's box (2026-12-17): the box being adjusted, and earlier versions shown dashed
+  const [adjusting, setAdjusting] = useState(null);   // { id, box }
+  const [ghosts, setGhosts] = useState([]);
   const [extracting, setExtracting] = useState(null);   // AbortController while an extraction runs
   const [shownLayerId, setShownLayerId] = useState(null); // transcription shown in the Transcription tab (null = current)
   const [showLines, setShowLines] = useState(false);      // outline the positioned lines/words of the shown transcription
@@ -187,13 +190,15 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
   const regionsPage = useRef(null);
   const loadRegions = useCallback(async () => {
     if (!page) return;
+    // opened on a box corrected since: select its newest version
+    if (wantedRegion.current) wantedRegion.current = (await library.pages.currentRegion(wantedRegion.current).catch(() => null))?.id ?? wantedRegion.current;
     const rs = await currentRegionsOf(library, page.id);
     setRegions(rs);
     regionsPage.current = rs.some((r) => r.id === wantedRegion.current) ? page.id : null;
   }, [library, page]);
   const wantedRegion = useRef(initialRegionId);   // opened from a search hit: select that region once it is loaded
   useEffect(() => {
-    setSelectedRegionId(null); setDrawing(false);
+    setSelectedRegionId(null); setDrawing(false); setAdjusting(null); setGhosts([]);
     loadRegions().then(() => {
       if (wantedRegion.current && page && regionsPage.current === page.id) { setSelectedRegionId(wantedRegion.current); wantedRegion.current = null; }
     }).catch(() => {});
@@ -461,7 +466,9 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
               {image.state === "ready" && (
                 <TurnedPage rotation={rotation} width={page?.width} height={page?.height} zoom={zoom}>
                   <img src={image.url} alt={`Page ${idx + 1} of ${copy.fileName}`} style={{ width: "100%", height: rotation ? "100%" : "auto", display: "block", userSelect: "none" }} draggable={false} />
-                  {tab === "records" && <RegionOverlay regions={regions} selectedId={selectedRegionId} drawing={drawing} onDraw={drawRegion} onSelect={setSelectedRegionId} rotation={rotation} />}
+                  {tab === "records" && <RegionOverlay regions={regions} selectedId={selectedRegionId} drawing={drawing} onDraw={drawRegion}
+                    onSelect={(id) => { if (adjusting && id !== adjusting.id) setAdjusting(null); setGhosts([]); setSelectedRegionId(id); }} rotation={rotation}
+                    adjusting={adjusting} onAdjust={(box) => setAdjusting((a) => (a ? { ...a, box } : a))} ghostBoxes={ghosts} />}
                   {hoverBox && <HoverOutline box={hoverBox} />}
                   {tab === "transcription" && showLines && (shownWords ?? []).map((w, i) => (
                     <div key={i} data-testid="line-box" title={w.text} style={{ position: "absolute", left: `${w.box.x0 * 100}%`, top: `${w.box.y0 * 100}%`, width: `${(w.box.x1 - w.box.x0) * 100}%`, height: `${(w.box.y1 - w.box.y0) * 100}%`, border: `1px solid ${C.rel[2]}`, background: "rgba(52,99,92,.08)", boxSizing: "border-box", pointerEvents: "none" }} />
@@ -486,7 +493,8 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
             {!data ? <div style={small}>Loading…</div> : !data.region ? <div style={small}>This page has no text region yet. Read the document first.</div> : tab === "records" ? (
               <PageRecords library={library} page={page} regions={regions} selectedRegionId={selectedRegionId} onSelectRegion={setSelectedRegionId}
                 drawing={drawing} onDrawing={setDrawing} imageUrl={image.state === "ready" ? image.url : null} onNoteLinked={onNoteLinked}
-                extra={runExtraction ? ({ target, reload, setMessage: say }) => {
+                adjusting={adjusting} onAdjusting={setAdjusting} onGhosts={setGhosts} onRegionsChanged={async (selectId) => { await loadRegions(); setSelectedRegionId(selectId ?? null); }}
+                extra={runExtraction ? ({ target, reload, setMessage: say, reread = false }) => {
                   const boxed = target && target.kind !== "page";
                   const extract = () => askAi({
                     title: `Extract "${target.label || "this box"}" with AI?`,
@@ -505,7 +513,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                     <button style={mini} onClick={() => extracting.abort()}>Cancel extraction</button>
                   ) : (
                     <button style={mini} disabled={!boxed} onClick={extract}
-                      title={boxed ? "When an entry is very hard to read: the AI provider reads this box. You see the cost estimate first." : "Draw a box around the entry, stamp or margin note first"}>Extract with AI</button>
+                      title={boxed ? "When an entry is very hard to read: the AI provider reads this box. You see the cost estimate first." : "Draw a box around the entry, stamp or margin note first"}>{reread ? "Read the new box with AI" : "Extract with AI"}</button>
                   );
                 } : undefined} />
             ) : tab === "transcription" ? (

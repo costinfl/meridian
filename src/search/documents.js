@@ -1,5 +1,6 @@
 import { searchKey, dmCodesOfName, NOTE_PROPERTIES } from "../evidence/index.js";
 import { linkedPlaceId } from "../evidence/domain/placeLink.js";
+import { regionResolver } from "../evidence/domain/regionVersions.js";
 
 // Search documents (P7.T1): one per region that carries text or evidence. Built from a snapshot of the library
 // (library.searchIndex.snapshot()), so a full rebuild and an incremental update see exactly the same data (I7).
@@ -67,6 +68,7 @@ export function prepare(snapshot) {
     personasByRecord: groupBy(snapshot.personas, (p) => p.recordId),
     assertionsByRegion: groupBy(liveAssertions, (a) => a.citationRegionId ?? a.citation?.regionId),
     supersededRegions: new Set(snapshot.regions.map((r) => r.supersedesId).filter(Boolean)),
+    latestRegion: regionResolver(new Map(snapshot.regions.map((r) => [r.id, r]))),   // a corrected box: shown as its newest version
     vmap: variantMap(snapshot.nameVariants),
   };
 }
@@ -83,6 +85,7 @@ export async function documentOf(ctx, regionId, { placeAncestors } = {}) {
   // a region that was replaced by a corrected box is indexed only while evidence still cites it
   if (ctx.supersededRegions.has(regionId) && !assertions.length && !records.length) return null;
   if (!transcription?.originalText?.trim() && !reading?.originalText?.trim() && !assertions.length && !records.length) return null;
+  const shownRegion = ctx.latestRegion(regionId).region ?? region;
 
   const names = new Set(), shownNames = new Set();
   for (const a of assertions) if (NAME_PROPERTIES.has(a.property) && a.originalValue) { names.add(searchKey(a.originalValue)); shownNames.add(a.originalValue); }
@@ -124,7 +127,7 @@ export async function documentOf(ctx, regionId, { placeAncestors } = {}) {
     variants: [...variants].sort().join(" "),
     dm: [...dm].sort().join(" "),
     // stored fields (shown with a hit, and used by filters)
-    pageId: region.pageId, regionKind: region.kind, regionLabel: region.label ?? "", box: region.box,
+    pageId: region.pageId, regionKind: shownRegion.kind, regionLabel: shownRegion.label ?? "", box: shownRegion.box,
     pageIndex: page?.pageIndex ?? null, pageLabel: page?.label ?? "",
     copyId: copy?.id ?? null, fileName: copy?.fileName ?? "",
     sourceId: source?.id ?? null, sourceTitle: source?.title ?? "", sourceKind: source?.kind ?? "",

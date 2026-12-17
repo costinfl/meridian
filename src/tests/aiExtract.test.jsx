@@ -98,6 +98,40 @@ describe("AI extraction on demand, on a box only (P6.T3, review follow-up)", () 
   });
 });
 
+describe("a box the AI read, corrected: Read the new box with AI (PR #40 review, a)", () => {
+  it("after Save box the record offers to read the new box, with the cost confirmation; it sends the new box", async () => {
+    await extract.saveAiSettings(storage, { keys: { anthropic: "sk-ant-api03-test-key-0000" } });
+    await readOnePage();
+    const dialog = await openReview("pag32.png");
+    fireEvent.click(within(dialog).getByRole("tab", { name: "Records" }));
+    await drawBox(dialog);
+    await confirmAndSend(dialog, "Extract with AI");
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/^Extracted /), { timeout: 4000 });
+    expect(within(dialog).queryByTestId("reread-offer")).toBeNull();
+    // the bottom edge down by 10% of the page
+    const overlay = within(dialog).getByTestId("region-overlay");
+    overlay.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 1400, right: 1000, bottom: 1400 });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Adjust box" }));
+    const h = within(dialog).getByTestId("handle-s");
+    fireEvent.pointerDown(h, { clientX: 500, clientY: 700, pointerId: 1 });
+    fireEvent.pointerMove(overlay, { clientX: 500, clientY: 840, pointerId: 1 });
+    fireEvent.pointerUp(overlay, { clientX: 500, clientY: 840, pointerId: 1 });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save box" }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/Box corrected/), { timeout: 4000 });
+    const offer = await within(dialog).findByTestId("reread-offer", {}, { timeout: 4000 });
+    expect(offer.textContent).toMatch(/^The AI read the old box: the new one may hold text it cut off\.Read the new box with AINot now$/);
+    const text = await confirmAndSend(dialog, "Read the new box with AI");
+    expect(text).toMatch(/with AI\?About [\d,]+ input tokens/);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    const page = (await library.pages.listPages((await library.copies.listCurrent())[0].id))[0];
+    const newest = (await library.pages.listCurrentRegions(page.id)).find((r) => r.kind !== "page" && r.supersedesId);
+    expect(newest.supersedesId).toBeTruthy();
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/^Extracted /), { timeout: 4000 });
+    const inNew = (await library.pages.listCurrentRegions(page.id)).filter((r) => r.parentRegionId === newest.id || r.parentRegionId === newest.supersedesId || r.id === newest.id);
+    expect((await Promise.all(inNew.map((r) => library.records.recordsByRegion(r.id)))).flat().length).toBeGreaterThan(0);   // read from the new box
+  }, 30000);
+});
+
 describe("describeExtraction", () => {
   it("summarises results, failures, skips and limits", () => {
     expect(describeExtraction({ dryRun: false, pages: [{ status: "succeeded", records: 2, assertions: 20, skippedRejected: 3 }, { status: "failed", error: "The model declined this page" }], alreadyExtracted: 1, overLimit: 4 }))

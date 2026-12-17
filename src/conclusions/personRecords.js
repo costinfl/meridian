@@ -6,6 +6,7 @@
 import { currentLinks } from "./personaLinks.js";
 import { detachableIds, detachedEvidenceOf, preciseDateOf } from "./attachedEvidence.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
+import { regionResolver } from "../evidence/domain/regionVersions.js";
 import { relativesIndex, relativesFor } from "./recordRelatives.js";
 
 /** Every fact of a person with a label and how to open it: [{ label, kind, item, assertionIds }]. */
@@ -81,7 +82,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   const personaById = new Map((snapshot.personas ?? []).map((p) => [p.id, p]));
   const records = new Map((snapshot.records ?? []).map((r) => [r.id, r]));
   const assertions = new Map((snapshot.assertions ?? []).map((a) => [a.id, a]));
-  const regions = new Map((snapshot.regions ?? []).map((r) => [r.id, r])), pages = new Map((snapshot.pages ?? []).map((p) => [p.id, p]));
+  const regions = new Map((snapshot.regions ?? []).map((r) => [r.id, r])), latest = regionResolver(regions), pages = new Map((snapshot.pages ?? []).map((p) => [p.id, p]));
   // the record an assertion is about (its own subject, or a persona of it)
   const recordOfAssertion = (a) => (!a ? null : a.subjectType === "record" ? a.subjectId : a.subjectType === "persona" ? personaById.get(a.subjectId)?.recordId ?? null : null);
   const people = new Map((project.people ?? []).map((p) => [p.id, p]));
@@ -123,11 +124,11 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   };
   const entry = (recordId, ps, year, used) => {
     const rec = records.get(recordId);
-    const region = regions.get(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
+    const { region, history } = latest(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;   // a corrected box: its newest version
     return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
       role: [...new Set(ps.map((p) => p.role).filter(Boolean))].join(", "), names: [...new Set(ps.map((p) => p.nameAsWritten).filter(Boolean))],
       others: othersOf(recordId, ps),
-      used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null };
+      used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null, boxCorrected: history.length > 0 };
   };
   for (const personId of new Set([...roles.keys(), ...pending.keys()])) {
     const byRecord = roles.get(personId) ?? new Map();

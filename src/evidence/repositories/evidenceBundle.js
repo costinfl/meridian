@@ -52,7 +52,7 @@ export function createEvidenceBundle(storage) {
       const personasByRecord = group(all.personas, "recordId"), pagesByCopy = group(all.pages, "copyId");
       const layersByRegion = group(all.textLayers, "regionId"), copiesBySource = group(all.copies, "sourceId");
       const namesByPlace = group(all.placeNames, "placeId"), edgesByChild = group(all.placeParents, "childId");
-      const regionsByPage = group(all.regions, "pageId");
+      const regionsByPage = group(all.regions, "pageId"), regionsBySupersedes = group(all.regions, "supersedesId");
 
       const mark = (k, id) => { if (id == null || take[k].has(id) || !index[k].has(id)) return false; take[k].add(id); return true; };
       const addRepository = (id) => mark("repositories", id);
@@ -83,6 +83,7 @@ export function createEvidenceBundle(storage) {
         if (!mark("regions", id)) return;
         const r = index.regions.get(id);
         addPage(r.pageId); addRegion(r.parentRegionId); addRegion(r.supersedesId);
+        for (const n of regionsBySupersedes.get(id) ?? []) addRegion(n.id);   // a corrected box travels with its newer versions
       };
       const addRecord = (id) => {
         if (!mark("records", id)) return;

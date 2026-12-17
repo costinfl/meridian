@@ -58,6 +58,12 @@ export default function RecordRow({ r, person = null, year = null, research = fa
         </>}
         {r.residents?.length > 0 && <div style={{ color: C.inkSoft }}>lived here: {r.residents.join(", ")}</div>}
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
+        {r.boxCorrected && (
+          <div data-testid="records-box-corrected" style={{ ...note, color: C.inkSoft, display: "flex", gap: 6, alignItems: "center" }}>
+            <span>box corrected on the page since it was read</span>
+            {r.open && onOpenPage && <button style={small} onClick={() => onOpenPage(r.open)}>See it on the page</button>}
+          </div>
+        )}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
           : r.used && <div data-testid="records-used" style={{ ...note, color: r.used.length ? C.slate : C.focus }}>{r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}</div>}
         {research && !r.waiting && r.relativesPresent?.length > 0 && <div data-testid="records-relatives" style={{ ...note, color: C.slate }}>relations it shows: {r.relativesPresent.join(", ")}</div>}

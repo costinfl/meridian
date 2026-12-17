@@ -103,6 +103,64 @@ describe("Records tab: draw a region and enter a record by hand (P6.T2)", () => 
   });
 });
 
+describe("correct a box (2026-12-17)", () => {
+  const drag = (overlay, el, [x0, y0], [x1, y1]) => {
+    fireEvent.pointerDown(el, { clientX: x0, clientY: y0, pointerId: 1 });
+    fireEvent.pointerMove(overlay, { clientX: x1, clientY: y1, pointerId: 1 });
+    fireEvent.pointerUp(overlay, { clientX: x1, clientY: y1, pointerId: 1 });
+  };
+  it("adjust with the handles, the record follows with its earlier box; rename; entry ↔ stamp; withdraw only a box nothing cites", async () => {
+    const dialog = await openWorkspace();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Draw entry box" }, { timeout: 4000 }));
+    const overlay = () => { const o = within(dialog).getByTestId("region-overlay"); o.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 1400, right: 1000, bottom: 1400 }); return o; };
+    drag(overlay(), overlay(), [100, 140], [900, 420]);
+    await waitFor(() => expect(within(dialog).getAllByTestId("region-box")).toHaveLength(1));
+    fireEvent.click(await within(dialog).findByRole("button", { name: "New record…" }));
+    const form = within(dialog).getByTestId("manual-record-form");
+    fireEvent.change(within(form).getByLabelText("Name as written 1"), { target: { value: "Ion" } });
+    fireEvent.click(within(form).getByRole("button", { name: "Save record" }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/^Saved/));
+    const tools = () => within(dialog).getByTestId("box-tools");
+    await waitFor(() => expect(within(tools()).getByRole("button", { name: "Withdraw box" }).title).toBe("Cannot be withdrawn: records were read from this box"));   // a record was read from it
+    expect(within(tools()).getByRole("button", { name: "Withdraw box" }).disabled).toBe(true);
+
+    // adjust: the bottom edge down from y 0.3 to 0.45; the saved outline dashed meanwhile
+    fireEvent.click(within(tools()).getByRole("button", { name: "Adjust box" }));
+    expect(within(dialog).getByTestId("region-saved")).toBeTruthy();
+    drag(overlay(), within(dialog).getByTestId("handle-s"), [500, 420], [500, 630]);
+    fireEvent.click(within(tools()).getByRole("button", { name: "Save box" }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toBe("Box corrected. Records read from it now show the new box; the old one is kept."));
+    const page = (await library.pages.listPages((await library.copies.listCurrent())[0].id))[0];
+    const current = (await library.pages.listCurrentRegions(page.id)).find((r) => r.kind === "block");
+    expect(current.box).toEqual({ x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.45 });
+    const card = within(dialog).getByTestId("record-card");
+    await waitFor(() => expect(within(card).getByTestId("box-corrected")).toBeTruthy());
+    fireEvent.click(within(card).getByRole("button", { name: "Earlier boxes (1)" }));
+    await waitFor(() => expect(within(dialog).getAllByTestId("region-ghost")).toHaveLength(1));
+
+    // rename, then a stamp (its name kept after the prefix), then an entry again
+    fireEvent.click(within(tools()).getByRole("button", { name: "Rename…" }));
+    fireEvent.change(within(tools()).getByLabelText("Box name"), { target: { value: "Baptism of Ion" } });
+    fireEvent.click(within(tools()).getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toBe("Renamed: Baptism of Ion."));
+    fireEvent.click(within(tools()).getByRole("button", { name: "Make it a stamp / margin note" }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toBe("Now a stamp / margin note."));
+    expect((await library.pages.listCurrentRegions(page.id)).find((r) => r.kind !== "page")).toMatchObject({ kind: "other", label: "Margin note / stamp Baptism of Ion" });
+    fireEvent.click(within(tools()).getByRole("button", { name: "Make it an entry" }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toBe("Now an entry."));
+    expect((await library.pages.listCurrentRegions(page.id)).find((r) => r.kind !== "page")).toMatchObject({ kind: "block", label: "Baptism of Ion" });
+
+    // a box drawn by mistake: withdrawn
+    fireEvent.click(within(dialog).getByRole("button", { name: "Draw entry box" }));
+    drag(overlay(), overlay(), [100, 900], [400, 1100]);
+    await waitFor(() => expect(within(dialog).getAllByTestId("region-box")).toHaveLength(2));
+    await waitFor(() => expect(within(tools()).getByRole("button", { name: "Withdraw box" }).disabled).toBe(false));
+    fireEvent.click(within(tools()).getByRole("button", { name: "Withdraw box" }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toBe("Withdrawn: Entry 2 is no longer shown (it is kept in the history)."));
+    expect(within(dialog).getAllByTestId("region-box")).toHaveLength(1);
+  }, 30000);
+});
+
 describe("the workspace inside the Evidence page", () => {
   it("replaces the document list and returns with ← Documents", async () => {
     render(<DocumentsSection storage={storage} library={library} services={services()} inlineWorkspace />);

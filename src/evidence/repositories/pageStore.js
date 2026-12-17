@@ -96,6 +96,7 @@ export function createPageStore(storage) {
         const old = await o.get(REGIONS, regionId);
         if (!old) throw notFound("Region", regionId);
         if (old.kind === "page") throw invalid("the whole-page region cannot be corrected");
+        if (old.withdrawn) throw invalid("that box was withdrawn");
         if ((await o.getAllByIndex(REGIONS, "bySupersedes", regionId)).length) throw new EvidenceError("conflict", "that region is already superseded; correct its latest version");
         region = makeRegion({
           box: changes.box ?? old.box, polygon: "polygon" in changes ? changes.polygon : old.polygon,
@@ -108,6 +109,40 @@ export function createPageStore(storage) {
       });
       return region;
     },
+    /**
+     * Withdraw a box drawn by mistake (correct a record's box, 2026-12-17): a superseding region marked `withdrawn`,
+     * so it is kept in the history but no longer shown. Only when nothing cites any version of it (no record, text,
+     * citation or nested box) and it is not the whole page.
+     */
+    async withdrawRegion(regionId) {
+      const versions = await this.regionHistory(regionId);
+      const latest = versions[versions.length - 1];
+      if (!latest) throw notFound("Region", regionId);
+      const why = await this.whyNotWithdraw(latest.id);
+      if (why) throw invalid(why);
+      let region;
+      await storage.dbTransact([REGIONS], "readwrite", async (o) => {
+        if ((await o.getAllByIndex(REGIONS, "bySupersedes", latest.id)).length) throw new EvidenceError("conflict", "that box was changed meanwhile");
+        region = { ...makeRegion({ box: latest.box, polygon: latest.polygon, kind: latest.kind, label: latest.label, parentRegionId: latest.parentRegionId, supersedesId: latest.id }, latest.pageId), withdrawn: true };
+        await o.add(REGIONS, region);
+      });
+      return region;
+    },
+    /** Why a box cannot be withdrawn (a sentence), or null when it can. */
+    async whyNotWithdraw(regionId) {
+      const versions = await this.regionHistory(regionId);
+      const latest = versions[versions.length - 1];
+      if (!latest) return "that box no longer exists";
+      if (latest.kind === "page") return "the whole page cannot be withdrawn";
+      if (latest.withdrawn) return "that box was withdrawn already";
+      const ids = versions.map((r) => r.id);
+      const count = async (store, index) => (await Promise.all(ids.map((id) => storage.dbGetAllByIndex(store, index, id)))).flat().length;
+      if (await count("evRecords", "byRegion")) return "records were read from this box";
+      if (await count("evTextLayers", "byRegion")) return "text was read from this box";
+      if (await count("evAssertions", "byRegion")) return "values cite this box";
+      if (await count(REGIONS, "byParent")) return "other boxes are drawn inside it";
+      return null;
+    },
     getRegion: (id) => storage.dbGet(REGIONS, id).then((r) => r ?? null),
     /** All regions of a page, including superseded versions. */
     listRegions: (pageId) => storage.dbGetAllByIndex(REGIONS, "byPage", pageId),
@@ -115,7 +150,7 @@ export function createPageStore(storage) {
     async listCurrentRegions(pageId) {
       const all = await storage.dbGetAllByIndex(REGIONS, "byPage", pageId);
       const superseded = new Set(all.map((r) => r.supersedesId).filter(Boolean));
-      return all.filter((r) => !superseded.has(r.id));
+      return all.filter((r) => !superseded.has(r.id) && !r.withdrawn);
     },
     /** The newest version of a region (follows corrections forward); null if it does not exist. */
     async currentRegion(regionId) {

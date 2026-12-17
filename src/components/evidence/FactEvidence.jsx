@@ -39,8 +39,10 @@ export function describeProvenance(p) {
   return { who, where, value, what: propertyLabel(p.assertion.property) };
 }
 
-function Row({ library, p, action }) {
+// onOpen(open): a box corrected since the value was read says so, with a link to it on the page (PR #40 review, b)
+function Row({ library, p, action, onOpen = null }) {
   const d = describeProvenance(p);
+  const corrected = p.region && p.assertion.citation?.regionId && p.region.id !== p.assertion.citation.regionId;
   return (
     <li data-testid="evidence-row" style={{ ...small, color: C.ink, padding: "4px 0", borderBottom: `1px solid ${C.ruleFaint}` }}>
       <div style={{ display: "flex", gap: 6, alignItems: "baseline", flexWrap: "wrap" }}>
@@ -50,6 +52,12 @@ function Row({ library, p, action }) {
         {action}
       </div>
       {d.where && <div style={mono}>{d.where}</div>}
+      {corrected && (
+        <div data-testid="evidence-box-corrected" style={{ ...mono, display: "flex", gap: 6, alignItems: "center" }}>
+          <span>box corrected since it was read: the newest box is shown</span>
+          {onOpen && p.page && <button style={{ ...btnStyle(false), padding: "0 6px", fontSize: 10.5 }} onClick={() => onOpen({ copyId: p.page.copyId, pageId: p.page.id, regionId: p.region.id })}>See it on the page</button>}
+        </div>
+      )}
       <Crop library={library} prov={p} />
     </li>
   );
@@ -80,7 +88,7 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
     (async () => {
       const rec = await library.records.getRecord(fact.fromRecordId);
       if (!rec || !live) return;
-      const region = rec.regionIds?.[0] ? await library.pages.getRegion(rec.regionIds[0]) : null;
+      const region = rec.regionIds?.[0] ? await library.pages.currentRegion(rec.regionIds[0]) : null;   // a corrected box: its newest version
       const year = rec.event?.earliest ? String(rec.event.earliest).slice(0, 4) : "";
       if (live) setOrigin({ text: `Added from the ${rec.kind}${year ? ` of ${Number(year)}` : ""}${rec.event?.asWritten ? ` (${rec.event.asWritten})` : ""}.`, open: region ? { copyId: (await library.pages.getPage(region.pageId))?.copyId, pageId: region.pageId, regionId: region.id } : null });
     })().catch(() => {});
@@ -134,7 +142,7 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
         </div>
       )}
       {items == null ? <div style={small}>Loading…</div> : items.length === 0 ? <div style={small}>No evidence attached to this fact yet.</div> : (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{items.map((p) => <Row key={p.assertion.id} library={library} p={p} action={canDetach(p.assertion.id)
+        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{items.map((p) => <Row key={p.assertion.id} library={library} p={p} onOpen={onOpenRecord} action={canDetach(p.assertion.id)
           ? <button style={mini} aria-label={`Detach ${describeProvenance(p).what} ${describeProvenance(p).value}`} title="Detach it from this fact: the fact's own values stay; it is kept under Detached earlier" onClick={() => detach([p.assertion.id])}>Detach</button>
           : null} />)}</ul>
       )}
@@ -171,7 +179,7 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
           {found && (found.length === 0 ? <div style={small}>No confirmed evidence for that name. Confirm values in the Evidence panel first.</div> : (
             <ul data-testid="evidence-results" style={{ listStyle: "none", margin: "4px 0 0", padding: 0, maxHeight: 220, overflowY: "auto" }}>
               {found.map((p) => (
-                <Row key={p.assertion.id} library={library} p={p} action={ids.includes(p.assertion.id)
+                <Row key={p.assertion.id} library={library} p={p} onOpen={onOpenRecord} action={ids.includes(p.assertion.id)
                   ? <span style={mono}>attached</span>
                   : <button style={mini} aria-label={`Attach ${describeProvenance(p).what} ${describeProvenance(p).value}`} onClick={() => attach(p.assertion.id)}>Attach</button>} />
               ))}
@@ -186,7 +194,7 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
           {showDetached && (
             <ul style={{ listStyle: "none", margin: "4px 0 0", padding: 0, opacity: 0.85 }}>
               {detachedItems.map((p) => (
-                <Row key={p.assertion.id} library={library} p={p} action={<>
+                <Row key={p.assertion.id} library={library} p={p} onOpen={onOpenRecord} action={<>
                   <span style={mono}>detached {detachedAt(p.assertion.id)}</span>
                   {onAttach && <button style={mini} aria-label={`Attach again ${describeProvenance(p).what} ${describeProvenance(p).value}`} onClick={() => attach(p.assertion.id)}>Attach again</button>}
                 </>} />
