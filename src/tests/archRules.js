@@ -7,7 +7,8 @@ export const UI_GROUPS = new Set(["ui"]);
 // group -> groups it may import (itself is always allowed)
 export const ALLOWED = {
   evidence: ["storage"],
-  conclusions: ["evidence", "models", "storage"],
+  conclusions: ["evidence", "models", "storage", "archives"],
+  archives: [],   // reading the Archives indexes (IDX Finder): pure and fetch only
   ingest: ["evidence", "storage"],
   extract: ["evidence", "ingest", "storage"],
   search: ["evidence"],
@@ -74,8 +75,8 @@ export function checkDbMethodUse(files) {
 }
 
 // I6: automated modules must never confirm/reject assertions or enter claims as the user.
-const USER_ACTION = /\b(confirmAssertion|rejectAssertion|enterAsUser|supersedeAsUser|decideLink|convertLegacyFacts|confirmLegacyVerified|setFactVerified|applyFactEdit|startReading|correctReading|rewriteReading|saveManualRecord|correctAssertion|attachAssertionToFact|detachFromProject|addRecordFact|addRecordRelative|applyRecordRelative|linkRecordPerson|adoptProposedReading|acceptMatch|rejectMatch|linkMatchTo|createPersonFromPersonas|linkGroupTo|dismissGroup|removeFromGroup|unlinkMatch|reopenLink|linkRecordPlace|linkTreePlace|linkPlaceGroup|skipPlaceText|mergePlaces|linkNote|unlinkNote|addNoteFact|skipNoteFact|withdrawRecord|restoreRecord|markWithdrawn|markRestored)\s*\(/;
-const AUTOMATED = ["ingest/", "extract/", "search/", "graph/", "resolve/", "workers/"];
+const USER_ACTION = /\b(confirmAssertion|rejectAssertion|enterAsUser|supersedeAsUser|decideLink|convertLegacyFacts|confirmLegacyVerified|setFactVerified|applyFactEdit|startReading|correctReading|rewriteReading|saveManualRecord|correctAssertion|attachAssertionToFact|detachFromProject|addRecordFact|addRecordRelative|applyRecordRelative|linkRecordPerson|adoptProposedReading|acceptMatch|rejectMatch|linkMatchTo|createPersonFromPersonas|linkGroupTo|dismissGroup|removeFromGroup|unlinkMatch|reopenLink|linkRecordPlace|linkTreePlace|linkPlaceGroup|skipPlaceText|mergePlaces|linkNote|unlinkNote|addNoteFact|skipNoteFact|withdrawRecord|restoreRecord|markWithdrawn|markRestored|saveIndexEntries)\s*\(/;
+const AUTOMATED = ["ingest/", "extract/", "search/", "graph/", "resolve/", "workers/", "archives/"];
 export function checkUserActionOnly(files) {
   const violations = [];
   for (const [file, source] of Object.entries(files)) {

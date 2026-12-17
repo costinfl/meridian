@@ -430,6 +430,18 @@ A page you turned in Review text (**⟲** / **⟳** / **180°**) is sent turned,
 
 The text arrives as a new **Transkribus** transcription with positioned lines, exactly as with an imported export. Your account must include the Transkribus processing API (Scholar plan or above). Meridian talks to Transkribus directly from your browser; nothing goes through another server.
 
+### Archives indexes: the National Archives' name indexes
+
+**Archives indexes** (Evidence sidebar) searches the name indexes (IDX) that the National Archives of Romania publish for civil and parish registers, through [Stare Civilă IDX Finder](https://www.costinfl.dev/stare-civila-idx-finder/) (about 47,600 registers and 10 million entries; entries of the last 100 years are not published there).
+
+- Type a **Name** (every word must match; spelling variants such as Ioan / Ion or Kovács / Covaci are found too) and/or a **Place**, and narrow by **County**, **Event** and years. Each entry shows the name, place, event, date, act, register page and image exactly as printed, and its register (call number, county, years) linked to its page on the Archives' site. Clicking the image opens it in the Archives' viewer at the right page, when that is known.
+- **Save** (or tick several and **Save selected**) keeps an entry as a lead: the register becomes a source (Arhivele Naționale as its repository), and the entry a record whose name, date and place are **proposed** until you confirm them, in **To review** or on the entry. A saved entry says **Saved** with **Open**; saving it again does not make a second copy.
+- **Open** shows the entry as printed, **Open on the Archives site**, **Open the image**, and its values to **Confirm**, **Reject** or **Correct**. Its values come from the index, not from the register: confirm them against the image when you can. Dates before 1919 are read as Julian, as in the rest of Meridian: the indexes copy the registers' dates as written.
+- From a person: **Find in Archives indexes** under **Records** in their Family panel opens the section with their name and years around their life, and the county of their places (both counties when they were born in one and died in another, shown as *Buzău or Prahova*). **Save and link** also proposes the entry for that person in **Matches** (*from the Archives index*); nothing is linked until you accept it.
+- Saved entries are listed under *Saved index entries (n)*; Documents only counts them, as they have no pages to read.
+
+The data is © Arhivele Naționale ale României (descopera.arhivelenationale.ro), under CC BY-NC-ND 4.0: values are shown exactly as printed, the source is credited wherever entries are shown, and it may be used for non-commercial purposes only. Meridian reads the index from IDX Finder's site in your browser; nothing is sent to the Archives.
+
 ### Places: one place list for records, tree and context
 
 **Places** (on the Evidence page; the number beside it counts the place texts not linked yet) links each place as written to a place of your **place list**. A place knows its names over time (Cluj until 1974, then Cluj-Napoca; Kolozsvár, Klausenburg) and what it belonged to at each time (Kolozs County in Austria-Hungary until 1918, then Cluj County in Romania), so a search for a county finds its villages, and Matches knows that "Craiova" and "Craiova, jud. Dolj" are one place.

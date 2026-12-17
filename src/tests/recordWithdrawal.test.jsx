@@ -170,7 +170,7 @@ describe("withdrawRecord: what it ends, shown first", () => {
     const { library, project, item } = await inUse();
     const { project: next } = await withdrawRecord({ library, project, recordId: item.record.id });
     const changed = [], done = [];
-    render(<RestoreAsk library={library} project={next} onProjectChange={(p) => changed.push(p)} recordId={item.record.id} name="death record of Șfatu Loti" onDone={(m) => done.push(m)} onCancel={() => {}} />);
+    render(<RestoreAsk library={library} project={next} onProjectChange={(fn) => changed.push(fn(next))} recordId={item.record.id} name="death record of Șfatu Loti" onDone={(m) => done.push(m)} onCancel={() => {}} />);
     const ask = await screen.findByTestId("restore-ask");
     await waitFor(() => expect(within(ask).getAllByRole("checkbox")).toHaveLength(4));
     expect(ask.textContent).toMatch(/^Restore the death record of Șfatu Loti\? Bring back what withdrawing it ended/);
@@ -273,7 +273,7 @@ describe("withdraw in the page workspace and in To review", () => {
     let project = createProject("P", { people: [{ id: "p1", name: "Șfatu Loti", events: [], periods: [], groups: [] }] });
     const a = addLink(project, { personId: "p1", personaId: loti.id }); project = decideLink(a.project, a.link.id, "accepted", { decidedBy: "user" }).project;
     const changed = [];
-    render(<ReviewSection library={library} onOpen={() => {}} project={project} onProjectChange={(p) => changed.push(p)} />);
+    render(<ReviewSection library={library} onOpen={() => {}} project={project} onProjectChange={(fn) => changed.push(fn(project))} />);
     const card = await screen.findByTestId("review-card");
     fireEvent.click(within(card).getByRole("button", { name: "Withdraw…" }));
     const ask = await within(card).findByTestId("withdraw-ask");

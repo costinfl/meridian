@@ -16,6 +16,8 @@ import PeopleSection from "./PeopleSection.jsx";
 import MatchesSection from "./MatchesSection.jsx";
 import PlacesSection from "./PlacesSection.jsx";
 import GeoNamesSettings from "./GeoNamesSettings.jsx";
+import ArchivesSection from "./ArchivesSection.jsx";
+import { isIndexCopy } from "../../conclusions/indexRecords.js";
 import { collectPlaceTexts } from "../../gazetteer/linking.js";
 import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/matching.js";
 
@@ -25,7 +27,8 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
   // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
   const placesFocus = initialOpen?.places ? initialOpen : null;
-  // { section } opens that section (the timeline's "N to review" opens To review)
+  // { section } opens that section (the timeline's "N to review" opens To review); { section: "archives", archives:
+  // { personId } } opens Archives indexes for a person (Find in Archives indexes)
   const [section, setSection] = useState(initialOpen?.section ?? (placesFocus ? "places" : initialOpen ? "documents" : initialSection));
   const [openAt, setOpenAt] = useState(() => (initialOpen?.copyId && !placesFocus ? { ...initialOpen, tab: "records", nonce: Date.now() } : null));   // a search hit to open in the page workspace
   // a hit with records opens the Records tab (on its box); a text-only hit opens the page's text
@@ -34,12 +37,22 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
     setOpenAt({ copyId: h.copyId, pageId: h.pageId, regionId: h.regionKind === "page" ? null : h.regionId, tab: records ? "records" : "reading", nonce: Date.now() });
     setSection("documents");
   };
-  const openRecord = (r) => { setOpenAt({ copyId: r.copyId, pageId: r.pageId, regionId: r.regionId, tab: "records", nonce: Date.now() }); setSection("documents"); };
+  // a saved Archives index entry has no page image: it opens in Archives indexes, as the entry and its values
+  const [archivesAt, setArchivesAt] = useState(() => ({ personId: initialOpen?.archives?.personId ?? null, copyId: null }));
+  const openRecord = async (r) => {
+    const copy = r.copyId && library ? await library.copies.get(r.copyId).catch(() => null) : null;
+    if (isIndexCopy(copy)) { setArchivesAt({ personId: null, copyId: copy.id, nonce: Date.now() }); setSection("archives"); return; }
+    setOpenAt({ copyId: r.copyId, pageId: r.pageId, regionId: r.regionId, tab: "records", nonce: Date.now() }); setSection("documents");
+  };
   const [line, setLine] = useState("Checking storage…");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState(null); // verified facts waiting for their one-time confirmation
   const library = useMemo(() => (storage ? createEvidenceLibrary(storage) : null), [storage]);
+  useEffect(() => {   // opened from the timeline on a saved index entry
+    if (!initialOpen?.copyId || placesFocus || !library) return;
+    library.copies.get(initialOpen.copyId).then((copy) => { if (isIndexCopy(copy)) { setOpenAt(null); setArchivesAt({ personId: null, copyId: copy.id, nonce: Date.now() }); setSection("archives"); } }).catch(() => {});
+  }, [library]); // eslint-disable-line react-hooks/exhaustive-deps
   const report = useMemo(() => (project ? dryRunLegacyConversion(project) : null), [project]);
   // place texts waiting to be linked (the Places counter)
   const [placesWaiting, setPlacesWaiting] = useState(0);
@@ -129,6 +142,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {navItem("review", "To review", toReview > 0 ? <span aria-label="records to review" style={{ font: "500 11px Archivo, sans-serif" }}>{toReview}</span> : null)}
         {project?.people?.length > 0 && navItem("people", "People")}
         {project?.people?.length > 0 && navItem("matches", "Matches", waitingMatches(currentLinks(project)).length + openGroups(project).length > 0 ? <span aria-label="matches waiting">•</span> : null)}
+        {navItem("archives", "Archives indexes")}
         {navItem("places", "Places", placesWaiting > 0 ? <span aria-label="places to link" style={{ font: "500 11px Archivo, sans-serif" }}>{placesWaiting}</span> : null)}
         {navItem("ai", "Settings & tools")}
         {report && navItem("legacy", "Legacy facts", pending > 0 || candidates.length > 0 ? <span aria-label="needs attention">•</span> : null)}
@@ -138,11 +152,13 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
       </nav>
       <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "14px 18px" }}>
         {section === "search" && library && <SearchSection library={library} project={project} onOpen={openHit} />}
+        {section === "archives" && library && <ArchivesSection key={archivesAt.nonce ?? "a"} library={library} storage={storage} project={project} onProjectChange={onProjectChange}
+          personId={archivesAt.personId} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} />}
         {section === "matches" && library && <MatchesSection library={library} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
         {section === "people" && library && <PeopleSection library={library} project={project} onOpen={openRecord} />}
         {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} onBack={placesFocus ? onClose : null} />}
         {section === "review" && library && <ReviewSection library={library} onOpen={openRecord} onCount={setToReview} project={project} onProjectChange={onProjectChange} />}
-        {section === "documents" && library && <DocumentsSection storage={storage} library={library} project={project} onProjectChange={onProjectChange} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} onSeeByRecord={() => setSection("review")} onProposalsChanged={() => setReviewTick((t) => t + 1)} />}
+        {section === "documents" && library && <DocumentsSection storage={storage} library={library} project={project} onProjectChange={onProjectChange} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} onSeeByRecord={() => setSection("review")} onProposalsChanged={() => setReviewTick((t) => t + 1)} onOpenArchives={() => { setArchivesAt({ personId: null, copyId: null, nonce: Date.now() }); setSection("archives"); }} />}
         {section === "ai" && library && storage?.getSetting && <><AiSettings storage={storage} /><TranskribusSettings storage={storage} /><GeoNamesSettings storage={storage} /><NameVariants library={library} /><DateConverter /></>}
         {section === "legacy" && (
           <>
