@@ -6,6 +6,7 @@
 import { currentLinks } from "./personaLinks.js";
 import { detachableIds, detachedEvidenceOf, preciseDateOf } from "./attachedEvidence.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
+import { relativesIndex, relativesFor } from "./recordRelatives.js";
 
 /** Every fact of a person with a label and how to open it: [{ label, kind, item, assertionIds }]. */
 export function allFactsOf(person) {
@@ -84,6 +85,8 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   // the record an assertion is about (its own subject, or a persona of it)
   const recordOfAssertion = (a) => (!a ? null : a.subjectType === "record" ? a.subjectId : a.subjectType === "persona" ? personaById.get(a.subjectId)?.recordId ?? null : null);
   const people = new Map((project.people ?? []).map((p) => [p.id, p]));
+  let relIdx = null;   // read once, when a list is made (relatives from a record, 2026-12-17)
+  const relIndex = () => (relIdx ??= relativesIndex(snapshot));
   // each record's current date and place readings (not superseded, not rejected), for "Add Birth from this record"
   const decisionOf = new Map((snapshot.decisions ?? []).map((d) => [d.assertionId, d.status]));
   const superseded = new Set((snapshot.assertions ?? []).map((a) => a.supersedesId).filter(Boolean));
@@ -161,7 +164,9 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const byDate = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.day ?? 0) || String(a.when).localeCompare(String(b.when));
     const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); const used = usedBy.get(recordId) ?? [];
       const addOffer = used.length ? null : recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, event: records.get(recordId).event ?? null, ...(readings.get(recordId) ?? {}) });
+      const rel = relativesFor(relIndex(), project, { personId, recordId, myPersonas: ps });
       return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], addOffer,
+      relativeOffers: rel.offers, relativesPresent: rel.present, relativeNotes: rel.notes,
       onceUsed: (onceBy.get(recordId) ?? []).filter((l) => !(usedBy.get(recordId) ?? []).includes(l)), year, day: dayOf(recordId) }; }).sort(byDate);
     // waiting in Matches: a record already accepted for them is not shown twice
     const waitingList = [...(pending.get(personId) ?? [])].filter(([recordId]) => !byRecord.has(recordId))

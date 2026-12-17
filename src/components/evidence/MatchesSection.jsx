@@ -16,6 +16,7 @@ import LatinHint from "./LatinHint.jsx";
 import { noteFactOffers, addNoteFact, skipNoteFact } from "../../conclusions/noteFacts.js";
 import { personRecordsFor } from "../../conclusions/personRecords.js";
 import { addRecordFact, applyRecordFact, undoRecordFact } from "../../conclusions/recordFacts.js";
+import { addRecordRelative, applyRecordRelative, undoRecordRelative, linkRecordPerson, undoRecordLink } from "../../conclusions/recordRelatives.js";
 
 // Matches (P9.T4): who in the records is who in the tree. "Find matches" runs locally (no AI, no cost) and proposes
 // candidates; nothing is linked until you decide here. Rejected pairs are never proposed again.
@@ -133,6 +134,8 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
   // after an accept, the fact the record gives that the person lacks (PR #38 review, b): { personId, personName, recordId, offer }
   const [factOffer, setFactOffer] = useState(null);
   const [factDone, setFactDone] = useState(null);       // { text, undo }
+  // the relatives the accepted record gives (relatives from a record, 2026-12-17): { personId, personName, recordId, kind, offers, done: { key: { text, undo } } }
+  const [relCard, setRelCard] = useState(null);
   const clientRef = useRef(null);
   useEffect(() => () => { clientRef.current?.close(); clientRef.current = null; }, []);
 
@@ -163,6 +166,31 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
       setFactDone({ text: `Added ${f.offer.label} to ${f.personName}'s timeline: ${f.offer.year}${f.offer.place ? `, ${f.offer.place}` : ""}. The record is attached as its evidence.`,
         undo: () => { onProjectChange((latest) => undoRecordFact(latest, { personId: f.personId, factKind: f.offer.factKind, factId, before, assertionIds: f.offer.assertionIds })); setFactDone({ text: "Undone. The record's values stay confirmed." }); } });
       await reload();
+    } catch (e) { setError(e.message); }
+  };
+
+  const addRelativeOffer = async (o) => {
+    const c = relCard, newId = o.otherPersonId ? null : `p_${crypto.randomUUID().slice(0, 8)}`;
+    const mark = (res) => setRelCard((x) => (x && x.recordId === c.recordId ? { ...x, done: { ...x.done, [o.key]: res } } : x));
+    try {
+      await addRecordRelative({ library, project, personId: c.personId, recordId: c.recordId, offer: o, decidedBy: DECIDED_BY, newId });   // checks, confirms
+      let done = null;
+      onProjectChange((latest) => { const out = applyRecordRelative(latest, { personId: c.personId, recordId: c.recordId, offer: o, decidedBy: DECIDED_BY, newId }); done = out.done; return out.project; });
+      mark({ text: `Added ${o.otherName} as ${c.personName}'s ${o.word}.${o.otherPersonId ? "" : " New person made from the record and linked to it."}`,
+        undo: () => { if (done) onProjectChange((latest) => undoRecordRelative(latest, done)); mark({ text: `Undone.${o.needsConfirm ? " The record's relation stays confirmed." : ""}` }); } });
+      await reload();
+    } catch (e) { setError(e.message); }
+  };
+
+  // the record's bride is the wife already on the timeline (PR #39 review, a)
+  const linkSame = (n, to) => {
+    const c = relCard;
+    const mark = (res) => setRelCard((x) => (x && x.recordId === c.recordId ? { ...x, done: { ...x.done, [n.key]: res } } : x));
+    try {
+      linkRecordPerson(project, { personaId: n.otherPersonaId, personId: to.personId, decidedBy: DECIDED_BY });   // checks
+      let done = null;
+      onProjectChange((latest) => { const out = linkRecordPerson(latest, { personaId: n.otherPersonaId, personId: to.personId, decidedBy: DECIDED_BY }); done = out.done; return out.project; });
+      mark({ text: `Linked: ${n.otherName} in this record is ${to.name}.`, undo: () => { if (done) onProjectChange((latest) => undoRecordLink(latest, done)); mark({ text: "Undone." }); } });
     } catch (e) { setError(e.message); }
   };
 
@@ -216,13 +244,15 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
     const prof = profiles.get(l.personaId), person = byId[l.personId];
     decide((p) => acceptMatch(p, l.id, { decidedBy: DECIDED_BY }), `Accepted: “${prof?.nameAsWritten}” is ${displayName(person)}.${l.signals?.note || prof?.noteOf ? " Its event can now go on the timeline (From stamps and notes, above)." : ""}`);
     // the record gives a fact they don't have: offer it here (stamps and notes have their own offers above)
-    setFactDone(null); setFactOffer(null);
+    setFactDone(null); setFactOffer(null); setRelCard(null);
     if (!(l.signals?.note || prof?.noteOf) && snapshot && person) {
       try {
         const recordId = snapshot.personas.find((p) => p.id === l.personaId)?.recordId;
         const after = acceptMatch(project, l.id, { decidedBy: DECIDED_BY }).project;
         const entry = personRecordsFor(snapshot, after, [l.personId], { waiting: false })[l.personId]?.list.find((e) => e.recordId === recordId);
         if (entry?.addOffer) setFactOffer({ personId: l.personId, personName: displayName(person), recordId, kind: entry.kind, offer: entry.addOffer });
+        const known = (entry?.relativeNotes ?? []).filter((n) => n.kind === "spouse-known");
+        if (entry?.relativeOffers?.length || known.length) setRelCard({ personId: l.personId, personName: displayName(person), recordId, kind: entry.kind, offers: entry.relativeOffers, known, done: {} });
       } catch { /* no offer */ }
     }
     const s = variantSuggestions(prof?.name, displayName(person), snapshot?.nameVariants ?? []);
@@ -279,6 +309,33 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
             <span role="status">{factDone.text}</span>
             {factDone.undo && <button style={mini} onClick={factDone.undo}>Undo</button>}
           </>}
+        </div>
+      )}
+
+      {relCard && (
+        <div data-testid="record-relatives" style={{ ...card, background: C.paperHi, ...small, color: C.ink }}>
+          <div>The {relCard.kind} names relatives of <strong>{relCard.personName}</strong>{relCard.offers.length ? " the timeline doesn't have" : ""}:</div>
+          {relCard.known.map((n) => (
+            <div key={n.key} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "2px 0" }}>
+              {relCard.done[n.key] ? <>
+                <span role="status">{relCard.done[n.key].text}</span>
+                {relCard.done[n.key].undo && <button style={mini} onClick={relCard.done[n.key].undo}>Undo</button>}
+              </> : <>
+                <span>{n.text}</span>
+                {n.sameAs.map((to) => <button key={to.personId} style={{ ...mini, ...btnStyle(true), padding: "2px 8px", fontSize: 11 }} onClick={() => linkSame(n, to)}>Same person as {to.name}</button>)}
+              </>}
+            </div>
+          ))}
+          {relCard.offers.map((o) => (
+            <div key={o.key} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", padding: "2px 0" }}>
+              {relCard.done[o.key] ? <>
+                <span role="status">{relCard.done[o.key].text}</span>
+                {relCard.done[o.key].undo && <button style={mini} onClick={relCard.done[o.key].undo}>Undo</button>}
+              </> : <button style={{ ...mini, ...btnStyle(true), padding: "2px 8px", fontSize: 11 }} onClick={() => addRelativeOffer(o)}
+                title={o.needsConfirm ? "The record's relation is still proposed: this click also confirms it" : undefined}>{o.label}</button>}
+            </div>
+          ))}
+          {[...relCard.offers, ...relCard.known].some((o) => !relCard.done[o.key]) && <button style={{ ...mini, marginTop: 4 }} onClick={() => setRelCard(null)}>Not now</button>}
         </div>
       )}
 

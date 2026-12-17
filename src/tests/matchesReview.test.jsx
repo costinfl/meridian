@@ -163,6 +163,32 @@ describe("a fact from the accepted record, in Matches (PR #38 review, b)", () =>
   });
 });
 
+describe("relatives from the accepted record, in Matches (2026-12-17)", () => {
+  it("accepting Ion Popescu as the 1852 child offers his father as a new person; the click makes and links him; Undo takes him off", async () => {
+    const { fx, project } = await setup();
+    render(<Harness library={fx.library} initial={project} />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "Find matches" }));
+    await waitFor(() => expect(screen.getAllByTestId("match-candidate").length).toBeGreaterThan(0));
+    const child = screen.getAllByTestId("match-candidate").find((c) => /“Ion”/.test(c.textContent) && /Ion Popescu/.test(c.textContent) && /1852/.test(c.textContent));
+    fireEvent.click(within(child).getByRole("button", { name: "Accept" }));
+    const card = await screen.findByTestId("record-relatives");
+    expect(card.textContent).toMatch(/^The baptism names relatives of Ion Popescu the timeline doesn't have:/);
+    fireEvent.click(within(card).getByRole("button", { name: "Add Vasile Popescu as father (new person)" }));
+    await waitFor(() => expect(screen.getByTestId("record-relatives").textContent).toMatch(/Added Vasile Popescu as Ion Popescu's father\. New person made from the record and linked to it\./));
+    const ion = () => latestProject.people.find((p) => p.id === "t6");
+    const vasile = latestProject.people.find((p) => p.name === "Vasile Popescu");
+    expect(vasile).toMatchObject({ sex: "M" });
+    expect(ion().fatherId).toBe(vasile.id);
+    expect(currentLinks(latestProject).some((l) => l.personId === vasile.id && l.status === "accepted")).toBe(true);
+    fireEvent.click(within(screen.getByTestId("record-relatives")).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(screen.getByTestId("record-relatives").textContent).toMatch(/Undone\./));
+    expect(latestProject.people.some((p) => p.name === "Vasile Popescu")).toBe(false);
+    expect(ion().fatherId ?? null).toBeNull();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Find matches" }).disabled).toBe(false));
+  });
+});
+
 describe("Undo an accepted link (Phase 9 review)", () => {
   it("Unlink rejects it and restores the candidates rejected only because of it; Back to waiting reopens it", async () => {
     const { fx, project, id } = await setup();

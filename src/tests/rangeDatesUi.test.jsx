@@ -21,6 +21,9 @@ describe("days and months on a role, in the editor and on the board", () => {
 
   // Dumitru S. Hariton's role (Gheorghe D. Hariton was mayor too, 1893–1897)
   const bar = () => screen.getAllByTestId("period-bar").find((b) => b.title.startsWith("Mayor of Ploiești") && !b.title.includes("1893"));
+  // the other mayor bar, 1893–1897 (four years, never edited): the board's scale at the moment of each check, so a
+  // board that rescales while the app is still loading does not make the comparison drift
+  const ref = () => screen.getAllByTestId("period-bar").find((b) => b.title.startsWith("Mayor of Ploiești") && b.title.includes("1893"));
   const width = (el) => parseFloat(el.style.width);
   const left = (el) => parseFloat(el.style.left);
 
@@ -29,7 +32,7 @@ describe("days and months on a role, in the editor and on the board", () => {
     render(<App />);
     await waitFor(() => expect(bar()).toBeTruthy(), { timeout: 5000 });
     expect(bar().title).toMatch(/^Mayor of Ploiești · 1869 – 1873/);
-    const w0 = width(bar()), l0 = left(bar());
+    expect(width(bar())).toBeCloseTo(width(ref()), 6);        // both four years
     fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
 
     fireEvent.click(bar());
@@ -45,9 +48,9 @@ describe("days and months on a role, in the editor and on the board", () => {
 
     const dated = { start: 1869, startMonth: 3, startDay: 12, startCalendar: "julian", end: 1873, endMonth: 6, endCalendar: "julian" };
     await waitFor(() => expect(bar().title).toMatch(/^Mayor of Ploiești · 12 March 1869 \(Julian\) = 24 March 1869 \(Gregorian\) – June 1873 \(Julian\)/), { timeout: 4000 });
-    const ppy = w0 / 4;                                       // 1869 – 1873 was four years wide
+    const ppy = width(ref()) / 4;                             // 1893 – 1897 is four years wide
     expect(width(bar())).toBeCloseTo((boardEndOf(dated) - boardStartOf(dated)) * ppy, 3);
-    expect(left(bar()) - l0).toBeCloseTo((boardStartOf(dated) - 1869) * ppy, 3);
+    expect(left(bar()) - left(ref())).toBeCloseTo((boardStartOf(dated) - 1893) * ppy, 3);
 
     // a start after the end is refused, with the reason
     fireEvent.click(bar());
@@ -62,8 +65,8 @@ describe("days and months on a role, in the editor and on the board", () => {
     fireEvent.change(within(dialog).getByLabelText("To month"), { target: { value: "" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(bar().title).toMatch(/^Mayor of Ploiești · 1869 – 1873/), { timeout: 4000 });
-    expect(width(bar())).toBeCloseTo(w0, 6);
-    expect(left(bar())).toBeCloseTo(l0, 6);
+    expect(width(bar())).toBeCloseTo(width(ref()), 6);        // four years again
+    expect(left(bar()) - left(ref())).toBeCloseTo((1869 - 1893) * (width(ref()) / 4), 6);
   }, 20000);
 });
 
