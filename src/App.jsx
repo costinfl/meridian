@@ -654,6 +654,20 @@ export default function App() {
     return { text: `Added ${offer.label}: ${parts}. The record is attached as its evidence.`,
       undo: () => updateProject((prev) => undoRecordFact(prev, { personId: p.id, factKind: offer.factKind, factId, before, assertionIds: offer.assertionIds })) };
   };
+  // relatives from a record (reviewer's choices, 2026-12-17): the click confirms the record's stated relation when still
+  // proposed, makes the other record person a new person when they are not linked yet, and sets the relation; Undo
+  // takes off exactly that (the relation stays confirmed)
+  const addRelativeFromRecord = async (p, r, offer) => {
+    const [{ createEvidenceLibrary }, { addRecordRelative, applyRecordRelative, undoRecordRelative }] = await Promise.all([import("./evidence/index.js"), import("./conclusions/recordRelatives.js")]);
+    const newId = offer.otherPersonId ? null : `p_${crypto.randomUUID().slice(0, 8)}`;
+    await addRecordRelative({ library: createEvidenceLibrary(storage), project, personId: p.id, recordId: r.recordId, offer, newId });   // checks, confirms
+    let done = null;
+    updateProject((prev) => { const out = applyRecordRelative(prev, { personId: p.id, recordId: r.recordId, offer, newId }); done = out.done; return out.project; });
+    const who = displayName(p);
+    return { text: `Added ${offer.otherName} as ${who}'s ${offer.word}.${offer.otherPersonId ? "" : " New person made from the record and linked to it."}`,
+      undoneText: `Undone.${offer.needsConfirm ? " The record's relation stays confirmed." : ""}`,
+      undo: () => { if (done) updateProject((prev) => undoRecordRelative(prev, done)); } };
+  };
   const detachUsedFact = (p, uf) => detachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionIds: uf.assertionIds });
   const undoUsedFact = async (p, uf) => { for (const assertionId of uf.assertionIds) await attachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionId }); };
 
@@ -1172,6 +1186,7 @@ export default function App() {
                 onUseFact={(f, query) => { const p = recordsModal.person; setRecordsModal(null); useFactOf(p, f, query); }}
                 onDetach={recordsModal.person ? (uf) => detachUsedFact(recordsModal.person, uf) : null}
                 onAddFact={recordsModal.person ? (entry) => addFactFromRecord(recordsModal.person, entry) : null}
+                onAddRelative={recordsModal.person ? (entry, o) => addRelativeFromRecord(recordsModal.person, entry, o) : null}
                 onUndoDetach={recordsModal.person ? (uf) => undoUsedFact(recordsModal.person, uf) : null} />
             ))}
           </div>
@@ -1305,7 +1320,8 @@ export default function App() {
           onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
           onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }}
           onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)}
-          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)} />
+          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)}
+          onAddRelative={(entry, o) => addRelativeFromRecord(panelPerson, entry, o)} />
       )}
 
       {/* project manager */}

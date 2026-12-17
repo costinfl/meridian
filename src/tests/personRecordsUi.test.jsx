@@ -231,4 +231,37 @@ describe("records on the person lanes", () => {
     expect(within(panel).getByTestId("records-added").textContent).toBe("Undone. The record's values stay confirmed.");
     expect(screen.getByTestId("person-panel").textContent).not.toMatch(/born 12 March/);
   }, 30000);
+
+  it("research mode: Add … as father (new person) from the baptism; the Family panel shows him; Undo takes him off (2026-12-17)", async () => {
+    const { storage, project } = await seed();
+    const ev = await import("../evidence/index.js");
+    const { setParents } = await import("../models/families.js");
+    const snap = await ev.createEvidenceLibrary(storage).searchIndex.snapshot();
+    const child = snap.personas.find((p) => p.role === "child");
+    const now = new Date().toISOString();
+    // Nicolae (i6) with no parents on the timeline, accepted as the child; the father of the record is linked to no one
+    const nicolae = project.people.find((p) => p.id === "i6"), mother = project.people.find((p) => p.id === nicolae.motherId);
+    const bare = setParents({ ...project, conclusionEvidence: [] }, "i6", { motherId: mother.id });   // reached through his mother
+    await storage.saveProject({ ...bare,
+      personaLinks: [{ id: "x6", personId: "i6", personaId: child.id, status: "accepted", score: null, signals: null, method: "manual", rationale: "", decidedBy: "user", decidedAt: now, supersedesId: null, createdAt: now }] });
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    const familyButton = await screen.findByRole("button", { name: "Family of Dumitru D. Hariton" }, { timeout: 6000 });
+    const mode = screen.getByRole("button", { name: /research mode/ });
+    if (!/✓/.test(mode.textContent)) fireEvent.click(mode);
+    fireEvent.click(familyButton);
+    fireEvent.click(within(await screen.findByTestId("panel-spouses")).getByRole("button", { name: mother.name }));
+    fireEvent.click(within(await screen.findByTestId("panel-children")).getByRole("button", { name: "Nicolae D. Hariton" }));
+    const panel = await screen.findByTestId("panel-records");
+    expect(screen.getByTestId("panel-father").textContent).toMatch(/not known/);
+    fireEvent.click(await within(panel).findByRole("button", { name: "Add Ioan Hariton as father (new person)" }, { timeout: 6000 }));
+    await waitFor(() => expect(within(panel).getByTestId("records-relative").textContent)
+      .toBe("Added Ioan Hariton as Nicolae D. Hariton's father. New person made from the record and linked to it.Undo"), { timeout: 6000 });
+    await waitFor(() => expect(screen.getByTestId("panel-father").textContent).toMatch(/Ioan Hariton/));
+    await waitFor(() => expect(within(panel).getByTestId("records-relatives").textContent).toBe("relations it shows: father Ioan Hariton"), { timeout: 6000 });
+    fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(screen.getByTestId("panel-father").textContent).toMatch(/not known/));
+    expect(within(panel).getByTestId("records-relative").textContent).toBe("Undone.");
+    await waitFor(() => expect(within(panel).getByRole("button", { name: "Add Ioan Hariton as father (new person)" })).toBeTruthy(), { timeout: 6000 });
+  }, 30000);
 });

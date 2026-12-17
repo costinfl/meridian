@@ -16,7 +16,7 @@ const small = { ...btnStyle(false), padding: "1px 6px", fontSize: 11 };
 // personOf(personaId) → { id, name } | null and onOpenPerson(id): the people of the record accepted for someone in the
 // tree are links to their Family panel (place lists; PR #37 review, b)
 export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null,
-  personOf = null, onOpenPerson = null, onAddFact = null }) {
+  personOf = null, onOpenPerson = null, onAddFact = null, onAddRelative = null }) {
   const [choosing, setChoosing] = useState(false);
   const [detached, setDetached] = useState(null);   // { uf } just detached, or { error }
   // "Add Birth from this record" (reviewer's choices, 2026-12-16): onAddFact(entry) → { text, undo }
@@ -24,6 +24,11 @@ export default function RecordRow({ r, person = null, year = null, research = fa
   const offer = research && person && onAddFact && !r.waiting && !added ? r.addOffer : null;
   const doAdd = async () => { try { setAdded(await onAddFact(r)); } catch (e) { setAdded({ error: `Not added: ${e.message}` }); } };
   const doUndoAdd = () => { try { added.undo(); setAdded({ text: "Undone. The record's values stay confirmed.", done: true }); } catch (e) { setAdded({ error: e.message }); } };
+  // relatives from a record (reviewer's choices, 2026-12-17): onAddRelative(entry, offer) → { text, undo }
+  const [relDone, setRelDone] = useState({});   // offer key → { text, undo, done } or { error }
+  const relOffers = research && person && onAddRelative && !r.waiting ? (r.relativeOffers ?? []).filter((o) => !relDone[o.key]?.undo || relDone[o.key].done) : [];
+  const doAddRelative = async (o) => { let res; try { res = await onAddRelative(r, o); } catch (e) { res = { error: `Not added: ${e.message}` }; } setRelDone((d) => ({ ...d, [o.key]: res })); };
+  const doUndoRelative = (k) => { const x = relDone[k]; try { x.undo(); setRelDone((d) => ({ ...d, [k]: { text: x.undoneText ?? "Undone.", done: true } })); } catch (e) { setRelDone((d) => ({ ...d, [k]: { error: e.message } })); } };
   const detachable = research && person && onDetach && !r.waiting ? (r.usedFacts ?? []).filter((uf) => uf.assertionIds?.length) : [];
   const doDetach = async (uf) => { try { await onDetach(uf); setDetached({ uf }); } catch (e) { setDetached({ error: `Not detached: ${e.message}` }); } };
   const doUndo = async () => { const { uf } = detached; setDetached(null); try { await onUndoDetach(uf); } catch (e) { setDetached({ error: `Not attached: ${e.message}` }); } };
@@ -53,6 +58,8 @@ export default function RecordRow({ r, person = null, year = null, research = fa
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
           : r.used && <div data-testid="records-used" style={{ ...note, color: r.used.length ? C.slate : C.focus }}>{r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}</div>}
+        {!r.waiting && r.relativesPresent?.length > 0 && <div data-testid="records-relatives" style={{ ...note, color: C.slate }}>relations it shows: {r.relativesPresent.join(", ")}</div>}
+        {research && person && !r.waiting && (r.relativeNotes ?? []).map((n) => <div key={n.key} data-testid="records-conflict" style={{ ...note, color: C.inkSoft }}>{n.text}</div>)}
         {!r.waiting && r.onceUsed?.length > 0 && <div data-testid="records-once" style={{ ...note, color: C.inkSoft }}>once evidence for: {r.onceUsed.join(", ")} (detached)</div>}
         {detachable.length > 0 && !detached?.uf && (
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
@@ -79,6 +86,20 @@ export default function RecordRow({ r, person = null, year = null, research = fa
             {added.undo && !added.done && <button style={small} onClick={doUndoAdd}>Undo</button>}
           </div>
         )}
+        {relOffers.length > 0 && (
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+            {relOffers.map((o) => (
+              <button key={o.key} style={small} data-testid="records-add-relative" onClick={() => doAddRelative(o)}
+                title={`${o.newPerson ? `Creates ${o.otherName} from the record, links them, and adds` : "Adds"} them as ${displayName(person)}'s ${o.word}${o.needsConfirm ? "; confirms the relation the record states" : ""}`}>{o.label}</button>
+            ))}
+          </div>
+        )}
+        {Object.entries(relDone).map(([k, x]) => (
+          <div key={k} role="status" data-testid="records-relative" style={{ ...note, color: x.error ? C.focus : C.ink, display: "flex", gap: 6, alignItems: "center", marginTop: 4, flexWrap: "wrap" }}>
+            <span>{x.error ?? x.text}</span>
+            {x.undo && !x.done && <button style={small} onClick={() => doUndoRelative(k)}>Undo</button>}
+          </div>
+        ))}
         {canUse && (choosing ? (
           <div data-testid="fact-choices" style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
             {factChoicesFor(person, r, year ?? r.year).map((f, k) => (
