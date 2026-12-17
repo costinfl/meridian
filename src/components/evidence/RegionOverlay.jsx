@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { C } from "../../theme.js";
-import { unrotatePoint } from "../../evidence/index.js";
+import { unrotatePoint, boxContains } from "../../evidence/index.js";
 
 // Regions drawn over the page image (P6.T2). Boxes are 0-1 on the unrotated page image (I4), so the overlay maps
 // pointer positions straight to fractions of its own size. On a page shown turned (`rotation`), the overlay is turned
@@ -39,7 +39,8 @@ const HANDLES = [["nw", 0, 0], ["n", 0.5, 0], ["ne", 1, 0], ["e", 1, 0.5], ["se"
 
 /**
  * adjusting: { id, box } while a box is being adjusted (its handles shown, the saved outline dashed); onAdjust(box)
- * as the handles move. ghostBoxes: earlier versions of a corrected box, drawn dashed.
+ * as the handles move. ghostBoxes: earlier versions of a corrected box, drawn dashed. adjusting.inner: the ids of the
+ * record boxes inside the box being adjusted, outlined dotted while it changes (red where the new edge cuts them).
  * @param {{ regions: {id, box, label, kind}[], selectedId?: string, drawing: boolean, onDraw: (box) => void, onSelect: (id) => void, highlightIds?: Set<string> }} props
  */
 export default function RegionOverlay({ regions, selectedId, drawing, onDraw, onSelect, highlightIds, rotation = 0, adjusting = null, onAdjust = null, ghostBoxes = [] }) {
@@ -77,10 +78,12 @@ export default function RegionOverlay({ regions, selectedId, drawing, onDraw, on
       {regions.filter((r) => r.kind !== "page").map((r) => {
         const on = r.id === selectedId, hi = highlightIds?.has(r.id);
         if (adjusting && r.id === adjusting.id) return <div key={r.id} data-testid="region-saved" style={{ ...rect(r.box), border: `2px dashed ${C.slate}`, boxSizing: "border-box", pointerEvents: "none" }} />;
+        const inner = adjusting?.inner?.includes(r.id), cut = inner && !boxContains(adjusting.box, r.box);
         return (
-          <div key={r.id} data-testid="region-box" title={r.label || r.kind}
+          <div key={r.id} data-testid="region-box" title={cut ? `${r.label || r.kind}: the new box cuts through it` : r.label || r.kind}
+            data-inner={inner ? (cut ? "cut" : "inside") : undefined}
             onPointerDown={(e) => { if (!drawing) { e.stopPropagation(); onSelect(r.id); } }}
-            style={{ ...rect(r.box), border: `2px solid ${on ? C.focus : hi ? C.rel[2] : C.slate}`, background: on ? "rgba(138,48,51,.10)" : "rgba(84,101,108,.06)", boxSizing: "border-box", cursor: drawing ? "crosshair" : "pointer", pointerEvents: drawing ? "none" : "auto" }} />
+            style={{ ...rect(r.box), border: inner ? `2px dotted ${cut ? C.focus : C.rel[2]}` : `2px solid ${on ? C.focus : hi ? C.rel[2] : C.slate}`, background: on ? "rgba(138,48,51,.10)" : "rgba(84,101,108,.06)", boxSizing: "border-box", cursor: drawing ? "crosshair" : "pointer", pointerEvents: drawing ? "none" : "auto" }} />
         );
       })}
       {ghostBoxes.map((g) => <div key={g.id} data-testid="region-ghost" title="An earlier version of this box" style={{ ...rect(g.box), border: `1.5px dashed ${C.inkSoft}`, boxSizing: "border-box", pointerEvents: "none" }} />)}

@@ -182,16 +182,20 @@ describe("record boxes follow a corrected box (2026-12-17)", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Draw entry box" }));
     drag(overlay(), overlay(), [100, 900], [400, 1100]);   // (reloads the boxes)
     await waitFor(() => expect(within(dialog).getAllByTestId("region-box")).toHaveLength(3));
-    const boxEl = (title) => within(dialog).getAllByTestId("region-box").find((b) => b.title === title);
+    const boxEl = (title) => within(dialog).getAllByTestId("region-box").find((b) => b.title === title || b.title.startsWith(`${title}: `));
     fireEvent.pointerDown(boxEl("Entry 1"));
     const tools = () => within(dialog).getByTestId("box-tools");
     const status = () => within(dialog).getByTestId("records-status").textContent;
     const count = async () => (await library.pages.listRegions(page.id)).length;
     const before = await count();
 
-    // shrink it through the record box: said, nothing saved; keep adjusting
+    try { sessionStorage.clear(); } catch { /* none */ }
+    // shrink it through the record box: outlined while adjusting (PR #41 review, a), said, nothing saved; keep adjusting
     fireEvent.click(await within(tools()).findByRole("button", { name: "Adjust box" }));
+    await waitFor(() => expect(boxEl("baptism record").dataset.inner).toBe("inside"));
     drag(overlay(), within(dialog).getByTestId("handle-s"), [500, 420], [500, 300]);
+    expect(boxEl("baptism record").dataset.inner).toBe("cut");
+    expect(boxEl("baptism record").title).toBe("baptism record: the new box cuts through it");
     fireEvent.click(within(tools()).getByRole("button", { name: "Save box" }));
     await waitFor(() => expect(within(dialog).getByTestId("cut-warning").textContent).toBe("The new box cuts through the box of: baptism record (Ion)."));
     expect(await count()).toBe(before);
@@ -212,17 +216,31 @@ describe("record boxes follow a corrected box (2026-12-17)", () => {
     expect(moved.box.y0).toBeCloseTo(0.1 + 0.02 * 1.75, 6);
     expect(moved.box.y1).toBeCloseTo(0.1 + 0.18 * 1.75, 6);
 
+    // remembered for the session (PR #41 review, b): the next correction moves it along without asking
+    fireEvent.click(within(tools()).getByRole("button", { name: "Adjust box" }));
+    drag(overlay(), within(dialog).getByTestId("handle-n"), [500, 140], [500, 70]);   // the top edge up to 0.05
+    fireEvent.click(within(tools()).getByRole("button", { name: "Save box" }));
+    await waitFor(() => expect(status()).toBe("Box corrected. Records read from it now show the new box; the old one is kept. Its record box moved with it."));
+    expect(within(dialog).getByTestId("follow-remembered").textContent).toBe("The record box inside moved with it, as you chose earlier.Ask each time");
+    expect(within(dialog).queryByTestId("follow-offer")).toBeNull();
+    const again = (await library.pages.listCurrentRegions(page.id)).find((r) => r.label === "baptism record");
+    expect(again.supersedesId).toBe(moved.id);
+    expect(again.box.y0).toBeCloseTo(0.05 + (moved.box.y0 - 0.1) * (0.4 / 0.35), 6);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Ask each time" }));
+    await waitFor(() => expect(status()).toBe("Record boxes will be offered to move again, each time."));
+    expect(sessionStorage.getItem("meridian.moveRecordBoxes")).toBeNull();
+
     // the record box beyond its entry box: said; grow the entry box to fit and save
     fireEvent.pointerDown(boxEl("baptism record"));
     fireEvent.click(await within(tools()).findByRole("button", { name: "Adjust box" }));
-    drag(overlay(), within(dialog).getByTestId("handle-s"), [500, 1400 * moved.box.y1], [500, 840]);
+    drag(overlay(), within(dialog).getByTestId("handle-s"), [500, 1400 * again.box.y1], [500, 840]);
     fireEvent.click(within(tools()).getByRole("button", { name: "Save box" }));
     await waitFor(() => expect(within(dialog).getByTestId("outside-warning").textContent).toBe("The record box goes outside Entry 1."));
     fireEvent.click(within(tools()).getByRole("button", { name: "Grow Entry 1 to fit and save" }));
     await waitFor(() => expect(status()).toBe("Box corrected; Entry 1 grew to fit it (the old ones are kept)."));
     const last = await library.pages.listCurrentRegions(page.id);
     expect(last.find((r) => r.label === "baptism record").box.y1).toBeCloseTo(0.6, 6);
-    expect(last.find((r) => r.label === "Entry 1").box).toMatchObject({ x0: 0.1, y0: 0.1, y1: 0.6 });
+    expect(last.find((r) => r.label === "Entry 1").box).toMatchObject({ x0: 0.1, y0: 0.05, y1: 0.6 });
   }, 30000);
 });
 

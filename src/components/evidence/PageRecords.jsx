@@ -20,6 +20,10 @@ const nameOf = (r) => (isAnnotationRegion(r) ? r.label.slice(ANNOTATION_LABEL.le
 const labelFor = (stamp, name) => (stamp ? `${ANNOTATION_LABEL}${name ? ` ${name}` : ""}` : name || "Entry");
 const PRINCIPAL = ["child", "groom", "bride", "deceased", "subject", "head"];
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// "Move the record boxes inside too", once chosen, is remembered for the browser session (PR #41 review, b)
+const FOLLOW_KEY = "meridian.moveRecordBoxes";
+const followRemembered = () => { try { return sessionStorage.getItem(FOLLOW_KEY) === "yes"; } catch { return false; } };
+const rememberFollow = (on) => { try { if (on) sessionStorage.setItem(FOLLOW_KEY, "yes"); else sessionStorage.removeItem(FOLLOW_KEY); } catch { /* not kept */ } };
 
 /**
  * Correct a box (2026-12-17): adjusting / onAdjusting ({ id, box } while its handles are shown on the image),
@@ -80,7 +84,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
         // the record boxes inside this one: say which the new box would cut through, before saving
         inner = await library.pages.innerBoxes(selected.id);
         const cutting = inner.filter((b) => !boxContains(changes.box, b.box));
-        if (cutting.length && !force) { setCut({ box: changes.box, names: await recordNames(cutting) }); return; }
+        if (cutting.length && !force && !followRemembered()) { setCut({ box: changes.box, names: await recordNames(cutting) }); return; }
         // were records of this box read by the AI? (then the new box may hold text the old one cut off). The AI writes
         // a record's own box inside the box it was given: those count too. Not offered for a record's own box.
         const versions = new Set((await library.pages.regionHistory(selected.id)).map((v) => v.id));
@@ -89,12 +93,16 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
         }
       }
       const from = selected.box;
-      const region = await library.pages.correctRegion(selected.id, changes);
+      // moving the record boxes along was chosen before: the box and they are saved together, without asking
+      const auto = !!changes.box && inner.length > 0 && followRemembered();
+      const [region] = auto
+        ? await library.pages.correctRegions([{ regionId: selected.id, changes }, ...inner.map((b) => ({ regionId: b.id, changes: { box: followBox(b.box, from, changes.box) } }))])
+        : [await library.pages.correctRegion(selected.id, changes)];
       onAdjusting?.(null); setRenaming(null); setCut(null);
       await onRegionsChanged?.(region.id); await load();
       // once the new box is selected
-      setAfter(changes.box && (inner.length || byAi) ? { regionId: region.id, from, to: region.box, inner, reread: byAi } : null);
-      setMessage(said);
+      setAfter(changes.box && (inner.length || byAi) ? { regionId: region.id, from, to: region.box, inner: auto ? [] : inner, moved: auto ? inner.length : 0, reread: byAi } : null);
+      setMessage(auto ? `${said} ${inner.length === 1 ? "Its record box moved with it." : `Its ${inner.length} record boxes moved with it.`}` : said);
     } catch (e) { setMessage(`Not saved: ${e.message}`); }
   };
   // move the record boxes inside along with the corrected box (each a new version; all or none)
@@ -102,6 +110,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
     try {
       await library.pages.correctRegions(after.inner.map((b) => ({ regionId: b.id, changes: { box: followBox(b.box, after.from, after.to) } })));
       const n = after.inner.length;
+      rememberFollow(true);
       setAfter((a) => ({ ...a, inner: [] }));
       await onRegionsChanged?.(after.regionId); await load();
       setMessage(`Moved ${plural(n, "record box", "record boxes")} with the box.`);
@@ -145,7 +154,11 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
         <button style={{ ...mini, ...btnStyle(true) }} onClick={() => correct({ label: labelFor(stamp, renaming.trim()) }, `Renamed: ${labelFor(stamp, renaming.trim())}.`)}>Save name</button>
         <button style={mini} onClick={() => setRenaming(null)}>Cancel</button>
       </> : <>
-        {onAdjusting && <button style={mini} onClick={() => { onDrawing(false); onAdjusting({ id: selected.id, box: selected.box }); }} title="Show handles on the box to move its edges">Adjust box</button>}
+        {onAdjusting && <button style={mini} onClick={() => {
+          onDrawing(false); onAdjusting({ id: selected.id, box: selected.box });
+          // its record boxes are outlined while it changes (PR #41 review, a)
+          library.pages.innerBoxes?.(selected.id).then((inner) => inner.length && onAdjusting((a) => (a?.id === selected.id ? { ...a, inner: inner.map((b) => b.id) } : a))).catch(() => {});
+        }} title="Show handles on the box to move its edges">Adjust box</button>}
         <button style={mini} onClick={() => setRenaming(nameOf(selected))}>Rename…</button>
         <button style={mini} onClick={() => correct(stamp ? { kind: "block", label: labelFor(false, nameOf(selected)) } : { kind: "other", label: labelFor(true, nameOf(selected)) },
           stamp ? "Now an entry." : "Now a stamp / margin note.")}>{stamp ? "Make it an entry" : "Make it a stamp / margin note"}</button>
@@ -178,7 +191,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
       {boxTools}
       {entering && target && <ManualRecordForm library={library} regionId={target.id} regionLabel={targetLabel} onSaved={saved} onCancel={() => setEntering(false)} />}
       {message && <div role="status" data-testid="records-status" style={{ ...small, color: message.startsWith("Failed") || message.startsWith("Not") ? C.focus : C.ink, margin: "6px 0" }}>{message}</div>}
-      {after && selected?.id === after.regionId && (after.inner.length > 0 || (after.reread && extra)) && (
+      {after && selected?.id === after.regionId && (after.inner.length > 0 || after.moved > 0 || (after.reread && extra)) && (
         <div data-testid="after-correction" style={{ ...small, color: C.ink, margin: "0 0 6px", padding: "4px 8px", borderLeft: `2px solid ${C.rule}` }}>
           <div style={{ fontWeight: 600 }}>After this correction:</div>
           {after.inner.length > 0 && (
@@ -186,6 +199,12 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
               <span>{after.inner.length === 1 ? "The record box inside it stays where it was." : `The ${after.inner.length} record boxes inside it stay where they were.`}</span>
               <button style={{ ...mini, ...btnStyle(true) }} onClick={moveInner}>{after.inner.length === 1 ? "Move the record box inside too" : `Move the ${after.inner.length} record boxes inside too`}</button>
               <button style={mini} onClick={() => setAfter((a) => ({ ...a, inner: [] }))}>Leave them</button>
+            </div>
+          )}
+          {after.moved > 0 && (
+            <div data-testid="follow-remembered" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginTop: 2 }}>
+              <span>{after.moved === 1 ? "The record box inside moved with it" : `The ${after.moved} record boxes inside moved with it`}, as you chose earlier.</span>
+              <button style={mini} onClick={() => { rememberFollow(false); setAfter((a) => ({ ...a, moved: 0 })); setMessage("Record boxes will be offered to move again, each time."); }}>Ask each time</button>
             </div>
           )}
           {after.reread && extra && (
