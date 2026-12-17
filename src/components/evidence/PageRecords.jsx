@@ -4,6 +4,7 @@ import { recordsOfPage, noteLinks, ANNOTATION_LABEL, isAnnotationRegion, boxCont
 import NoteLink from "./NoteLink.jsx";
 import ManualRecordForm from "./ManualRecordForm.jsx";
 import RecordsTab from "./RecordsTab.jsx";
+import { nextToReview } from "./ReviewSection.jsx";
 import { ReviewActions, ConfirmAll, RecordCrop } from "./AssertionReview.jsx";
 
 // The Records tab of the page workspace: regions, manual entry and the records found on this page.
@@ -30,7 +31,7 @@ const rememberFollow = (on) => { try { if (on) sessionStorage.setItem(FOLLOW_KEY
  * onGhosts(boxes) for earlier versions shown dashed, onRegionsChanged(selectId) after a correction.
  */
 export default function PageRecords({ library, page, regions, selectedRegionId, onSelectRegion, drawing, onDrawing, imageUrl, version = 0, extra, onNoteLinked,
-  adjusting = null, onAdjusting = null, onGhosts = null, onRegionsChanged = null }) {
+  adjusting = null, onAdjusting = null, onGhosts = null, onRegionsChanged = null, onOpenRecord = null }) {
   const [items, setItems] = useState([]);
   const [links, setLinks] = useState({ entryOf: new Map(), notesOf: new Map(), subjectOf: new Map() });
   const [entering, setEntering] = useState(false);
@@ -44,6 +45,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
     if (!page) return;
     const [its, l] = await Promise.all([recordsOfPage(library, page.id), noteLinks(library)]);
     setItems(its); setLinks(l);
+    return its;
   }, [library, page]);
   useEffect(() => { load().catch((e) => setMessage(`Failed: ${e.message}`)); }, [load, version]);
   useEffect(() => { setEntering(false); }, [page]);
@@ -167,7 +169,26 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
     </div>
   );
 
-  const reviewed = async (msg) => { await load(); setMessage(msg); };
+  // a record whose last proposed value was just decided: offer the next record to review (records to review, 2026-12-17)
+  const [doneRecord, setDoneRecord] = useState(null);
+  useEffect(() => { setDoneRecord(null); }, [page?.id]);
+  const reviewed = async (msg) => {
+    const before = new Map(items.map((i) => [i.record.id, i.counts.proposed]));
+    const its = (await load()) ?? [];
+    const done = its.find((i) => before.get(i.record.id) > 0 && i.counts.proposed === 0);
+    setDoneRecord(done ? { id: done.record.id, kind: done.record.kind } : null);
+    setMessage(msg);
+  };
+  const goNext = async () => {
+    try {
+      const next = await nextToReview(library);
+      setDoneRecord(null);
+      if (!next) { setMessage("Nothing else waits for review."); return; }
+      if (next.page.id === page.id) { onSelectRegion(next.regionId); setMessage(`Next: the ${next.kind} record${next.person ? ` of ${next.person}` : ""}, on this page.`); }
+      else if (onOpenRecord) onOpenRecord({ copyId: next.copy.id, pageId: next.page.id, regionId: next.regionId });
+      else setMessage(`Next: the ${next.kind} record in ${next.copy.fileName}, page ${next.page.label || next.page.pageIndex + 1}.`);
+    } catch (e) { setMessage(`Failed: ${e.message}`); }
+  };
   const saved = async (r) => {
     setEntering(false);
     await load();
@@ -191,6 +212,12 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
       {boxTools}
       {entering && target && <ManualRecordForm library={library} regionId={target.id} regionLabel={targetLabel} onSaved={saved} onCancel={() => setEntering(false)} />}
       {message && <div role="status" data-testid="records-status" style={{ ...small, color: message.startsWith("Failed") || message.startsWith("Not") ? C.focus : C.ink, margin: "6px 0" }}>{message}</div>}
+      {doneRecord && (
+        <div data-testid="next-review" style={{ ...small, color: C.ink, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "0 0 6px" }}>
+          <span>All values of this {doneRecord.kind} record are decided.</span>
+          <button style={{ ...mini, ...btnStyle(true) }} onClick={goNext}>Next record to review</button>
+        </div>
+      )}
       {after && selected?.id === after.regionId && (after.inner.length > 0 || after.moved > 0 || (after.reread && extra)) && (
         <div data-testid="after-correction" style={{ ...small, color: C.ink, margin: "0 0 6px", padding: "4px 8px", borderLeft: `2px solid ${C.rule}` }}>
           <div style={{ fontWeight: 600 }}>After this correction:</div>

@@ -64,7 +64,8 @@ function summarize(r) {
 }
 
 /** @param {{ storage, library, services?: () => Promise<{engines, ocr}>, picker?: Function }} props  (services/picker injectable for tests) */
-export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null, onNoteLinked = null }) {
+export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null, onNoteLinked = null, onSeeByRecord = null, onProposalsChanged = null }) {
+  const proposalsChanged = useRef(onProposalsChanged); proposalsChanged.current = onProposalsChanged;
   const [folder, setFolder] = useState(null);          // { handle, name } or null
   const [copies, setCopies] = useState([]);
   const [sources, setSources] = useState({});
@@ -91,6 +92,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
       st[c.id].firstProposalPageId = waiting[0]?.page.id ?? null;
     }
     setStatus(st);
+    proposalsChanged.current?.();   // (the To review counter is counted again)
     setRuns(await listRunsWithItems({ library, limit: 8 }));
     setCache(await library.pageCache.stats());
   }, [library]);
@@ -227,7 +229,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
   // a search hit asks to open its page (and region) in the workspace
   useEffect(() => {
     if (!openAt?.copyId) return;
-    library.copies.get(openAt.copyId).then((copy) => copy && setReviewing({ copy, pageId: openAt.pageId, tab: openAt.tab, regionId: openAt.regionId })).catch(() => {});
+    library.copies.get(openAt.copyId).then((copy) => copy && setReviewing({ copy, pageId: openAt.pageId, tab: openAt.tab, regionId: openAt.regionId, nonce: openAt.nonce })).catch(() => {});
   }, [library, openAt]);
 
   // Review text: read pages again with OCR (after turning them); the page images come from the cache
@@ -241,8 +243,9 @@ export default function DocumentsSection({ storage, library, services = defaultS
   }, [library, storage, folder, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const workspace = reviewing ? (
-    <TextReview library={library} copy={reviewing.copy} initialPageId={reviewing.pageId} initialTab={reviewing.tab} initialRegionId={reviewing.regionId ?? null} loadImage={loadImage} onClose={closeReview}
-      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} runOcr={runOcr} inline={inlineWorkspace} onNoteLinked={onNoteLinked} />
+    <TextReview key={`${reviewing.copy.id}:${reviewing.nonce ?? ""}`} library={library} copy={reviewing.copy} initialPageId={reviewing.pageId} initialTab={reviewing.tab} initialRegionId={reviewing.regionId ?? null} loadImage={loadImage} onClose={closeReview}
+      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} runOcr={runOcr} inline={inlineWorkspace} onNoteLinked={onNoteLinked}
+      onOpenRecord={async (r) => { const copy = await library.copies.get(r.copyId).catch(() => null); if (copy) setReviewing({ copy, pageId: r.pageId, tab: "records", regionId: r.regionId, nonce: Date.now() }); }} />
   ) : null;
 
   const totalProposed = useMemo(() => Object.values(status).reduce((n, s) => n + (s.proposed ?? 0), 0), [status]);
@@ -274,6 +277,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
           onChange={(e) => { if (e.target.files?.length) addFiles(e.target.files); e.target.value = ""; }} />
         {copies.length > 0 && <TranskribusImport library={library} copies={copies} disabled={!!busy} onDone={async (msg) => { await refresh().catch(() => {}); setMessage(msg); }} />}
         {totalProposed > 0 && <span data-testid="proposals-waiting" style={{ ...small, color: C.rel[1] }}>{totalProposed} proposed values waiting for review</span>}
+        {totalProposed > 0 && onSeeByRecord && <button style={mini} onClick={onSeeByRecord}>See them by record</button>}
         {unread.length > 0 && <button style={{ ...mini, ...btnStyle(true), padding: "2px 8px", fontSize: 11 }} disabled={!!busy} onClick={() => readCopies(unread)}>Read {unread.length} unread</button>}
       </div>
 
