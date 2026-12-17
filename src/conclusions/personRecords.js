@@ -124,11 +124,11 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   };
   const entry = (recordId, ps, year, used) => {
     const rec = records.get(recordId);
-    const region = latest(rec.regionIds?.[0]).region, page = region ? pages.get(region.pageId) : null;   // a corrected box: its newest version
+    const { region, history } = latest(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;   // a corrected box: its newest version
     return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
       role: [...new Set(ps.map((p) => p.role).filter(Boolean))].join(", "), names: [...new Set(ps.map((p) => p.nameAsWritten).filter(Boolean))],
       others: othersOf(recordId, ps),
-      used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null };
+      used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null, boxCorrected: history.length > 0 };
   };
   for (const personId of new Set([...roles.keys(), ...pending.keys()])) {
     const byRecord = roles.get(personId) ?? new Map();

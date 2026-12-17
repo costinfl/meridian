@@ -494,7 +494,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
               <PageRecords library={library} page={page} regions={regions} selectedRegionId={selectedRegionId} onSelectRegion={setSelectedRegionId}
                 drawing={drawing} onDrawing={setDrawing} imageUrl={image.state === "ready" ? image.url : null} onNoteLinked={onNoteLinked}
                 adjusting={adjusting} onAdjusting={setAdjusting} onGhosts={setGhosts} onRegionsChanged={async (selectId) => { await loadRegions(); setSelectedRegionId(selectId ?? null); }}
-                extra={runExtraction ? ({ target, reload, setMessage: say }) => {
+                extra={runExtraction ? ({ target, reload, setMessage: say, reread = false }) => {
                   const boxed = target && target.kind !== "page";
                   const extract = () => askAi({
                     title: `Extract "${target.label || "this box"}" with AI?`,
@@ -513,7 +513,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                     <button style={mini} onClick={() => extracting.abort()}>Cancel extraction</button>
                   ) : (
                     <button style={mini} disabled={!boxed} onClick={extract}
-                      title={boxed ? "When an entry is very hard to read: the AI provider reads this box. You see the cost estimate first." : "Draw a box around the entry, stamp or margin note first"}>Extract with AI</button>
+                      title={boxed ? "When an entry is very hard to read: the AI provider reads this box. You see the cost estimate first." : "Draw a box around the entry, stamp or margin note first"}>{reread ? "Read the new box with AI" : "Extract with AI"}</button>
                   );
                 } : undefined} />
             ) : tab === "transcription" ? (

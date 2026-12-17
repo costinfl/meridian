@@ -45,7 +45,9 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
   // the selected box: adjust, rename, entry ↔ stamp, withdraw (each a new version of the box; the old one is kept)
   const [renaming, setRenaming] = useState(null);       // the name being typed
   const [noWithdraw, setNoWithdraw] = useState(null);   // why the selected box cannot be withdrawn (null: it can)
-  useEffect(() => { setRenaming(null); }, [selected?.id]);
+  // a box the AI read, corrected: offer to read the new box with AI (PR #40 review, a); the region it is for
+  const [reread, setReread] = useState(null);
+  useEffect(() => { setRenaming(null); setReread((x) => (x === selected?.id ? x : null)); }, [selected?.id]);
   useEffect(() => {
     setNoWithdraw(null);
     if (!selected || selected.kind === "page" || !library.pages.whyNotWithdraw) return undefined;
@@ -55,9 +57,17 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
   }, [library, selected?.id, items]); // eslint-disable-line react-hooks/exhaustive-deps   (asked again when records change)
   const correct = async (changes, said) => {
     try {
+      // were records of this box read by the AI? (then the new box may hold text the old one cut off)
+      let byAi = false;
+      // (the AI writes a record's own box inside the box it was given: those count too)
+      const versions = new Set(changes.box ? (await library.pages.regionHistory(selected.id)).map((v) => v.id) : []);
+      if (changes.box) for (const it of items.filter((i) => versions.has(i.regionId) || versions.has(i.region?.parentRegionId) || versions.has(i.readRegion?.parentRegionId))) {
+        if ((await library.runs.getRun(it.record.runId).catch(() => null))?.processor === "llm-extraction") { byAi = true; break; }
+      }
       const region = await library.pages.correctRegion(selected.id, changes);
       onAdjusting?.(null); setRenaming(null);
       await onRegionsChanged?.(region.id); await load();
+      setReread(byAi ? region.id : null);   // once the new box is selected
       setMessage(said);
     } catch (e) { setMessage(`Not saved: ${e.message}`); }
   };
@@ -114,6 +124,13 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
       {boxTools}
       {entering && target && <ManualRecordForm library={library} regionId={target.id} regionLabel={targetLabel} onSaved={saved} onCancel={() => setEntering(false)} />}
       {message && <div role="status" data-testid="records-status" style={{ ...small, color: message.startsWith("Failed") || message.startsWith("Not") ? C.focus : C.ink, margin: "6px 0" }}>{message}</div>}
+      {reread && selected?.id === reread && extra && (
+        <div data-testid="reread-offer" style={{ ...small, color: C.ink, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "0 0 6px" }}>
+          <span>The AI read the old box: the new one may hold text it cut off.</span>
+          {extra({ target: selected, targetLabel, reload: load, setMessage: (m) => { setReread(null); setMessage(m); }, reread: true })}
+          <button style={mini} onClick={() => setReread(null)}>Not now</button>
+        </div>
+      )}
       <div style={{ marginTop: 8 }}>
         {items.some((i) => i.counts.proposed) && <div style={{ ...small, marginBottom: 6 }}>Check each proposed value against the image: <strong>Confirm</strong>, <strong>Reject</strong> (it will not be proposed again) or <strong>Correct</strong>.</div>}
         <RecordsTab items={items} selectedRegionId={selectedRegionId} onSelectRegion={onSelectRegion}

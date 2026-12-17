@@ -109,7 +109,7 @@ function entryMaker(snapshot, personasOf) {
     const people = personasOf.get(rec.id) ?? [];
     const principal = people.filter((p) => PRINCIPAL.includes(p.role));
     const named = principal.length ? principal : people.slice(0, 1);
-    const region = latest(rec.regionIds?.[0]).region, page = region ? pages.get(region.pageId) : null;
+    const { region, history } = latest(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
     return {
       recordId: rec.id, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || (year == null ? "no date" : String(year)), year, day,
       names: named.map((p) => p.nameAsWritten),
@@ -117,7 +117,7 @@ function entryMaker(snapshot, personasOf) {
       personas: people.filter((p) => p.nameAsWritten).map((p) => ({ id: p.id, name: p.nameAsWritten, role: p.role ?? "", principal: named.includes(p) })),
       others: [...new Set(people.filter((p) => !named.includes(p) && p.nameAsWritten).map((p) => `${p.nameAsWritten}${p.role ? ` (${p.role})` : ""}`))],
       residents: [], confirmed: true,
-      open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null,
+      open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null, boxCorrected: history.length > 0,
     };
   };
 }

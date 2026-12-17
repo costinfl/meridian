@@ -353,6 +353,8 @@ Open **Review text** and the **Records** tab.
   - **Withdraw box** removes a box drawn by mistake. It only works when nothing was read from the box yet; otherwise the button says why not.
 
   A box is never changed in place. Each correction is a new version, and the old one is kept, because the values read from it cite it. Records read from the box follow it everywhere: their crop here, search hits, a fact's evidence, and **Open the page** from a person's records. A record card says *box corrected*, and **Earlier boxes (n)** draws the earlier versions dashed on the image.
+
+  When the AI read the old box, correcting it offers **Read the new box with AI** (after the usual cost confirmation), for text the old box cut off, or **Not now**. A person's or a place's record rows, and a fact's evidence, also say *box corrected*, with **See it on the page**.
 - **New record…** types a record by hand: kind, date as written (and day, month, year), place, and the people in it with their role, age, occupation and residence. Relations the record states (child of, informant for, …) are suggested from the roles; tick the ones the record really says. Everything you save this way is confirmed, because you stated it.
 - **Extract with AI** is for entries that are very hard to read yourself. It reads **only the selected box** (draw one first) and lists the records in it, with every value as written. For a stamp or margin note, the AI is told it records a later event and reads its kind (marriage, adoption, death, divorce), date, place and issuing office. Extracting a box again proposes everything it reads again (a new reading may bring new information); only values you rejected are not proposed again.
 

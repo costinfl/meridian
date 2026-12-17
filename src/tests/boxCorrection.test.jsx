@@ -6,6 +6,11 @@ import { personRecordsFor } from "../conclusions/personRecords.js";
 import { buildDocuments } from "../search/documents.js";
 import { changedRegions } from "../search/indexer.js";
 import { markOf } from "../evidence/index.js";
+import { recordEntriesFor } from "../context/recordMarks.js";
+import { provenanceOf } from "../conclusions/factEvidence.js";
+import React from "react";
+import { render, screen, fireEvent, cleanup } from "@testing-library/react";
+import RecordRow from "../components/RecordRow.jsx";
 
 // Correct a record's box (reviewer's choices, 2026-12-17)
 async function fixture() {
@@ -74,6 +79,31 @@ describe("a corrected box is followed everywhere; the old one is kept", () => {
     const fixed = await library.pages.correctRegion(box.id, { box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.45 } });
     const data = await library.bundle.collect({ personaIds: [rec.personas[0].id] });
     expect(data.regions.map((r) => r.id)).toEqual(expect.arrayContaining([box.id, fixed.id]));
+  });
+});
+
+describe("box corrected, said where the record is shown (PR #40 review, b)", () => {
+  it("a person's and a place's record rows, and a fact's evidence (the newest box, the citation unchanged)", async () => {
+    const { library, box, rec } = await fixture();
+    const run = await library.runs.startRun({ processor: "manual" });
+    const a = await library.assertions.propose({ subjectType: "record", subjectId: rec.record.id, property: "event.place", originalValue: "Craiova", runId: run.id, citation: { regionId: box.id } });
+    const project = { people: [{ id: "i1" }], personaLinks: [{ id: "l", personId: "i1", personaId: rec.personas[0].id, status: "accepted" }] };
+    expect(personRecordsFor(await library.searchIndex.snapshot(), project, ["i1"]).i1.list[0].boxCorrected).toBe(false);
+    const fixed = await library.pages.correctRegion(box.id, { box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.45 } });
+    const snap = await library.searchIndex.snapshot();
+    const entry = personRecordsFor(snap, project, ["i1"]).i1.list[0];
+    expect(entry).toMatchObject({ boxCorrected: true, open: { regionId: fixed.id } });
+    expect(recordEntriesFor(snap, [rec.record.id])[0]).toMatchObject({ boxCorrected: true, open: { regionId: fixed.id } });
+    const prov = await provenanceOf(library, await library.assertions.get(a.id));
+    expect(prov.region.id).toBe(fixed.id);
+    expect(prov.assertion.citation.regionId).toBe(box.id);
+    // the row says so, with a link to the page
+    const opened = [];
+    render(<RecordRow r={{ ...entry, used: [] }} onOpenPage={(o) => opened.push(o)} />);
+    expect(screen.getByTestId("records-box-corrected").textContent).toBe("box corrected on the page since it was readSee it on the page");
+    fireEvent.click(screen.getByRole("button", { name: "See it on the page" }));
+    expect(opened).toEqual([entry.open]);
+    cleanup();
   });
 });
 
