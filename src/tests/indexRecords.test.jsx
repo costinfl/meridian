@@ -166,6 +166,20 @@ describe("Archives indexes: the section", () => {
     expect(currentLinks(project).map((l) => [l.personId, l.status, l.method])).toEqual([["p1", "candidate", "idx-index"]]);
   }, 20000);
 
+  it("from a person born in one county and died in another: both counties (PR #44 review, b)", async () => {
+    const storage = memoryDeviceStorage(freshStorage()), library = createEvidenceLibrary(storage);
+    const project = createProject("P", { people: [{ id: "p1", name: "Hari", birth: { year: 1850, place: "Abrud" }, death: { year: 1867, place: "Ploiești" }, events: [], periods: [], groups: [] }] });
+    render(<ArchivesSection library={library} storage={storage} idx={idxOf()} project={project} onProjectChange={() => {}} personId="p1" />);
+    await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("4 entries."));
+    const county = screen.getByLabelText("County");
+    expect(county.value).toBe("Alba|Prahova");
+    expect(county.selectedOptions[0].textContent).toBe("Alba or Prahova");
+    expect(screen.getAllByTestId("archives-entry").map((r) => r.textContent.match(/(Alba|Prahova) ·/)[1])).toEqual(["Alba", "Prahova", "Prahova", "Prahova"]);
+    fireEvent.change(county, { target: { value: "Alba" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("1 entry."));
+  });
+
   it("unreachable: says so, nothing breaks", async () => {
     const storage = memoryDeviceStorage(freshStorage()), library = createEvidenceLibrary(storage);
     const idx = createIdxIndex({ base: "https://idx.test/", fetchFn: async () => { throw new Error("offline"); } });

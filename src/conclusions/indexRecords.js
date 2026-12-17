@@ -48,6 +48,7 @@ function dateOf(entry) {
   if (!m) return null;
   const year = Number(m[1]), month = m[2] ? Number(m[2]) : null, day = m[3] ? Number(m[3]) : null;
   const asWritten = String(entry.date || entry.year || m[0]).trim();
+  // Julian before 1919, as Meridian reads dates: the indexes copy the registers' dates as written (PR #44 review, a)
   return { year, month, day, asWritten, calendar: defaultCalendar(year, month, day) };
 }
 

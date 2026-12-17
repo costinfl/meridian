@@ -55,6 +55,11 @@ describe("searching the index", () => {
     expect((await idx.search({ name: "Hariton", yearFrom: 1867 })).entries.map((e) => e.date)).toEqual(["12.01.1867", "1867-02-01"]);
     expect((await idx.search({ name: "Haritun" })).entries.map((e) => e.name)).toEqual(["Ioan Haritun"]);
     expect((await idx.search({ name: "Hariton", county: "Alba" })).entries).toEqual([]);
+    // several counties (a person born in one and died in another; PR #44 review, b)
+    expect((await idx.search({ name: "Hari", county: "Alba|Prahova" })).total).toBe(4);
+    expect((await idx.search({ name: "Hari", county: ["Alba"] })).entries.map((e) => e.name)).toEqual(["Ioan Haritun"]);
+    expect((await idx.search({ place: "Abrud", county: "Alba|Prahova" })).entries.map((e) => e.name)).toEqual(["Ioan Haritun"]);
+    expect((await idx.search({ place: "Abrud", county: "Prahova" })).entries).toEqual([]);
   });
 
   it("a place only: the registers whose place index has it, then their entries", async () => {

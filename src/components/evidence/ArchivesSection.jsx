@@ -113,10 +113,10 @@ export default function ArchivesSection({ library, storage, project = null, onPr
     let live = true;
     (async () => {
       const b = person.birth?.year ?? null, d = person.death?.year ?? null;
-      // the county of their places, when birth and death agree (born in one county and died in another: all counties)
+      // the counties of their places: one, or both when born in one county and died in another (PR #44 review, b)
       const places = [person.birth?.place, person.death?.place].filter(Boolean);
       const found = new Set((await Promise.all(places.map((pl) => idx.countyOfPlace(pl).catch(() => "")))).filter(Boolean));
-      const county = found.size === 1 ? [...found][0] : "";
+      const county = [...found].sort((a, b) => a.localeCompare(b)).join("|");
       const from = b ?? (d != null ? d - 80 : null), to = d ?? (b != null ? b + 80 : null);   // ±5 years around the life
       const q = { name: displayName(person), place: "", county, event: "", yearFrom: from != null ? String(from - 5) : "", yearTo: to != null ? String(to + 5) : "" };
       if (!live) return;
@@ -163,6 +163,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
         <input aria-label="Place" placeholder="Place" value={form.place} onChange={set("place")} style={{ ...field, width: 130 }} />
         <select aria-label="County" value={form.county} onChange={set("county")} style={field}>
           <option value="">all counties</option>
+          {form.county.includes("|") && <option value={form.county}>{form.county.split("|").join(" or ")}</option>}
           {counties.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
         <select aria-label="Event" value={form.event} onChange={set("event")} style={field}>{EVENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>

@@ -174,12 +174,15 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
   /**
    * Search like IDX Finder's Names tab: every name word (spelling variants merged), the place words, and the filters.
    * Fetches the shards of the rarest name word, or (place only) the registers whose place index has every word.
-   * @param {{ name?, place?, county?: string, event?: "b"|"m"|"d"|"", yearFrom?, yearTo?, limit? }} q
+   * @param {{ name?, place?, county?: string | string[], event?: "b"|"m"|"d"|"", yearFrom?, yearTo?, limit? }} q
+   *   county: one county, several (an array, or names joined by "|": a person born in one and died in another)
    * @returns {Promise<{ entries, total, more: number, generatedAt, privacyCutoffYear, downloaded: number }>}
    */
   async function search({ name = "", place = "", county = "", event = "", yearFrom = null, yearTo = null, limit = 500 } = {}) {
     const m = await manifest();
     const min = m.min_token ?? 3;
+    const counties = [].concat(county ?? []).flatMap((c) => String(c).split("|")).map((c) => c.trim()).filter(Boolean);
+    const inCounty = (name) => !counties.length || counties.includes(name);
     const nameKeys = [...new Set(words(name))].map(variantKey), placeKeys = [...new Set(words(place))].map(variantKey);
     const usableNames = nameKeys.filter((k) => k.length >= min), usablePlaces = placeKeys.filter((k) => k.length >= min);
     if (!usableNames.length && !usablePlaces.length) throw new IdxError("short", `Type a name or a place of at least ${min} letters.`);
@@ -206,8 +209,8 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
       }
       const fits = (rid) => {
         const reg = cat.byId.get(rid);
-        if (!reg) return !county;
-        return (!county || reg.county === county) && !(yearFrom && reg.y1 && reg.y1 < yearFrom) && !(yearTo && reg.y0 && reg.y0 > yearTo);
+        if (!reg) return !counties.length;
+        return inCounty(reg.county) && !(yearFrom && reg.y1 && reg.y1 < yearFrom) && !(yearTo && reg.y0 && reg.y0 > yearTo);
       };
       const rids = [...(found ?? [])].filter(fits).sort((a, b) => (cat.byId.get(a)?.y0 ?? 9999) - (cat.byId.get(b)?.y0 ?? 9999) || a - b);
       more = Math.max(0, rids.length - MAX_REGISTERS);
@@ -217,7 +220,7 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
     const entries = (await complete(rows)).filter((e) => {
       if (nameKeys.length && !matchesWords(e.name, nameKeys)) return false;
       if (placeKeys.length && !matchesWords(e.place, placeKeys)) return false;
-      if (county && e.register?.county !== county) return false;
+      if (counties.length && !inCounty(e.register?.county)) return false;
       if (event && e.kind !== event) return false;
       const y = Number(String(e.sortDate).slice(0, 4)) || null;
       const [y0, y1] = y ? [y, y] : [e.register?.y0 ?? null, e.register?.y1 ?? null];
