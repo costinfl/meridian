@@ -125,3 +125,55 @@ describe("withdraw a box drawn by mistake", () => {
     expect(await library.pages.whyNotWithdraw(gone.id)).toMatch(/withdrawn already/);
   });
 });
+
+// Record boxes follow a corrected box (reviewer's choices, 2026-12-17)
+describe("record boxes follow a corrected box", () => {
+  const from = { x0: 0.1, y0: 0.1, x1: 0.5, y1: 0.3 };
+  it("followBox: a move moves, a resize stretches; always inside", async () => {
+    const { followBox, unionBox, boxContains } = await import("../evidence/index.js");
+    const inner = { x0: 0.2, y0: 0.15, x1: 0.4, y1: 0.25 };
+    const moved = followBox(inner, from, { x0: 0.2, y0: 0.3, x1: 0.6, y1: 0.5 });
+    for (const [k, v] of Object.entries({ x0: 0.3, y0: 0.35, x1: 0.5, y1: 0.45 })) expect(moved[k]).toBeCloseTo(v, 9);
+    const tall = followBox(inner, from, { x0: 0.1, y0: 0.1, x1: 0.5, y1: 0.5 });
+    for (const [k, v] of Object.entries({ x0: 0.2, y0: 0.2, x1: 0.4, y1: 0.4 })) expect(tall[k]).toBeCloseTo(v, 9);
+    const to = { x0: 0.3, y0: 0.3, x1: 0.31, y1: 0.31 };
+    expect(boxContains(to, followBox({ x0: 0, y0: 0, x1: 1, y1: 1 }, from, to))).toBe(true);
+    expect(unionBox(from, { x0: 0.05, y0: 0.2, x1: 0.4, y1: 1.2 })).toEqual({ x0: 0.05, y0: 0.1, x1: 0.5, y1: 1 });
+  });
+
+  async function nested() {
+    const f = await fixture();
+    const child = await f.library.pages.addRegion({ pageId: f.page.id, parentRegionId: f.box.id, box: { x0: 0.2, y0: 0.12, x1: 0.8, y1: 0.28 }, kind: "block", label: "baptism record" });
+    return { ...f, child };
+  }
+  it("a record box is checked against its drawn box as it is now, and then names that version", async () => {
+    const { library, box, child } = await nested();
+    const bigger = await library.pages.correctRegion(box.id, { box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.5 } });
+    const grown = await library.pages.correctRegion(child.id, { box: { x0: 0.2, y0: 0.12, x1: 0.8, y1: 0.45 } });
+    expect(grown.parentRegionId).toBe(bigger.id);
+    await expect(library.pages.correctRegion(grown.id, { box: { x0: 0.2, y0: 0.12, x1: 0.8, y1: 0.6 } })).rejects.toThrow(/inside its parent/);
+  });
+  it("innerBoxes: current, not withdrawn, inside any version", async () => {
+    const { library, page, box, child } = await nested();
+    const stray = await library.pages.addRegion({ pageId: page.id, parentRegionId: box.id, box: { x0: 0.6, y0: 0.2, x1: 0.7, y1: 0.25 }, kind: "block", label: "stray" });
+    const bigger = await library.pages.correctRegion(box.id, { box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.5 } });
+    const moved = await library.pages.correctRegion(child.id, { box: { x0: 0.2, y0: 0.3, x1: 0.8, y1: 0.45 } });
+    await library.pages.withdrawRegion(stray.id);
+    expect((await library.pages.innerBoxes(bigger.id)).map((r) => r.id)).toEqual([moved.id]);
+    expect((await library.pages.innerBoxes(box.id)).map((r) => r.id)).toEqual([moved.id]);
+  });
+  it("correctRegions: in order, all or none", async () => {
+    const { library, page, box, child } = await nested();
+    const before = (await library.pages.listRegions(page.id)).length;
+    await expect(library.pages.correctRegions([
+      { regionId: box.id, changes: { box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.5 } } },
+      { regionId: child.id, changes: { box: { x0: 0.2, y0: 0.12, x1: 0.8, y1: 0.7 } } },   // outside even the new box
+    ])).rejects.toThrow(/inside its parent/);
+    expect((await library.pages.listRegions(page.id)).length).toBe(before);
+    const [p, c] = await library.pages.correctRegions([
+      { regionId: box.id, changes: { box: { x0: 0.1, y0: 0.1, x1: 0.9, y1: 0.7 } } },
+      { regionId: child.id, changes: { box: { x0: 0.2, y0: 0.12, x1: 0.8, y1: 0.65 } } },
+    ]);
+    expect(c.parentRegionId).toBe(p.id);
+  });
+});

@@ -161,6 +161,71 @@ describe("correct a box (2026-12-17)", () => {
   }, 30000);
 });
 
+describe("record boxes follow a corrected box (2026-12-17)", () => {
+  const drag = (overlay, el, [x0, y0], [x1, y1]) => {
+    fireEvent.pointerDown(el, { clientX: x0, clientY: y0, pointerId: 1 });
+    fireEvent.pointerMove(overlay, { clientX: x1, clientY: y1, pointerId: 1 });
+    fireEvent.pointerUp(overlay, { clientX: x1, clientY: y1, pointerId: 1 });
+  };
+  it("a cut is said before saving; the record box moves along when asked; a record box beyond its box grows that box", async () => {
+    const dialog = await openWorkspace();
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Draw entry box" }, { timeout: 4000 }));
+    const overlay = () => { const o = within(dialog).getByTestId("region-overlay"); o.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 1400, right: 1000, bottom: 1400 }); return o; };
+    drag(overlay(), overlay(), [100, 140], [900, 420]);   // Entry 1: y 0.1 - 0.3
+    await waitFor(() => expect(within(dialog).getAllByTestId("region-box")).toHaveLength(1));
+    // a record box inside it, as the AI writes one
+    const page = (await library.pages.listPages((await library.copies.listCurrent())[0].id))[0];
+    const entry = (await library.pages.listCurrentRegions(page.id)).find((r) => r.label === "Entry 1");
+    const child = await library.pages.addRegion({ pageId: page.id, parentRegionId: entry.id, box: { x0: 0.2, y0: 0.12, x1: 0.8, y1: 0.28 }, kind: "block", label: "baptism record" });
+    const run = await library.runs.startRun({ processor: "manual" });
+    await library.records.createRecord({ kind: "baptism", regionIds: [child.id], runId: run.id, personas: [{ nameAsWritten: "Ion", role: "child" }] });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Draw entry box" }));
+    drag(overlay(), overlay(), [100, 900], [400, 1100]);   // (reloads the boxes)
+    await waitFor(() => expect(within(dialog).getAllByTestId("region-box")).toHaveLength(3));
+    const boxEl = (title) => within(dialog).getAllByTestId("region-box").find((b) => b.title === title);
+    fireEvent.pointerDown(boxEl("Entry 1"));
+    const tools = () => within(dialog).getByTestId("box-tools");
+    const status = () => within(dialog).getByTestId("records-status").textContent;
+    const count = async () => (await library.pages.listRegions(page.id)).length;
+    const before = await count();
+
+    // shrink it through the record box: said, nothing saved; keep adjusting
+    fireEvent.click(await within(tools()).findByRole("button", { name: "Adjust box" }));
+    drag(overlay(), within(dialog).getByTestId("handle-s"), [500, 420], [500, 300]);
+    fireEvent.click(within(tools()).getByRole("button", { name: "Save box" }));
+    await waitFor(() => expect(within(dialog).getByTestId("cut-warning").textContent).toBe("The new box cuts through the box of: baptism record (Ion)."));
+    expect(await count()).toBe(before);
+    fireEvent.click(within(tools()).getByRole("button", { name: "Keep adjusting" }));
+    expect(within(dialog).queryByTestId("cut-warning")).toBeNull();
+    // taller instead: saved, then offered to move the record box along
+    drag(overlay(), within(dialog).getByTestId("handle-s"), [500, 300], [500, 630]);
+    fireEvent.click(within(tools()).getByRole("button", { name: "Save box" }));
+    await waitFor(() => expect(within(dialog).getByTestId("follow-offer").textContent).toBe("The record box inside it stays where it was.Move the record box inside tooLeave them"));
+    expect(within(dialog).queryByTestId("reread-offer")).toBeNull();   // nothing here was read by the AI
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move the record box inside too" }));
+    await waitFor(() => expect(status()).toBe("Moved 1 record box with the box."));
+    expect(within(dialog).queryByTestId("after-correction")).toBeNull();
+    const now = await library.pages.listCurrentRegions(page.id);
+    const moved = now.find((r) => r.label === "baptism record"), entry2 = now.find((r) => r.label === "Entry 1");
+    expect(moved.supersedesId).toBe(child.id);
+    expect(moved.parentRegionId).toBe(entry2.id);
+    expect(moved.box.y0).toBeCloseTo(0.1 + 0.02 * 1.75, 6);
+    expect(moved.box.y1).toBeCloseTo(0.1 + 0.18 * 1.75, 6);
+
+    // the record box beyond its entry box: said; grow the entry box to fit and save
+    fireEvent.pointerDown(boxEl("baptism record"));
+    fireEvent.click(await within(tools()).findByRole("button", { name: "Adjust box" }));
+    drag(overlay(), within(dialog).getByTestId("handle-s"), [500, 1400 * moved.box.y1], [500, 840]);
+    fireEvent.click(within(tools()).getByRole("button", { name: "Save box" }));
+    await waitFor(() => expect(within(dialog).getByTestId("outside-warning").textContent).toBe("The record box goes outside Entry 1."));
+    fireEvent.click(within(tools()).getByRole("button", { name: "Grow Entry 1 to fit and save" }));
+    await waitFor(() => expect(status()).toBe("Box corrected; Entry 1 grew to fit it (the old ones are kept)."));
+    const last = await library.pages.listCurrentRegions(page.id);
+    expect(last.find((r) => r.label === "baptism record").box.y1).toBeCloseTo(0.6, 6);
+    expect(last.find((r) => r.label === "Entry 1").box).toMatchObject({ x0: 0.1, y0: 0.1, y1: 0.6 });
+  }, 30000);
+});
+
 describe("the workspace inside the Evidence page", () => {
   it("replaces the document list and returns with ← Documents", async () => {
     render(<DocumentsSection storage={storage} library={library} services={services()} inlineWorkspace />);
