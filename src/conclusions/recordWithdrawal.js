@@ -4,7 +4,7 @@
 // timeline facts themselves stay. The mark remembers what was ended; Restore offers each of those back, to tick (PR #43
 // review, a), when nothing has changed it since.
 
-import { markWithdrawn, markRestored, withdrawalOf, noteLinks, linkNote, unlinkNote, recordLabel } from "../evidence/index.js";
+import { markWithdrawn, markRestored, withdrawalOf, noteLinks, linkNote, unlinkNote, recordLabel, scanLinks, linkIndexEntry, unlinkIndexEntry } from "../evidence/index.js";
 import { currentLinks, currentLinkFor, decideLink, reopenLink } from "./personaLinks.js";
 import { ARRAY_OF, detachFromProject, detachableIds, factOf, factRefOf, isEntryOf } from "./attachedEvidence.js";
 import { attachToProject } from "./factEvidence.js";
@@ -78,8 +78,13 @@ export async function withdrawalEffects({ library, project = null, recordId }) {
     notes.push({ recordId: entryId, label: await labelOf(entryId), role: "entry", noteRecordId: recordId, entryRecordId: entryId, ...await subjectOf(recordId) });
   }
   for (const noteId of nl.notesOf.get(recordId) ?? []) notes.push({ recordId: noteId, label: await labelOf(noteId), role: "note", noteRecordId: noteId, entryRecordId: recordId, ...await subjectOf(noteId) });
-  const count = (status) => assertions.filter((a) => a.status === status && a.property !== "withdrawn" && a.property !== "noteOn" && a.property !== "noteSubjectOf").length;
-  return { label: recordLabel(record, personas), links, facts, notes, confirmed: count("confirmed"), proposed: count("proposed") };
+  // an Archives index entry and its scan (Archives indexes, part B): this record is the index entry, or its scan
+  const scans = [];
+  const sl = await scanLinks(library);
+  if (sl.scanOf.has(recordId)) { const other = sl.scanOf.get(recordId); scans.push({ indexRecordId: recordId, recordId: other, label: await labelOf(other), role: "scan" }); }
+  for (const id of sl.indexOf.get(recordId) ?? []) scans.push({ indexRecordId: id, recordId, label: await labelOf(id), role: "index" });
+  const count = (status) => assertions.filter((a) => a.status === status && !["withdrawn", "noteOn", "noteSubjectOf", "indexEntryOf"].includes(a.property)).length;
+  return { label: recordLabel(record, personas), links, facts, notes, scans, confirmed: count("confirmed"), proposed: count("proposed") };
 }
 
 /**
@@ -95,10 +100,12 @@ export async function withdrawRecord({ library, project = null, recordId, reason
     for (const f of effects.facts) next = detachFromProject(next, { personId: f.personId, kind: f.kind, factId: f.factId, assertionIds: f.assertionIds });
   }
   for (const n of effects.notes) await unlinkNote({ library, noteRecordId: n.role === "entry" ? recordId : n.recordId, decidedBy });
+  for (const x of effects.scans) await unlinkIndexEntry({ library, indexRecordId: x.indexRecordId, decidedBy });
   const ended = {
     links: effects.links.map(({ link, personaName, personName }) => ({ personId: link.personId, personaId: link.personaId, status: link.status, personaName, personName })),
     facts: effects.facts.map(({ personId, kind, factId, label, assertionIds, stances }) => ({ personId, kind, factId, label, assertionIds, stances })),
     notes: effects.notes.map(({ noteRecordId, entryRecordId, notePersonaId, entryPersonaId, label, role }) => ({ noteRecordId, entryRecordId, notePersonaId, entryPersonaId, label, role })),
+    scans: effects.scans.map(({ indexRecordId, recordId: r, label, role }) => ({ indexRecordId, recordId: r, label, role })),
   };
   await markWithdrawn({ library, recordId, reason, ended, decidedBy });
   return { project: next, effects };
@@ -115,7 +122,7 @@ export async function restorable({ library, project = null, recordId }) {
   const mark = await withdrawalOf(library, recordId);
   if (!mark) throw new Error("that record is not withdrawn");
   const ended = mark.normalizedValue.ended ?? { links: [], facts: [], notes: [] };
-  const out = { reason: mark.normalizedValue.reason ?? "", withdrawnAt: mark.createdAt, links: [], facts: [], notes: [], changed: 0 };
+  const out = { reason: mark.normalizedValue.reason ?? "", withdrawnAt: mark.createdAt, links: [], facts: [], notes: [], scans: [], changed: 0 };
   if (project) {
     const people = new Set((project.people ?? []).map((p) => p.id));
     for (const [i, l] of ended.links.entries()) {
@@ -138,6 +145,12 @@ export async function restorable({ library, project = null, recordId }) {
     if (!there || await withdrawalOf(library, other) || nl.entryOf.has(n.noteRecordId)) { out.changed += 1; continue; }
     out.notes.push({ key: `note:${i}`, ...n, line: n.role === "note" ? `The link of the note ${n.label} to this entry` : `Its link, as a note, to the entry ${n.label}` });
   }
+  const sl = await scanLinks(library);
+  for (const [i, x] of (ended.scans ?? []).entries()) {
+    const other = x.role === "scan" ? x.recordId : x.indexRecordId;
+    if (!await library.records.getRecord(other) || await withdrawalOf(library, other) || sl.scanOf.has(x.indexRecordId)) { out.changed += 1; continue; }
+    out.scans.push({ key: `scan:${i}`, ...x, line: x.role === "scan" ? `Its link, as an Archives index entry, to its scan ${x.label}` : `The link of the Archives index entry ${x.label} to this record` });
+  }
   return out;
 }
 
@@ -148,12 +161,16 @@ export async function restorable({ library, project = null, recordId }) {
  */
 export async function restoreRecord({ library, project = null, recordId, bringBack = [], decidedBy = "user" }) {
   const keys = new Set(bringBack);
-  const offer = keys.size ? await restorable({ library, project, recordId }) : { links: [], facts: [], notes: [] };
+  const offer = keys.size ? await restorable({ library, project, recordId }) : { links: [], facts: [], notes: [], scans: [] };
   await markRestored({ library, recordId, decidedBy });
-  const brought = { links: 0, facts: 0, notes: 0 };
+  const brought = { links: 0, facts: 0, notes: 0, scans: 0 };
   for (const n of offer.notes.filter((x) => keys.has(x.key))) {
     await linkNote({ library, noteRecordId: n.noteRecordId, entryRecordId: n.entryRecordId, notePersonaId: n.notePersonaId, entryPersonaId: n.entryPersonaId, decidedBy });
     brought.notes += 1;
+  }
+  for (const x of offer.scans.filter((y) => keys.has(y.key))) {
+    await linkIndexEntry({ library, indexRecordId: x.indexRecordId, recordId: x.recordId, decidedBy });
+    brought.scans += 1;
   }
   let next = project;
   if (next) {

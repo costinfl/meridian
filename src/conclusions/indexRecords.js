@@ -151,7 +151,7 @@ export async function saveIndexEntries({ library, storage, project = null, entri
       });
       copies.set(fileName, copy);
       const { page, wholePageRegion } = await library.pages.addPage({ copyId: copy.id, pageIndex: 0, label: entry.page ? `register page ${entry.page}` : "index entry", width: 1, height: 1 });
-      const run = await library.runs.startRun({ processor: "import", processorVersion: "idx-finder-1", parameters: { registerId: entry.registerId, entry: entryKey(entry), generatedAt } });
+      const run = await library.runs.startRun({ processor: "import", processorVersion: "idx-finder-1", parameters: { registerId: entry.registerId, entry: entryKey(entry), act: entry.act ?? "", image: entry.image ?? "", generatedAt } });
       try {
         const { kind, role } = recordKindOf(entry);
         const date = dateOf(entry);

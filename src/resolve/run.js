@@ -48,6 +48,7 @@ export function findMatches(input) {
     onlyPersonaIds = new Set([...personas.values()].filter((p) => recs.has(p.recordId)).map((p) => p.id));
     // a note's person is compared again when its entry changed (it borrows the entry's birth and parents)
     for (const p of personas.values()) if (p.noteOf && onlyPersonaIds.has(p.noteOf)) onlyPersonaIds.add(p.id);
+    for (const p of personas.values()) if (p.scanOf && onlyPersonaIds.has(p.scanOf)) onlyPersonaIds.add(p.id);   // an index entry, when its scan changed
     onlyPersonIds = new Set(people.filter((p) => previous.prints?.[p.id] !== prints[p.id]).map((p) => p.id));
   }
   const variants = variantKeys(nameVariants);

@@ -2,8 +2,10 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { idxIndex, entryKey, recordUrl, ATTRIBUTION, IDX_SITE } from "../../archives/idxIndex.js";
 import { saveIndexEntries, savedEntries, savedRecordOf, readEntryFile, isIndexCopy } from "../../conclusions/indexRecords.js";
-import { recordsOfPage } from "../../evidence/index.js";
+import { recordsOfPage, unlinkIndexEntry } from "../../evidence/index.js";
+import { scanOfIndexRecord } from "../../conclusions/indexScans.js";
 import { displayName } from "../../models/project.js";
+import { searchName } from "../../resolve/indexMatch.js";
 import RecordsTab from "./RecordsTab.jsx";
 import { ReviewActions, ConfirmAll } from "./AssertionReview.jsx";
 
@@ -20,7 +22,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const shownDate = (e) => (e.date && !String(e.date).startsWith("#") ? e.date : e.year || e.date || "");
 const open = (url) => { if (url) window.open(url, "_blank", "noopener"); };
 
-function Attribution({ generatedAt = null, cutoff = null }) {
+export function Attribution({ generatedAt = null, cutoff = null }) {
   return (
     <div data-testid="idx-attribution" style={{ ...small, marginTop: 10, paddingTop: 6, borderTop: `1px solid ${C.rule}` }}>
       {ATTRIBUTION} · the index via <a href={IDX_SITE} target="_blank" rel="noopener noreferrer">Stare Civilă IDX Finder</a>
@@ -31,14 +33,15 @@ function Attribution({ generatedAt = null, cutoff = null }) {
 }
 
 /** A saved index entry: the entry as printed, and its record's values to confirm, reject or correct. */
-export function IndexEntryView({ library, storage, copyId, idx, onBack, onChanged = null }) {
+export function IndexEntryView({ library, storage, copyId, idx, onBack, onChanged = null, onOpenRecord = null }) {
   const [state, setState] = useState(null);
   const [message, setMessage] = useState("");
   const load = useCallback(async () => {
     const copy = await library.copies.get(copyId);
     const [file, saved] = await Promise.all([readEntryFile({ storage, copy }), savedRecordOf(library, copy)]);
     const items = saved ? await recordsOfPage(library, saved.pageId) : [];
-    setState({ copy, file, items });
+    const scan = saved?.record ? await scanOfIndexRecord(library, saved.record.id).catch(() => null) : null;
+    setState({ copy, file, items, scan, recordId: saved?.record?.id ?? null });
   }, [library, storage, copyId]);
   useEffect(() => { load().catch((e) => setMessage(`Could not open it: ${e.message}`)); }, [load]);
   const done = async (msg) => { await load(); setMessage(msg); onChanged?.(); };
@@ -59,7 +62,13 @@ export function IndexEntryView({ library, storage, copyId, idx, onBack, onChange
         <button style={mini} onClick={() => open(state.file?.recordUrl ?? recordUrl(e.registerId))}>Open on the Archives site</button>
         <button style={mini} onClick={async () => { const u = await idx.imageLink(e).catch(() => null); if (u) open(u); else setMessage("Where this image is in the Archives' scans is not known; open it on the Archives site instead."); }}>Open the image</button>
       </div>
-      <div style={small}>Its values are read from the index, not from the register: confirm them against the image when you can.</div>
+      {state.scan ? (
+        <div data-testid="idx-scan" style={{ ...small, color: C.ink, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
+          <span>Scan: the {state.scan.label}, read from the register page.</span>
+          {onOpenRecord && state.scan.copyId && <button style={mini} onClick={() => onOpenRecord({ copyId: state.scan.copyId, pageId: state.scan.pageId, regionId: state.scan.regionId })}>Show page</button>}
+          <button style={mini} onClick={async () => { try { await unlinkIndexEntry({ library, indexRecordId: state.recordId }); await done("Unlinked from its scan (the earlier link is kept in its history)."); } catch (err) { setMessage(`Not unlinked: ${err.message}`); } }}>Unlink</button>
+        </div>
+      ) : <div style={small}>Its values are read from the index, not from the register: confirm them against the image when you can. When you add the scan of its register page, the page offers to link the two.</div>}
       {message && <div data-testid="idx-entry-status" style={{ ...small, color: C.ink }}>{message}</div>}
       <RecordsTab items={state.items} onSelectRegion={() => {}}
         renderActions={(a) => <ReviewActions library={library} assertion={a} onDone={done} />}
@@ -73,7 +82,7 @@ export function IndexEntryView({ library, storage, copyId, idx, onBack, onChange
  * @param {{ library, storage, project?, onProjectChange?, personId?: string, openCopyId?: string, idx?, onSaved?: () => void }} props
  *   personId: opened from a person (prefilled; Save and link); openCopyId: open that saved entry; idx: the index (tests)
  */
-export default function ArchivesSection({ library, storage, project = null, onProjectChange = null, personId = null, openCopyId = null, idx: injected = null, onSaved = null }) {
+export default function ArchivesSection({ library, storage, project = null, onProjectChange = null, personId = null, openCopyId = null, idx: injected = null, onSaved = null, onOpenRecord = null }) {
   const idx = useMemo(() => injected ?? idxIndex(), [injected]);
   const person = personId ? (project?.people ?? []).find((p) => p.id === personId) ?? null : null;
   const [form, setForm] = useState({ name: "", place: "", county: "", event: "", yearFrom: "", yearTo: "" });
@@ -118,7 +127,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
       const found = new Set((await Promise.all(places.map((pl) => idx.countyOfPlace(pl).catch(() => "")))).filter(Boolean));
       const county = [...found].sort((a, b) => a.localeCompare(b)).join("|");
       const from = b ?? (d != null ? d - 80 : null), to = d ?? (b != null ? b + 80 : null);   // ±5 years around the life
-      const q = { name: displayName(person), place: "", county, event: "", yearFrom: from != null ? String(from - 5) : "", yearTo: to != null ? String(to + 5) : "" };
+      const q = { name: searchName(displayName(person)), place: "", county, event: "", yearFrom: from != null ? String(from - 5) : "", yearTo: to != null ? String(to + 5) : "" };
       if (!live) return;
       setForm(q);
       search(q);
@@ -145,7 +154,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
     setBusy("");
   };
 
-  if (viewing) return <IndexEntryView library={library} storage={storage} copyId={viewing} idx={idx} onBack={() => setViewing(null)} onChanged={onSaved} />;
+  if (viewing) return <IndexEntryView library={library} storage={storage} copyId={viewing} idx={idx} onBack={() => setViewing(null)} onChanged={onSaved} onOpenRecord={onOpenRecord} />;
 
   const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }));
   const entries = result?.entries ?? [];

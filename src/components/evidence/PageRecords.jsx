@@ -3,6 +3,8 @@ import { C, btnStyle } from "../../theme.js";
 import { recordsOfPage, withdrawnOfPage, duplicatesOnPage, noteLinks, ANNOTATION_LABEL, isAnnotationRegion, boxContains, followBox, unionBox } from "../../evidence/index.js";
 import WithdrawAsk, { RestoreAsk } from "./WithdrawRecord.jsx";
 import NoteLink from "./NoteLink.jsx";
+import { ScanSuggestions, InIndex } from "./ScanLink.jsx";
+import { pageIndexScans } from "../../conclusions/indexScans.js";
 import ManualRecordForm from "./ManualRecordForm.jsx";
 import RecordsTab from "./RecordsTab.jsx";
 import { nextToReview } from "./ReviewSection.jsx";
@@ -40,6 +42,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
   const [withdrawPreset, setWithdrawPreset] = useState("");  // "read twice" when asked from the duplicate hint
   const [restoring, setRestoring] = useState(null);           // the withdrawn record whose Restore question is open
   const [links, setLinks] = useState({ entryOf: new Map(), notesOf: new Map(), subjectOf: new Map() });
+  const [scans, setScans] = useState({ suggestions: [], linked: new Map() });   // the Archives index entries this page is the scan of
   const [entering, setEntering] = useState(false);
   const [message, setMessage] = useState("");
   const whole = regions.find((r) => r.kind === "page") ?? null;
@@ -51,6 +54,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
     if (!page) return;
     const [its, l, gone] = await Promise.all([recordsOfPage(library, page.id), noteLinks(library), withdrawnOfPage(library, page.id)]);
     setItems(its); setLinks(l); setWithdrawnItems(gone);
+    pageIndexScans(library, page, its).then(setScans).catch(() => {});   // not waited for: the records show first
     return its;
   }, [library, page]);
   useEffect(() => { load().catch((e) => setMessage(`Failed: ${e.message}`)); }, [load, version]);
@@ -255,6 +259,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
         </div>
       )}
       <div style={{ marginTop: 8 }}>
+        <ScanSuggestions library={library} suggestions={scans.suggestions} onSelectRegion={onSelectRegion} onDone={async (msg) => { await load(); if (msg) setMessage(msg); else setScans((x) => ({ ...x })); }} />
         {items.some((i) => i.counts.proposed) && <div style={{ ...small, marginBottom: 6 }}>Check each proposed value against the image: <strong>Confirm</strong>, <strong>Reject</strong> (it will not be proposed again) or <strong>Correct</strong>.</div>}
         <RecordsTab items={items} selectedRegionId={selectedRegionId} onSelectRegion={onSelectRegion}
           onShowHistory={onGhosts ? (item) => { onSelectRegion(item.regionId); onGhosts(item.history.map((h) => ({ id: h.id, box: h.box }))); } : null}
@@ -273,6 +278,7 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
                 </div>
               );
             })()}
+            <InIndex library={library} entries={scans.linked.get(item.record.id)} onDone={async (msg) => { await load(); setMessage(msg); }} />
             {withdrawing === item.record.id && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={item.record.id} defaultReason={withdrawPreset} onDone={withdrawn} onCancel={() => setWithdrawing(null)} />}
           </>}
           renderCrop={(item) => <RecordCrop imageUrl={imageUrl} item={item} page={page} />}

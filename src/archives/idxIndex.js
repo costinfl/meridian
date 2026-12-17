@@ -234,6 +234,29 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
     return { entries: unique.slice(0, limit), total: unique.length, more, generatedAt: m.generated_at, privacyCutoffYear: m.privacy_cutoff_year ?? null, downloaded };
   }
 
+  /**
+   * What searching these names would download (before asking): the shards of each name's rarest word, each shard
+   * counted once (a shard fetched for one name serves the next). Reads the manifest only.
+   * @returns {Promise<{ files: number, bytes: number, searchable: number, skipped: number }>}
+   */
+  async function estimate(names) {
+    const m = await manifest();
+    const min = m.min_token ?? 3;
+    const keys = new Set();
+    let searchable = 0, skipped = 0;
+    for (const name of names) {
+      let best = null;
+      for (const k of [...new Set(words(name))].map(variantKey).filter((x) => x.length >= min)) {
+        const ks = shardsFor(m.keys, k), bytes = ks.reduce((s, x) => s + (m.shards[x]?.[1] ?? 0), 0);
+        if (!best || bytes < best.bytes) best = { keys: ks, bytes };
+      }
+      if (!best || best.bytes > MAX_DOWNLOAD) { skipped++; continue; }
+      searchable++;
+      for (const k of best.keys) keys.add(k);
+    }
+    return { files: keys.size, bytes: [...keys].reduce((s, k) => s + (m.shards[k]?.[1] ?? 0), 0), searchable, skipped };
+  }
+
   /** The Archives' viewer link for the entry's image (the right scanned batch and page), or null when unknown. */
   async function imageLink(entry) {
     const starts = (await optional("names/batches.json"))[entry.registerId];
@@ -257,7 +280,7 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
     return counties.size === 1 ? [...counties][0] : "";
   }
 
-  return { manifest, catalogue, search, imageLink, countyOfPlace };
+  return { manifest, catalogue, search, estimate, imageLink, countyOfPlace };
 }
 
 /** One entry's identity (IDX Finder's de-duplication key). */

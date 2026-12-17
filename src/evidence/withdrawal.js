@@ -11,7 +11,7 @@ export const WITHDRAWAL_REASONS = ["read twice", "wrong box", "misread"];
 
 export const WITHDRAWAL_PROPERTY = "withdrawn";
 /** Properties that are marks, not values read from the record: never shown or counted as values. */
-export const HIDDEN_PROPERTIES = [...NOTE_PROPERTIES, WITHDRAWAL_PROPERTY];
+export const HIDDEN_PROPERTIES = [...NOTE_PROPERTIES, WITHDRAWAL_PROPERTY, "indexEntryOf"];
 
 /**
  * The records whose current withdrawal mark says withdrawn: Map recordId → the mark (an assertion). Pure; `assertions`

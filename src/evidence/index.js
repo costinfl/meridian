@@ -62,3 +62,4 @@ export { alignWords, mapWords, doubtfulSpans, DOUBTFUL, VERY_DOUBTFUL } from "./
 export { refreshKeys, KEY_VERSION } from "./maintenance.js";
 export { WITHDRAWAL_PROPERTY, HIDDEN_PROPERTIES, withdrawalMarks, withdrawnRecordIds, isWithdrawn, markWithdrawn, markRestored, withoutWithdrawn, withdrawalOf, WITHDRAWAL_REASONS } from "./withdrawal.js";
 export { ANNOTATION_LABEL, isAnnotationRegion, NOTE_PROPERTIES, recordLabel, suggestEntries, suggestSubject, noteLinks, noteSubjects, linkNote, unlinkNote } from "./notes.js";
+export { SCAN_PROPERTY, scanLinks, linkIndexEntry, unlinkIndexEntry } from "./indexScans.js";
