@@ -102,13 +102,22 @@ describe("the To review section", () => {
     expect(opened).toEqual([{ copyId: b.copy.id, pageId: b.page.id, regionId: rb.regionId }]);
 
     // confirm all on the first card: it leaves the list
-    fireEvent.click(within(cards[0]).getByRole("button", { name: `Confirm all ${n} proposed values of this record` }));
+    // asked first (PR #42 review, b): Cancel decides nothing; then yes
+    fireEvent.click(within(cards[0]).getByRole("button", { name: `Confirm all ${n} proposed values of this record…` }));
+    const ask = within(cards[0]).getByTestId("confirm-all-ask");
+    expect(ask.textContent).toBe(`Confirm all ${n} values of the death record of Șfatu Loti? Check them against the crop first; Open the page to see each one.Confirm all ${n}Cancel`);
+    fireEvent.click(within(ask).getByRole("button", { name: "Cancel" }));
+    expect(within(cards[0]).queryByTestId("confirm-all-ask")).toBeNull();
+    expect((await recordsToReview(library)).length).toBe(2);
+    fireEvent.click(within(cards[0]).getByRole("button", { name: `Confirm all ${n} proposed values of this record…` }));
+    fireEvent.click(within(within(cards[0]).getByTestId("confirm-all-ask")).getByRole("button", { name: `Confirm all ${n} proposed values of this record` }));
     await waitFor(() => expect(screen.getAllByTestId("review-card")).toHaveLength(1));
     expect(screen.getByTestId("review-status").textContent).toBe(`Confirmed ${n} values.`);
     cards = screen.getAllByTestId("review-card");
     fireEvent.click(screen.getByRole("button", { name: "Show skipped in order again" }));
     expect(screen.getAllByTestId("review-card")[0].textContent).not.toMatch(/skipped for now/);
-    fireEvent.click(within(screen.getAllByTestId("review-card")[0]).getByRole("button", { name: `Confirm all ${n} proposed values of this record` }));
+    fireEvent.click(within(screen.getAllByTestId("review-card")[0]).getByRole("button", { name: `Confirm all ${n} proposed values of this record…` }));
+    fireEvent.click(within(screen.getByTestId("confirm-all-ask")).getByRole("button", { name: `Confirm all ${n} proposed values of this record` }));
     await waitFor(() => expect(screen.getByTestId("review-empty").textContent).toBe("Nothing waits for review: every value read from your documents has been confirmed or rejected."));
     expect(counts.at(-1)).toBe(0);
     expect(a).toBeTruthy();

@@ -25,8 +25,9 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
   // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
   const placesFocus = initialOpen?.places ? initialOpen : null;
-  const [section, setSection] = useState(placesFocus ? "places" : initialOpen ? "documents" : initialSection);
-  const [openAt, setOpenAt] = useState(() => (initialOpen && !placesFocus ? { ...initialOpen, tab: "records", nonce: Date.now() } : null));   // a search hit to open in the page workspace
+  // { section } opens that section (the timeline's "N to review" opens To review)
+  const [section, setSection] = useState(initialOpen?.section ?? (placesFocus ? "places" : initialOpen ? "documents" : initialSection));
+  const [openAt, setOpenAt] = useState(() => (initialOpen?.copyId && !placesFocus ? { ...initialOpen, tab: "records", nonce: Date.now() } : null));   // a search hit to open in the page workspace
   // a hit with records opens the Records tab (on its box); a text-only hit opens the page's text
   const openHit = (h) => {
     const records = h.regionKind !== "page" || h.hasProposed || h.hasConfirmed || h.shownNames?.length;

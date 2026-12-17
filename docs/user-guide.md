@@ -378,11 +378,11 @@ Dates before 1919 are read as Julian-calendar dates (Romania's civil and church 
 
 - Narrow the list by **Document**, **Kind** or **Proposed by** (AI, OCR, …), and choose **Oldest first** or **Newest first**.
 - **Open the page** opens the page on that record, to confirm, reject or correct one value at a time.
-- **Confirm all N** confirms all its values from the list, as on the page. Use it only when the crop shows they are right.
+- **Confirm all N…** asks first (*Confirm all 21 values of the death record of Șfatu Loti?*), because it decides without opening the page; **Confirm all 21** confirms them, **Cancel** leaves them as they are.
 - **Skip for now** moves a record to the end of the list for this browser session (**Show skipped in order again** brings it back).
 - On a page, once the last proposed value of a record is decided, **Next record to review** takes you to the next one, on this page or in another document.
 
-In Documents, **See them by record** next to *N proposed values waiting for review* opens this list.
+In Documents, **See them by record** next to *N proposed values waiting for review* opens this list. On the timeline, the toolbar shows *N to review* beside **Evidence** while records wait; it opens this list.
 
 ### Search
 

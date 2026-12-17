@@ -37,6 +37,7 @@ export default function ReviewSection({ library, onOpen, onCount = null }) {
   const [filter, setFilter] = useState({ sort: "oldest", documentId: "", kind: "", proposer: "" });
   const [skipped, setSkipped] = useState(() => reviewSkips.get());
   const [message, setMessage] = useState("");
+  const [asking, setAsking] = useState(null);   // the record whose Confirm all waits for a yes (PR #42 review, b)
 
   const load = useCallback(async () => {
     const l = await recordsToReview(library);
@@ -94,9 +95,17 @@ export default function ReviewSection({ library, onOpen, onCount = null }) {
               <div style={{ ...small, color: C.rel[1] }}>{r.proposed} proposed{r.proposers.length ? ` · ${r.proposers.map(proposerLabel).join(", ")}` : ""}{skipped.includes(r.id) && <span style={{ color: C.inkSoft }}> · skipped for now</span>}</div>
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
                 <button style={{ ...mini, ...btnStyle(true) }} onClick={() => onOpen({ copyId: r.copy.id, pageId: r.page.id, regionId: r.regionId })}>Open the page</button>
-                <ConfirmAll library={library} item={r.item} onDone={async (msg) => { await load(); setMessage(msg); }} />
-                {!skipped.includes(r.id) && <button style={mini} onClick={() => skip(r.id)}>Skip for now</button>}
+                {asking !== r.id && <button style={mini} aria-label={`Confirm all ${r.proposed} proposed values of this record…`} onClick={() => setAsking(r.id)}>Confirm all {r.proposed}…</button>}
+                {!skipped.includes(r.id) && asking !== r.id && <button style={mini} onClick={() => skip(r.id)}>Skip for now</button>}
               </div>
+              {asking === r.id && (
+                // confirming here decides without the page: say what, and ask first
+                <div data-testid="confirm-all-ask" role="alertdialog" aria-label="Confirm all?" style={{ ...small, color: C.ink, marginTop: 6, padding: "4px 8px", borderLeft: `2px solid ${C.focus}`, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <span>Confirm all {r.proposed} values of the {r.kind} record{r.person ? ` of ${r.person}` : ""}? Check them against the crop first; <strong>Open the page</strong> to see each one.</span>
+                  <ConfirmAll library={library} item={r.item} onDone={async (msg) => { setAsking(null); await load(); setMessage(msg); }} />
+                  <button style={mini} onClick={() => setAsking(null)}>Cancel</button>
+                </div>
+              )}
             </div>
           </div>
         ))}

@@ -265,3 +265,24 @@ describe("records on the person lanes", () => {
     await waitFor(() => expect(within(panel).getByRole("button", { name: "Add Ioan Hariton as father (new person)" })).toBeTruthy(), { timeout: 6000 });
   }, 30000);
 });
+
+describe("N to review on the timeline (PR #42 review, a)", () => {
+  beforeEach(() => {
+    global.indexedDB ??= new IDBFactory();
+    global.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+  });
+  afterEach(() => { cleanup(); window.history.pushState({}, "", "/"); });
+  it("the toolbar counts records with proposed values and opens To review", async () => {
+    await seed();
+    const { default: App } = await import("../App.jsx");
+    render(<App />);
+    const chip = await screen.findByTestId("to-review-chip", {}, { timeout: 6000 });
+    expect(chip.textContent).toBe("1 to review");
+    fireEvent.click(chip);
+    await waitFor(() => expect(screen.getByTestId("review-section")).toBeInTheDocument());
+    expect(window.location.hash).toBe("#evidence");
+    await waitFor(() => expect(screen.getAllByTestId("review-card")).toHaveLength(1));
+    expect(screen.getByRole("button", { name: /^To review/ }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByTestId("to-review-chip")).toBeNull();   // not on the Evidence page
+  }, 15000);
+});

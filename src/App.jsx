@@ -418,6 +418,14 @@ export default function App() {
   const latestProject = useRef(project);
   latestProject.current = project;
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
+  // records with values still proposed (records to review, PR #42 review, a): counted when the timeline shows
+  const [toReview, setToReview] = useState(0);
+  useEffect(() => {
+    if (!evidenceOn || page !== "timeline" || !storage) return undefined;
+    let alive = true;
+    import("./evidence/index.js").then((m) => m.recordsToReview(m.createEvidenceLibrary(storage))).then((l) => { if (alive) setToReview(l.length); }).catch(() => {});
+    return () => { alive = false; };
+  }, [evidenceOn, page, storage]);
   // once per device: stored name keys learn Romanian Cyrillic and the transitional alphabet (src/evidence/maintenance.js)
   useEffect(() => {
     if (isLoading || !evidenceOn) return;
@@ -970,6 +978,13 @@ export default function App() {
           <button style={btnStyle(page === "evidence")} onClick={() => goTo(page === "evidence" ? "timeline" : "evidence")} aria-pressed={page === "evidence"}
             title={page === "evidence" ? "Back to the timeline" : "Evidence: documents, their text, records and facts"}>
             Evidence
+          </button>
+        )}
+        {evidenceOn && page === "timeline" && toReview > 0 && (
+          <button data-testid="to-review-chip" style={{ ...btnStyle(false), color: C.rel[1], borderColor: C.rel[1] }}
+            onClick={() => { setEvidenceOpen({ section: "review" }); goTo("evidence"); }}
+            title="Records with values read by the AI or OCR that you have not confirmed or rejected yet">
+            {toReview} to review
           </button>
         )}
 
