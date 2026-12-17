@@ -1,4 +1,4 @@
-import { searchKey, dmCodesOfName, NOTE_PROPERTIES } from "../evidence/index.js";
+import { searchKey, dmCodesOfName, HIDDEN_PROPERTIES } from "../evidence/index.js";
 import { linkedPlaceId } from "../evidence/domain/placeLink.js";
 import { regionResolver } from "../evidence/domain/regionVersions.js";
 
@@ -53,7 +53,7 @@ export function prepare(snapshot) {
   const decisionOf = new Map(snapshot.decisions.map((d) => [d.assertionId, d]));
   const status = (a) => decisionOf.get(a.id)?.status ?? a.status;
   const supersededAssertions = new Set(snapshot.assertions.map((a) => a.supersedesId).filter(Boolean));
-  const liveAssertions = snapshot.assertions.filter((a) => !supersededAssertions.has(a.id) && status(a) !== "rejected" && !NOTE_PROPERTIES.includes(a.property))   // note links are not text of the region
+  const liveAssertions = snapshot.assertions.filter((a) => !supersededAssertions.has(a.id) && status(a) !== "rejected" && !HIDDEN_PROPERTIES.includes(a.property))   // note links and withdrawal marks are not text of the region
     .map((a) => ({ ...a, status: status(a) }));
   return {
     snapshot,

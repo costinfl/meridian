@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
-import { recordsOfPage, noteLinks, ANNOTATION_LABEL, isAnnotationRegion, boxContains, followBox, unionBox } from "../../evidence/index.js";
+import { recordsOfPage, withdrawnOfPage, duplicatesOnPage, noteLinks, ANNOTATION_LABEL, isAnnotationRegion, boxContains, followBox, unionBox } from "../../evidence/index.js";
+import { restoreRecord } from "../../conclusions/recordWithdrawal.js";
+import WithdrawAsk from "./WithdrawRecord.jsx";
 import NoteLink from "./NoteLink.jsx";
 import ManualRecordForm from "./ManualRecordForm.jsx";
 import RecordsTab from "./RecordsTab.jsx";
@@ -31,8 +33,11 @@ const rememberFollow = (on) => { try { if (on) sessionStorage.setItem(FOLLOW_KEY
  * onGhosts(boxes) for earlier versions shown dashed, onRegionsChanged(selectId) after a correction.
  */
 export default function PageRecords({ library, page, regions, selectedRegionId, onSelectRegion, drawing, onDrawing, imageUrl, version = 0, extra, onNoteLinked,
-  adjusting = null, onAdjusting = null, onGhosts = null, onRegionsChanged = null, onOpenRecord = null }) {
+  adjusting = null, onAdjusting = null, onGhosts = null, onRegionsChanged = null, onOpenRecord = null,
+  project = null, onProjectChange = null }) {
   const [items, setItems] = useState([]);
+  const [withdrawnItems, setWithdrawnItems] = useState([]);   // withdrawn records of this page (Restore)
+  const [withdrawing, setWithdrawing] = useState(null);       // the record whose Withdraw question is open
   const [links, setLinks] = useState({ entryOf: new Map(), notesOf: new Map(), subjectOf: new Map() });
   const [entering, setEntering] = useState(false);
   const [message, setMessage] = useState("");
@@ -43,8 +48,8 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
 
   const load = useCallback(async () => {
     if (!page) return;
-    const [its, l] = await Promise.all([recordsOfPage(library, page.id), noteLinks(library)]);
-    setItems(its); setLinks(l);
+    const [its, l, gone] = await Promise.all([recordsOfPage(library, page.id), noteLinks(library), withdrawnOfPage(library, page.id)]);
+    setItems(its); setLinks(l); setWithdrawnItems(gone);
     return its;
   }, [library, page]);
   useEffect(() => { load().catch((e) => setMessage(`Failed: ${e.message}`)); }, [load, version]);
@@ -172,6 +177,17 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
   // a record whose last proposed value was just decided: offer the next record to review (records to review, 2026-12-17)
   const [doneRecord, setDoneRecord] = useState(null);
   useEffect(() => { setDoneRecord(null); }, [page?.id]);
+  // read twice: the same kind, date and main person on this page (withdraw a record, 2026-12-17)
+  const duplicates = duplicatesOnPage(items);
+  const nameOfRecord = (item) => item ? `${item.record.kind} record${item.personas[0] ? ` of ${(item.personas.find((p) => ["child", "groom", "bride", "deceased", "subject", "head"].includes(p.persona.role)) ?? item.personas[0]).persona.nameAsWritten}` : ""}` : "record";
+  const withdrawn = async (msg) => { setWithdrawing(null); await load(); setMessage(msg); };
+  const restore = async (item) => {
+    try {
+      await restoreRecord({ library, recordId: item.record.id });
+      await load();
+      setMessage(`Restored: the ${nameOfRecord(item)}. Links and attachments it had are not restored; link or attach them again where needed.`);
+    } catch (e) { setMessage(`Not restored: ${e.message}`); }
+  };
   const reviewed = async (msg) => {
     const before = new Map(items.map((i) => [i.record.id, i.counts.proposed]));
     const its = (await load()) ?? [];
@@ -248,10 +264,37 @@ export default function PageRecords({ library, page, regions, selectedRegionId, 
         <RecordsTab items={items} selectedRegionId={selectedRegionId} onSelectRegion={onSelectRegion}
           onShowHistory={onGhosts ? (item) => { onSelectRegion(item.regionId); onGhosts(item.history.map((h) => ({ id: h.id, box: h.box }))); } : null}
           renderActions={(a) => <ReviewActions library={library} assertion={a} onDone={reviewed} />}
-          renderRecordActions={(item) => <ConfirmAll library={library} item={item} onDone={reviewed} />}
+          renderRecordActions={(item) => <>
+            <ConfirmAll library={library} item={item} onDone={reviewed} />
+            {withdrawing !== item.record.id && <button style={mini} onClick={() => setWithdrawing(item.record.id)} title="A record read by mistake or read twice: kept in the history, no longer shown">Withdraw record…</button>}
+          </>}
+          renderBanner={(item) => <>
+            {duplicates.has(item.record.id) && (() => {
+              const d = duplicates.get(item.record.id), other = items.find((i) => i.record.id === d.otherId);
+              return (
+                <div data-testid="duplicate-hint" style={{ ...small, color: C.rel[1], display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "4px 0" }}>
+                  <span>Looks like a duplicate of the {nameOfRecord(other)} read {d.newer ? "earlier" : "later"} on this page (same kind, date and person).</span>
+                  {d.newer && withdrawing !== item.record.id && <button style={mini} onClick={() => setWithdrawing(item.record.id)}>Withdraw this one…</button>}
+                </div>
+              );
+            })()}
+            {withdrawing === item.record.id && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={item.record.id} onDone={withdrawn} onCancel={() => setWithdrawing(null)} />}
+          </>}
           renderCrop={(item) => <RecordCrop imageUrl={imageUrl} item={item} page={page} />}
           renderNote={(item) => <NoteLink library={library} page={page} item={item} items={items} links={links} onSelectRegion={onSelectRegion}
             onDone={async (msg, o) => { await reviewed(msg); if (o?.linked) onNoteLinked?.(); }} />} />
+        {withdrawnItems.length > 0 && (
+          <details data-testid="withdrawn-records" style={{ ...small, marginTop: 8 }}>
+            <summary style={{ cursor: "pointer" }}>Withdrawn ({withdrawnItems.length})</summary>
+            {withdrawnItems.map((item) => (
+              <div key={item.record.id} data-testid="withdrawn-record" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "4px 0" }}>
+                <span style={{ color: C.ink }}>{nameOfRecord(item)}</span>
+                <span>withdrawn {new Date(item.withdrawal.createdAt).toLocaleDateString()}</span>
+                <button style={mini} onClick={() => restore(item)}>Restore</button>
+              </div>
+            ))}
+          </details>
+        )}
       </div>
     </div>
   );

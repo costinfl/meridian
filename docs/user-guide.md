@@ -372,6 +372,13 @@ Dates before 1919 are read as Julian-calendar dates (Romania's civil and church 
 - Matching also reads a linked note with its entry: the note's person is compared with the entry's birth date and parents too, so **Find matches** can propose them before the entry's person is in your tree.
 - Once a note's person is accepted, **Matches → From stamps and notes** offers its event for the timeline: **Add to timeline** for a new event (e.g. *Marriage (stamp on the baptism of 1850)*, 1876, Ploiești) or a death the timeline does not have yet; **Attach** when the timeline already has it (an event of the same kind within a year, or the death; a death in another year is attached as *contradicting*). If the note's date and place are still proposed, the button reads **Confirm and add** / **Confirm and attach**: the click confirms them too. The date and place become the fact's evidence. **Not this one** hides the offer.
 
+**Withdraw a record.** A record read by mistake (a wrong box, a misreading) or read twice can be withdrawn. It is not deleted: it stays in the history and is no longer shown in lists, search, matches or a person's records.
+
+- **Withdraw record…** on a record first lists what will change: links of its people to people in your tree end (kept in their history), it is detached from the timeline facts it is evidence for (the facts stay), note links end, and its values are kept in the history. **Withdraw** does it; **Cancel** changes nothing.
+- **Read twice:** when two records on a page have the same kind, date and main person, both say *Looks like a duplicate of the … read earlier/later on this page*; the newer one offers **Withdraw this one…**.
+- *Withdrawn (n)* under the page's records lists the withdrawn ones with the day they were withdrawn; **Restore** brings one back as it was. Links and attachments it had do not come back by themselves: link or attach them again where needed.
+- **To review** offers **Withdraw…** on each card too, with the same question.
+
 ### To review: records waiting for you
 
 **To review** in the Evidence sidebar (with a count) lists every record, in all your documents, whose values were proposed (read by the AI or by OCR) and not yet confirmed or rejected. Each card shows the record's kind, date and place, the person it is about, the document and page, a crop of its box and how many values wait.

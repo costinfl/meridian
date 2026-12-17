@@ -8,6 +8,7 @@ export const STATUSES = ["proposed", "confirmed", "rejected"];
 export const VALUE_PROPERTIES = [
   "name", "sex", "role", "age", "occupation", "residence", "houseNumber",
   "birth.date", "birth.place", "death.date", "death.place", "event.date", "event.place",
+  "withdrawn",                 // a record withdrawn ({ withdrawn, reason }) or restored; see src/evidence/withdrawal.js
   "noteOn", "noteSubjectOf",   // a stamp or margin note: its entry ({ recordId }) and who it is about ({ personaId }); see src/evidence/notes.js
 ];
 export const RELATION_PROPERTIES = ["childOf", "parentOf", "spouseOf", "godparentOf", "witnessFor", "informantFor"];

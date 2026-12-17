@@ -31,7 +31,7 @@ export { normalizeText, searchKey, dmCodesOfName } from "./domain/normalize.js";
 export { validateExtraction, toEvidence, SCHEMA_VERSION, EXTRACTION_SCHEMA, defaultCalendar } from "./contract/contract.js";
 export { writeRecords, boxInParent } from "./contract/writeRecords.js";
 export { buildManualRecord, saveManualRecord, suggestRelations, RELATION_RULES } from "./contract/manualEntry.js";
-export { recordsOfPage, currentRegionsOf } from "./contract/pageRecords.js";
+export { recordsOfPage, currentRegionsOf, withdrawnOfPage, duplicatesOnPage } from "./contract/pageRecords.js";
 export { correctAssertion, normalizedCorrection, proposalsByPage, recordsToReview, orderForReview, PROPOSER_LABELS, proposerLabel } from "./contract/review.js";
 
 /** The evidence library bound to a storage service (StorageService or an IndexedDBAdapter). */
@@ -60,4 +60,5 @@ export { PLACE_KINDS, HIERARCHIES } from "./repositories/placeStore.js";
 export { toLatin, hasOldScript, LETTERS } from "./domain/transliterate.js";
 export { alignWords, mapWords, doubtfulSpans, DOUBTFUL, VERY_DOUBTFUL } from "./domain/doubtful.js";
 export { refreshKeys, KEY_VERSION } from "./maintenance.js";
+export { WITHDRAWAL_PROPERTY, HIDDEN_PROPERTIES, withdrawalMarks, withdrawnRecordIds, isWithdrawn, markWithdrawn, markRestored, withoutWithdrawn } from "./withdrawal.js";
 export { ANNOTATION_LABEL, isAnnotationRegion, NOTE_PROPERTIES, recordLabel, suggestEntries, suggestSubject, noteLinks, noteSubjects, linkNote, unlinkNote } from "./notes.js";

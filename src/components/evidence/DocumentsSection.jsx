@@ -64,7 +64,7 @@ function summarize(r) {
 }
 
 /** @param {{ storage, library, services?: () => Promise<{engines, ocr}>, picker?: Function }} props  (services/picker injectable for tests) */
-export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null, onNoteLinked = null, onSeeByRecord = null, onProposalsChanged = null }) {
+export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null, onNoteLinked = null, onSeeByRecord = null, onProposalsChanged = null, project = null, onProjectChange = null }) {
   const proposalsChanged = useRef(onProposalsChanged); proposalsChanged.current = onProposalsChanged;
   const [folder, setFolder] = useState(null);          // { handle, name } or null
   const [copies, setCopies] = useState([]);
@@ -244,7 +244,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
 
   const workspace = reviewing ? (
     <TextReview key={`${reviewing.copy.id}:${reviewing.nonce ?? ""}`} library={library} copy={reviewing.copy} initialPageId={reviewing.pageId} initialTab={reviewing.tab} initialRegionId={reviewing.regionId ?? null} loadImage={loadImage} onClose={closeReview}
-      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} runOcr={runOcr} inline={inlineWorkspace} onNoteLinked={onNoteLinked}
+      runExtraction={runExtraction} describeExtraction={describeExtraction} runReading={runReading} runTranskribus={runTranskribus} runOcr={runOcr} inline={inlineWorkspace} onNoteLinked={onNoteLinked} project={project} onProjectChange={onProjectChange}
       onOpenRecord={async (r) => { const copy = await library.copies.get(r.copyId).catch(() => null); if (copy) setReviewing({ copy, pageId: r.pageId, tab: "records", regionId: r.regionId, nonce: Date.now() }); }} />
   ) : null;
 

@@ -1,5 +1,5 @@
 import { addConclusionEvidence } from "./conclusions.js";
-import { NOTE_PROPERTIES, fromJdn } from "../evidence/index.js";
+import { HIDDEN_PROPERTIES, fromJdn } from "../evidence/index.js";
 import { factDateOf, formatFactDate, rangeEnd, rangeEndFields, checkRange } from "../models/factDate.js";
 
 // Evidence on the timeline (P6.T5): which assertions back a timeline fact, where they were read, and attaching a
@@ -38,7 +38,7 @@ export async function searchConfirmedEvidence(library, query, { limit = 40 } = {
     const own = await library.assertions.listCurrentBySubject(persona.id);
     const rec = await library.assertions.listCurrentBySubject(persona.recordId);
     for (const a of [...own, ...rec]) {
-      if (a.status !== "confirmed" || NOTE_PROPERTIES.includes(a.property) || out.some((x) => x.assertion.id === a.id)) continue;   // a note link is not evidence of a fact
+      if (a.status !== "confirmed" || HIDDEN_PROPERTIES.includes(a.property) || out.some((x) => x.assertion.id === a.id)) continue;   // a note link is not evidence of a fact
       out.push(await provenanceOf(library, a));
       if (out.length >= limit) return out;
     }
