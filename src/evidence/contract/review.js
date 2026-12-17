@@ -1,6 +1,7 @@
 import { invalid, notFound } from "../domain/errors.js";
 import { fuzzyDate } from "../domain/fuzzyDate.js";
 import { defaultCalendar } from "./contract.js";
+import { recordsOfPage } from "./pageRecords.js";
 
 // Reviewing proposals (P6.T4). Confirming and rejecting are the assertion store's own user actions
 // (confirmAssertion / rejectAssertion). A correction is a NEW assertion entered by the researcher that supersedes
@@ -63,4 +64,53 @@ export async function proposalsByPage(library, copyId, recordsOfPage) {
     if (proposed) out.push({ page, proposed });
   }
   return out;
+}
+
+// Records to review (2026-12-17): every record, across documents and pages, with values still proposed.
+const PRINCIPAL = ["child", "groom", "bride", "deceased", "subject", "head"];
+/** Who proposed the values, in words. */
+export const PROPOSER_LABELS = { "llm-extraction": "AI", tesseract: "OCR", transkribus: "Transkribus", "pdf-text": "PDF text", "llm-reading": "AI reading" };
+export const proposerLabel = (agent) => PROPOSER_LABELS[agent] ?? agent;
+
+/**
+ * [{ id, record, copy, page, regionId, box, proposed, kind, date, place, person, proposers, createdAt, item }] for every
+ * record with proposed values, in document and page order. `box` is the newest version of the record's box; `item` is
+ * the `recordsOfPage` item (for Confirm all). Read-only.
+ */
+export async function recordsToReview(library) {
+  const out = [];
+  for (const copy of await library.copies.listCurrent()) {
+    for (const page of await library.pages.listPages(copy.id)) {
+      for (const item of await recordsOfPage(library, page.id)) {
+        if (!item.counts.proposed) continue;
+        const all = [...item.recordAssertions, ...item.personas.flatMap((p) => p.assertions)];
+        const found = (property) => item.recordAssertions.find((a) => a.property === property && a.status !== "rejected");
+        const value = (property) => found(property)?.originalValue ?? "";
+        // the date as read (1866-03-26, or the year for a range), else as written; `dateAsWritten` keeps the wording
+        const n = found("event.date")?.normalizedValue;
+        const date = n?.earliest ? (n.earliest === n.latest ? n.earliest : n.earliest.slice(0, 4)) : value("event.date");
+        const main = item.personas.find((p) => PRINCIPAL.includes(p.persona.role)) ?? item.personas[0];
+        out.push({
+          id: item.record.id, record: item.record, copy, page, regionId: item.regionId, box: item.region?.kind === "page" ? null : item.region?.box ?? null,
+          proposed: item.counts.proposed, kind: item.record.kind, date, dateAsWritten: value("event.date"), place: value("event.place"),
+          person: main?.persona.nameAsWritten ?? "", proposers: [...new Set(all.filter((a) => a.status === "proposed").map((a) => a.agent))],
+          createdAt: item.record.createdAt, item,
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The list as shown: filtered by document (copy id), kind and proposer; oldest or newest first (by when the record was
+ * read); records skipped for now at the end, in the order they were skipped. Pure.
+ */
+export function orderForReview(list, { sort = "oldest", documentId = "", kind = "", proposer = "", skipped = [] } = {}) {
+  const kept = list.filter((r) => (!documentId || r.copy.id === documentId) && (!kind || r.kind === kind) && (!proposer || r.proposers.includes(proposer)));
+  const by = (a, b) => (a.createdAt === b.createdAt ? 0 : (a.createdAt < b.createdAt) === (sort !== "newest") ? -1 : 1);
+  const skip = new Map(skipped.map((id, i) => [id, i]));
+  const now = kept.filter((r) => !skip.has(r.id)).sort(by);
+  const later = kept.filter((r) => skip.has(r.id)).sort((a, b) => skip.get(a.id) - skip.get(b.id));
+  return [...now, ...later];
 }
