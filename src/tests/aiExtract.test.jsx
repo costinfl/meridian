@@ -120,11 +120,19 @@ describe("a box the AI read, corrected: Read the new box with AI (PR #40 review,
     await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/Box corrected/), { timeout: 4000 });
     const offer = await within(dialog).findByTestId("reread-offer", {}, { timeout: 4000 });
     expect(offer.textContent).toMatch(/^The AI read the old box: the new one may hold text it cut off\.Read the new box with AINot now$/);
+    // both offers together, moving the record boxes first (record boxes follow a corrected box, 2026-12-17)
+    const panel = within(dialog).getByTestId("after-correction");
+    expect(panel.textContent).toMatch(/^After this correction:The (record box|\d+ record boxes) inside it stays? where (it was|they were)\.Move the .*inside tooLeave themThe AI read the old box/);
+    fireEvent.click(within(panel).getByRole("button", { name: /^Move the .*inside too$/ }));
+    await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/^Moved \d+ record box(es)? with the box\.$/));
+    expect(within(dialog).queryByTestId("follow-offer")).toBeNull();
+    expect(within(dialog).getByTestId("reread-offer")).toBeTruthy();   // still offered
     const text = await confirmAndSend(dialog, "Read the new box with AI");
     expect(text).toMatch(/with AI\?About [\d,]+ input tokens/);
     await waitFor(() => expect(calls).toHaveLength(2));
     const page = (await library.pages.listPages((await library.copies.listCurrent())[0].id))[0];
-    const newest = (await library.pages.listCurrentRegions(page.id)).find((r) => r.kind !== "page" && r.supersedesId);
+    const whole = await library.pages.wholePageRegion(page.id);   // the drawn box (its record boxes were corrected too)
+    const newest = (await library.pages.listCurrentRegions(page.id)).find((r) => r.parentRegionId === whole.id && r.supersedesId);
     expect(newest.supersedesId).toBeTruthy();
     await waitFor(() => expect(within(dialog).getByTestId("records-status").textContent).toMatch(/^Extracted /), { timeout: 4000 });
     const inNew = (await library.pages.listCurrentRegions(page.id)).filter((r) => r.parentRegionId === newest.id || r.parentRegionId === newest.supersedesId || r.id === newest.id);

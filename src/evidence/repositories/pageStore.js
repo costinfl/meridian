@@ -27,13 +27,43 @@ export function createPageStore(storage) {
     };
   }
 
-  /** Parent must exist, be on the same page, and contain the child's box. */
+  /** The newest version of a region inside a transaction. */
+  async function newestIn(o, region) {
+    let cur = region;
+    for (let next; cur && (next = (await o.getAllByIndex(REGIONS, "bySupersedes", cur.id))[0]);) cur = next;
+    return cur;
+  }
+
+  /**
+   * Parent must exist, be on the same page, and contain the child's box. A corrected parent is compared as it is now
+   * (its newest version), which the region then names as its parent (record boxes follow a corrected box, 2026-12-17).
+   */
   async function checkParent(o, region) {
     if (!region.parentRegionId) return;
-    const parent = await o.get(REGIONS, region.parentRegionId);
+    const parent = await newestIn(o, await o.get(REGIONS, region.parentRegionId));
     if (!parent) throw notFound("Parent region", region.parentRegionId);
+    if (parent.withdrawn) throw invalid("the box it is drawn inside was withdrawn");
+    region.parentRegionId = parent.id;
     if (parent.pageId !== region.pageId) throw invalid("a nested region must be on the same page as its parent");
     if (!boxContains(parent.box, region.box)) throw invalid("a nested region must lie inside its parent's box");
+  }
+
+  /** One correction inside a transaction: a new version of the box, same page and parent. */
+  async function correctIn(o, regionId, changes) {
+    const old = await o.get(REGIONS, regionId);
+    if (!old) throw notFound("Region", regionId);
+    if (old.kind === "page") throw invalid("the whole-page region cannot be corrected");
+    if (old.withdrawn) throw invalid("that box was withdrawn");
+    if ((await o.getAllByIndex(REGIONS, "bySupersedes", regionId)).length) throw new EvidenceError("conflict", "that region is already superseded; correct its latest version");
+    const region = makeRegion({
+      box: changes.box ?? old.box, polygon: "polygon" in changes ? changes.polygon : old.polygon,
+      kind: changes.kind ?? old.kind, label: changes.label ?? old.label,
+      parentRegionId: old.parentRegionId, supersedesId: old.id,
+    }, old.pageId);
+    if (region.kind === "page") throw invalid("a corrected region cannot become the whole-page region");
+    await checkParent(o, region);
+    await o.add(REGIONS, region);
+    return region;
   }
 
   return {
@@ -92,22 +122,27 @@ export function createPageStore(storage) {
      */
     async correctRegion(regionId, changes = {}) {
       let region;
-      await storage.dbTransact([REGIONS], "readwrite", async (o) => {
-        const old = await o.get(REGIONS, regionId);
-        if (!old) throw notFound("Region", regionId);
-        if (old.kind === "page") throw invalid("the whole-page region cannot be corrected");
-        if (old.withdrawn) throw invalid("that box was withdrawn");
-        if ((await o.getAllByIndex(REGIONS, "bySupersedes", regionId)).length) throw new EvidenceError("conflict", "that region is already superseded; correct its latest version");
-        region = makeRegion({
-          box: changes.box ?? old.box, polygon: "polygon" in changes ? changes.polygon : old.polygon,
-          kind: changes.kind ?? old.kind, label: changes.label ?? old.label,
-          parentRegionId: old.parentRegionId, supersedesId: old.id,
-        }, old.pageId);
-        if (region.kind === "page") throw invalid("a corrected region cannot become the whole-page region");
-        await checkParent(o, region);
-        await o.add(REGIONS, region);
-      });
+      await storage.dbTransact([REGIONS], "readwrite", async (o) => { region = await correctIn(o, regionId, changes); });
       return region;
+    },
+    /**
+     * Several corrections in one transaction, in order (a box before the boxes inside it): all are saved or none.
+     * Returns the new regions, in the same order.
+     */
+    async correctRegions(list = []) {
+      const out = [];
+      await storage.dbTransact([REGIONS], "readwrite", async (o) => {
+        for (const { regionId, changes } of list) out.push(await correctIn(o, regionId, changes ?? {}));
+      });
+      return out;
+    },
+    /** The boxes drawn inside any version of a region, as they are now (current versions, none withdrawn). */
+    async innerBoxes(regionId) {
+      const latest = await this.currentRegion(regionId);
+      if (!latest) return [];
+      const current = await this.listCurrentRegions(latest.pageId);
+      const ids = new Set((await this.regionHistory(regionId)).map((r) => r.id));
+      return current.filter((r) => ids.has(r.parentRegionId));
     },
     /**
      * Withdraw a box drawn by mistake (correct a record's box, 2026-12-17): a superseding region marked `withdrawn`,

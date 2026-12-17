@@ -39,6 +39,23 @@ export function boxContains(outer, inner, eps = 1e-9) {
   return inner.x0 >= outer.x0 - eps && inner.y0 >= outer.y0 - eps && inner.x1 <= outer.x1 + eps && inner.y1 <= outer.y1 + eps;
 }
 
+/**
+ * A box inside `from`, carried along when `from` becomes `to` (record boxes follow a corrected box, 2026-12-17): it
+ * keeps its place relative to `from`, so a move moves it and a resize stretches it. The result lies inside `to`.
+ */
+export function followBox(inner, from, to) {
+  const w = from.x1 - from.x0, h = from.y1 - from.y0;
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const x = (v) => clamp(to.x0 + ((v - from.x0) / w) * (to.x1 - to.x0), to.x0, to.x1);
+  const y = (v) => clamp(to.y0 + ((v - from.y0) / h) * (to.y1 - to.y0), to.y0, to.y1);
+  return { x0: x(inner.x0), y0: y(inner.y0), x1: x(inner.x1), y1: y(inner.y1) };
+}
+
+/** The smallest box holding both, kept on the page. */
+export function unionBox(a, b) {
+  return { x0: Math.max(0, Math.min(a.x0, b.x0)), y0: Math.max(0, Math.min(a.y0, b.y0)), x1: Math.min(1, Math.max(a.x1, b.x1)), y1: Math.min(1, Math.max(a.y1, b.y1)) };
+}
+
 /*
  * Page orientation. `page.rotation` (0, 90, 180, 270; clockwise) says how to TURN the stored page to read it; boxes
  * stay on the unrotated page (I4). These map 0-1 coordinates between the unrotated page (x, y) and the page as
