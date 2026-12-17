@@ -44,7 +44,7 @@ export default function WithdrawAsk({ library, project = null, onProjectChange =
     try {
       const reason = choice === "other" ? typed.trim() : choice;
       const { project: next } = await withdrawRecord({ library, project, recordId, reason });
-      if (next && next !== project) await onProjectChange?.(next);
+      if (next && next !== project) await onProjectChange?.(() => next);   // the app's updateProject takes a function
       onDone(`Withdrawn: ${fx.label}. It is listed under Withdrawn on its page, where it can be restored.`);
     } catch (e) { setError(`Not withdrawn: ${e.message}`); setBusy(false); }
   };
@@ -87,7 +87,7 @@ export function RestoreAsk({ library, project = null, onProjectChange = null, re
     setBusy(true);
     try {
       const { project: next, brought } = await restoreRecord({ library, project, recordId, bringBack: [...keys] });
-      if (next && next !== project) await onProjectChange?.(next);
+      if (next && next !== project) await onProjectChange?.(() => next);   // the app's updateProject takes a function
       const parts = [brought.links && plural(brought.links, "link", "links"), brought.facts && plural(brought.facts, "attachment", "attachments"), brought.notes && plural(brought.notes, "note link", "note links")].filter(Boolean);
       onDone(parts.length ? `Restored: the ${name}, with ${parts.join(", ")} brought back.` : `Restored: the ${name}. Links and attachments it had are not restored; link or attach them again where needed.`);
     } catch (e) { setError(`Not restored: ${e.message}`); setBusy(false); }

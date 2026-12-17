@@ -21,6 +21,7 @@ old one rather than editing history.
 | [0005](0005-evidence-layer-runs-client-side.md)                 | Evidence layer runs client-side                             | Accepted |
 | [0006](0006-native-bundle-carries-evidence.md)                  | Native bundle carries the evidence a project references     | Accepted |
 | [0007](0007-public-services-called-from-the-browser.md)         | Public services (Wikidata, Transkribus) called from the browser | Accepted |
+| [0008](0008-archives-indexes-via-idx-finder.md)                 | Archives indexes read from Stare Civilă IDX Finder          | Proposed |
 
 ## Adding a record
 

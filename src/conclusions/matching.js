@@ -73,7 +73,8 @@ export function noteCandidates(project, subjects = []) {
  * Back to waiting (reviewer decision, 2026-12-15). Legacy-fact candidates wait in Legacy facts instead.
  */
 export const MANUAL_METHOD = "manual";
-export const waitingMatches = (links) => links.filter((l) => (l.method === MATCH_METHOD || l.method === MANUAL_METHOD) && l.status === "candidate");
+export const INDEX_METHOD = "idx-index";   // saved from the Archives indexes for a person (conclusions/indexRecords.js)
+export const waitingMatches = (links) => links.filter((l) => (l.method === MATCH_METHOD || l.method === MANUAL_METHOD || l.method === INDEX_METHOD) && l.status === "candidate");
 export const openGroups = (project) => (project?.matchGroups ?? []).filter((g) => g.status === "open");
 
 /* ---------- user actions (Matches review, P9.T4). Each is a decision by the researcher (decidedBy required). ---------- */

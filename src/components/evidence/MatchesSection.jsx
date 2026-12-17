@@ -5,7 +5,7 @@ import { personaProfiles, personDraft, YEAR_DAYS } from "../../resolve/profiles.
 import { createResolveClient, runMatching } from "../../workers/resolveClient.js";
 import { currentLinks } from "../../conclusions/personaLinks.js";
 import {
-  waitingMatches, MANUAL_METHOD, openGroups, matchingState, acceptMatch, rejectMatch, linkMatchTo, createPersonFromPersonas,
+  waitingMatches, MANUAL_METHOD, INDEX_METHOD, openGroups, matchingState, acceptMatch, rejectMatch, linkMatchTo, createPersonFromPersonas,
   linkGroupTo, dismissGroup, removeFromGroup, variantSuggestions, setMatchingWeights, unlinkMatch, acceptedLinks,
 } from "../../conclusions/matching.js";
 import { calibrationReport, MIN_DECISIONS } from "../../resolve/calibration.js";
@@ -207,13 +207,13 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
   const people = useMemo(() => [...(project?.people ?? [])].sort((a, b) => displayName(a).localeCompare(displayName(b))), [project]);
   const byId = useMemo(() => Object.fromEntries((project?.people ?? []).map((p) => [p.id, p])), [project]);
   // links made by hand and put back to waiting come first (you already looked at them); they have no score
-  const byHand = (l) => l.method === MANUAL_METHOD;
+  const byHand = (l) => l.method === MANUAL_METHOD || l.method === INDEX_METHOD;   // proposed by you: first
   const waiting = useMemo(() => (project ? waitingMatches(currentLinks(project)) : []).sort((a, b) => (byHand(b) - byHand(a)) || (b.score ?? 0) - (a.score ?? 0)), [project]);
   const shown = waiting.filter((l) => (!filter.personId || l.personId === filter.personId) && (byHand(l) ? !filter.band : inBand(l.score ?? 0, filter.band)));
   const groups = openGroups(project);
   const linked = useMemo(() => (project ? acceptedLinks(project) : []), [project]);
   const linkedList = linked.filter((l) => !linkedFilter || l.personId === linkedFilter);
-  const METHOD = { "entity-resolution": "from Matches", manual: "by hand", "legacy-import": "from a legacy fact" };
+  const METHOD = { "entity-resolution": "from Matches", manual: "by hand", "legacy-import": "from a legacy fact", [INDEX_METHOD]: "from the Archives index" };
   const last = matchingState(project)?.lastRun;
 
   // base: the project to match (by default the one shown); prefix: what the click that started the run did
@@ -378,7 +378,9 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-start" }}>
                 <PersonaSide library={library} prof={prof} rec={rec} box={prof ? records.boxOf(l.personaId, rec) : null} onOpen={onOpen} />
                 {byHand(l)
-                  ? <div data-testid="by-hand" style={{ ...small, fontStyle: "italic", alignSelf: "center" }} title="You linked this by hand, then put it back to waiting">by hand →</div>
+                  ? (l.method === INDEX_METHOD
+                    ? <div data-testid="from-index" style={{ ...small, fontStyle: "italic", alignSelf: "center" }} title="You saved this Archives index entry for this person">from the Archives index →</div>
+                    : <div data-testid="by-hand" style={{ ...small, fontStyle: "italic", alignSelf: "center" }} title="You linked this by hand, then put it back to waiting">by hand →</div>)
                   : <div style={{ font: "700 13px Archivo, sans-serif", color: C.slate, alignSelf: "center" }} aria-label={`score ${l.score}`}>{(l.score ?? 0).toFixed(2)} →</div>}
                 <PersonSide person={byId[l.personId]} byId={byId} />
               </div>

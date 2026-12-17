@@ -74,6 +74,8 @@ function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDe
         <span data-testid="panel-records-count" style={small}>
           {records === null ? "Reading…" : list.length ? `${list.length} record${list.length === 1 ? "" : "s"}${unused.length ? ` · ${unused.length} not used yet` : ""}${records.undated ? ` · ${records.undated} undated` : ""}` : "No records linked yet: accept them in Evidence → Matches."}
         </span>
+        {onOpenPage && <button style={mini} onClick={() => onOpenPage({ section: "archives", archives: { personId: person.id } })}
+          title="Search the National Archives' name indexes (through Stare Civilă IDX Finder) for this person">Find in Archives indexes</button>}
         {list.length > 0 && (
           <span role="group" aria-label="Show" style={{ display: "inline-flex", gap: 4 }}>
             <button style={{ ...mini, fontWeight: onlyUnused ? 500 : 700 }} aria-pressed={!onlyUnused} onClick={() => setOnlyUnused(false)}>all</button>

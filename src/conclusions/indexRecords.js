@@ -1,0 +1,183 @@
+// Archives index entries saved as records (reviewer's choices, 2026-12-17): an entry found in the Arhivele Naționale
+// name indexes (through Stare Civilă IDX Finder, src/archives/idxIndex.js) is saved as a lead. It fits the evidence
+// model as any record does (I2: a record cites a region):
+//   repository  Arhivele Naționale ale României (one)
+//   source      the register (one per register: its title, call number and Archives page)
+//   copy        the entry as published, a small JSON file (identity = its bytes: the same entry saved twice is one copy)
+//   page        one page and its whole-page region, which the record and its values cite
+//   record      kind from the entry's event; one persona, the name as printed
+//   values      name, date and place as printed, PROPOSED (agent `import`) until the researcher confirms them (I6)
+// The data is the Archives' under CC BY-NC-ND 4.0: nothing printed is changed; corrections are assertions.
+
+import { writeRecords, defaultCalendar, recordsOfPage, sha256Hex, fuzzyDate } from "../evidence/index.js";
+import { recordUrl, ATTRIBUTION, ARCHIVES_SITE, entryKey, fold } from "../archives/idxIndex.js";
+import { addLink, currentLinkFor } from "./personaLinks.js";
+
+export const IDX_MIME = "application/vnd.meridian.idx-entry+json";
+export const IDX_FORMAT = "meridian-idx-entry-1";
+export const INDEX_LINK_METHOD = "idx-index";   // = INDEX_METHOD in matching.js (Matches lists these candidates)
+export const ARCHIVES_NAME = "Arhivele Naționale ale României";
+export const isIndexCopy = (copy) => copy?.mimeType === IDX_MIME;
+
+const PARISH = ["mitric", "botez", "parohi", "biseric", "cununati si morti"];
+/** "parish-register" or "civil-register", from the register's title. */
+export function registerKind(title) {
+  const t = fold(title ?? "");
+  return PARISH.some((w) => t.includes(w)) ? "parish-register" : "civil-register";
+}
+
+/** The record kind and the persona's role for an entry (its event as IDX Finder files it: b / m / d / o). */
+export function recordKindOf(entry) {
+  const parish = registerKind(entry.register?.title) === "parish-register";
+  const ev = fold(entry.event ?? "");
+  switch (entry.kind) {
+    case "b": return { kind: parish || ev.includes("botez") ? "baptism" : "birth", role: "child" };
+    case "m": return { kind: "marriage", role: "subject" };
+    case "d": return { kind: parish || /inmor|ingrop/.test(ev) ? "burial" : "death", role: "deceased" };
+    default:
+      if (ev.includes("divort")) return { kind: "divorce", role: "subject" };
+      if (ev.includes("adopti")) return { kind: "adoption", role: "subject" };
+      if (ev.includes("botez")) return { kind: "baptism", role: "child" };
+      return { kind: "other", role: "subject" };
+  }
+}
+
+/** The entry's date as { year, month, day, asWritten } from its sort date, or null. */
+function dateOf(entry) {
+  const m = /^(\d{4})(?:-(\d\d))?(?:-(\d\d))?$/.exec(entry.sortDate ?? "");
+  if (!m) return null;
+  const year = Number(m[1]), month = m[2] ? Number(m[2]) : null, day = m[3] ? Number(m[3]) : null;
+  const asWritten = String(entry.date || entry.year || m[0]).trim();
+  return { year, month, day, asWritten, calendar: defaultCalendar(year, month, day) };
+}
+
+/** The file saved for an entry: what was published, nothing derived but the register's identification. */
+export function entryFile(entry) {
+  const reg = entry.register;
+  return {
+    format: IDX_FORMAT,
+    entry: { registerId: entry.registerId, name: entry.name, place: entry.place, event: entry.event, date: entry.date, year: entry.year, act: entry.act, page: entry.page, image: entry.image },
+    register: reg ? { call: reg.call, title: reg.title, years: reg.years, county: reg.county } : null,
+    recordUrl: recordUrl(entry.registerId),
+    attribution: ATTRIBUTION,
+    via: "Stare Civilă IDX Finder (https://www.costinfl.dev/stare-civila-idx-finder/)",
+  };
+}
+
+const bytesOf = (s) => new TextEncoder().encode(s);
+/** "idx-entry-<registerId>-<12 hex of the entry key>.json": the same entry always has the same name. */
+export async function entryFileName(entry) {
+  return `idx-entry-${entry.registerId}-${(await sha256Hex(bytesOf(entryKey(entry)))).slice(0, 12)}.json`;
+}
+
+/** The saved index copies: Map fileName → copy. */
+async function savedCopies(library) {
+  return new Map((await library.copies.listCurrent()).filter(isIndexCopy).map((c) => [c.fileName, c]));
+}
+
+/** The record saved for an index copy: { copy, pageId, regionId, record, personaId } or null. */
+export async function savedRecordOf(library, copy) {
+  const [page] = await library.pages.listPages(copy.id);
+  if (!page) return null;
+  const [item] = await recordsOfPage(library, page.id);
+  return { copy, pageId: page.id, regionId: item?.regionId ?? null, record: item?.record ?? null, personaId: item?.personas?.[0]?.persona.id ?? null, item: item ?? null };
+}
+
+/** Which of these entries are saved already: Map entryKey → savedRecordOf(...) (read-only). */
+export async function savedEntries(library, entries) {
+  const copies = await savedCopies(library);
+  const out = new Map();
+  for (const e of entries) {
+    const copy = copies.get(await entryFileName(e));
+    if (copy) out.set(entryKey(e), await savedRecordOf(library, copy));
+  }
+  return out;
+}
+
+/** The saved file of an index copy (the entry as published), or null. */
+export async function readEntryFile({ storage, copy }) {
+  if (!isIndexCopy(copy) || copy.storage?.mode !== "blob") return null;
+  const blob = await storage.loadBlob(copy.storage.blobKey);
+  if (!blob) return null;
+  return JSON.parse(typeof blob === "string" ? blob : await blob.text());
+}
+
+async function archivesRepository(library) {
+  return (await library.repositories.findByName(ARCHIVES_NAME))
+    ?? library.repositories.create({ name: ARCHIVES_NAME, kind: "archive", url: ARCHIVES_SITE });
+}
+
+async function registerSource(library, entry, repositoryId) {
+  const url = recordUrl(entry.registerId);
+  const existing = (await library.sources.list()).find((s) => s.url === url);
+  if (existing) return existing;
+  const reg = entry.register;
+  return library.sources.create({
+    kind: registerKind(reg?.title), title: reg?.title?.trim() || `Register ${entry.registerId}`, url, repositoryId,
+    dateText: reg?.years ?? "", placeText: reg?.county ?? "",
+    callNumber: { file: reg?.call ?? "" },
+    citation: `${reg?.title ?? "Register"}, ${reg?.call ?? entry.registerId}${reg?.county ? `, ${reg.county}` : ""}. ${url}. ${ATTRIBUTION}.`,
+  });
+}
+
+/**
+ * USER ACTION: save Archives index entries as records whose values are proposed. With `linkTo` (a tree person's id)
+ * and a project, the new persona is proposed for that person as a CANDIDATE link (accepted in Matches, never here).
+ * An entry saved before is not saved again (reported `already`).
+ * @param {{ library, storage, project?, entries: object[], linkTo?: string, generatedAt?: string }} a
+ * @returns {Promise<{ project, saved: [{ entry, already, copyId, pageId, regionId, recordId, personaId }], linked: number }>}
+ */
+export async function saveIndexEntries({ library, storage, project = null, entries, linkTo = null, generatedAt = null }) {
+  if (!entries?.length) throw new Error("no index entries to save");
+  const repository = await archivesRepository(library);
+  const copies = await savedCopies(library);
+  const saved = [];
+  let next = project, linked = 0;
+  for (const entry of entries) {
+    const fileName = await entryFileName(entry);
+    let result;
+    if (copies.has(fileName)) {
+      const s = await savedRecordOf(library, copies.get(fileName));
+      result = { entry, already: true, copyId: s.copy.id, pageId: s.pageId, regionId: s.regionId, recordId: s.record?.id ?? null, personaId: s.personaId };
+    } else {
+      const source = await registerSource(library, entry, repository.id);
+      const text = JSON.stringify(entryFile(entry), null, 1);
+      const blobKey = `idx_${fileName}`;
+      await storage.saveBlob(blobKey, new Blob([text], { type: IDX_MIME }));
+      const { copy } = await library.copies.registerFile(bytesOf(text), {
+        sourceId: source.id, fileName, mimeType: IDX_MIME, storage: { mode: "blob", blobKey },
+        accessedViaRepositoryId: repository.id, accessUrl: recordUrl(entry.registerId), accessedAt: generatedAt ?? new Date().toISOString(),
+      });
+      copies.set(fileName, copy);
+      const { page, wholePageRegion } = await library.pages.addPage({ copyId: copy.id, pageIndex: 0, label: entry.page ? `register page ${entry.page}` : "index entry", width: 1, height: 1 });
+      const run = await library.runs.startRun({ processor: "import", processorVersion: "idx-finder-1", parameters: { registerId: entry.registerId, entry: entryKey(entry), generatedAt } });
+      try {
+        const { kind, role } = recordKindOf(entry);
+        const date = dateOf(entry);
+        const assertions = [{ subject: "p", property: "name", originalValue: String(entry.name).trim() }];
+        if (date) assertions.push({ subject: "record", property: "event.date", originalValue: date.asWritten, normalizedValue: fuzzyOf(date) });
+        else if (String(entry.date || entry.year).trim()) assertions.push({ subject: "record", property: "x-event.date-unparsed", originalValue: String(entry.date || entry.year).trim() });
+        if (String(entry.place ?? "").trim()) assertions.push({ subject: "record", property: "event.place", originalValue: String(entry.place).trim() });
+        const { written } = await writeRecords({
+          library, runId: run.id, regionId: wholePageRegion.id,
+          records: [{ kind, box: null, event: date ? fuzzyOf(date) : null, personas: [{ key: "p", nameAsWritten: String(entry.name).trim() || "Unnamed", role }], assertions }],
+          addAssertion: (input) => library.assertions.propose(input),
+        });
+        await library.runs.finishRun(run.id, "succeeded");
+        const w = written[0];
+        result = { entry, already: false, copyId: copy.id, pageId: page.id, regionId: wholePageRegion.id, recordId: w.record.id, personaId: w.personas[0].id };
+      } catch (e) {
+        await library.runs.finishRun(run.id, "failed").catch(() => {});
+        throw e;
+      }
+    }
+    if (linkTo && next && result.personaId && !currentLinkFor(next, linkTo, result.personaId)) {
+      next = addLink(next, { personId: linkTo, personaId: result.personaId, method: INDEX_LINK_METHOD, rationale: "Saved from the Archives index for this person" }).project;
+      linked += 1;
+    }
+    saved.push(result);
+  }
+  return { project: next, saved, linked };
+}
+
+const fuzzyOf = (d) => fuzzyDate({ asWritten: d.asWritten, year: d.year, month: d.month, day: d.day, calendar: d.calendar });

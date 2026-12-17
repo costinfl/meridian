@@ -9,6 +9,7 @@ import { getPageImage, loadCopyBytes, openDocument } from "../../ingest/document
 import TextReview from "./TextReview.jsx";
 import TranskribusImport from "./TranskribusImport.jsx";
 import { proposalsByPage, recordsOfPage } from "../../evidence/index.js";
+import { isIndexCopy } from "../../conclusions/indexRecords.js";
 
 // Documents (Phase 5): link a folder or add files, scan them into the library, read their text (embedded text
 // or OCR), and see every processing run with its failures. Heavy libraries load only when "Read" is used.
@@ -64,7 +65,7 @@ function summarize(r) {
 }
 
 /** @param {{ storage, library, services?: () => Promise<{engines, ocr}>, picker?: Function }} props  (services/picker injectable for tests) */
-export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null, onNoteLinked = null, onSeeByRecord = null, onProposalsChanged = null, project = null, onProjectChange = null }) {
+export default function DocumentsSection({ storage, library, services = defaultServices, aiServices = defaultAiServices, picker, inlineWorkspace = false, openAt = null, onNoteLinked = null, onSeeByRecord = null, onProposalsChanged = null, project = null, onProjectChange = null, onOpenArchives = null }) {
   const proposalsChanged = useRef(onProposalsChanged); proposalsChanged.current = onProposalsChanged;
   const [folder, setFolder] = useState(null);          // { handle, name } or null
   const [copies, setCopies] = useState([]);
@@ -76,13 +77,16 @@ export default function DocumentsSection({ storage, library, services = defaultS
   const [message, setMessage] = useState("");
   const [titles, setTitles] = useState({});            // copyId -> source title being typed
   const [reviewing, setReviewing] = useState(null);    // { copy, pageId?, tab? } open in the page workspace
+  const [indexEntries, setIndexEntries] = useState(0);  // saved Archives index entries (not documents with pages to read)
   const abortRef = useRef(null);
   const svcRef = useRef(null);
   const fileRef = useRef(null);
   const supported = picker ? true : isFolderAccessSupported();
 
   const refresh = useCallback(async () => {
-    const all = (await library.copies.listCurrent()).sort((a, b) => a.fileName.localeCompare(b.fileName));
+    const current = await library.copies.listCurrent();
+    const all = current.filter((c) => !isIndexCopy(c)).sort((a, b) => a.fileName.localeCompare(b.fileName));   // Archives index entries are listed in Archives indexes
+    setIndexEntries(current.length - all.length);
     const src = Object.fromEntries((await library.sources.list()).map((s) => [s.id, s]));
     setCopies(all); setSources(src);
     const st = await textStatusOf({ library, copyIds: all.map((c) => c.id) });
@@ -329,6 +333,12 @@ export default function DocumentsSection({ storage, library, services = defaultS
             );
           })}
         </ul>
+      )}
+      {indexEntries > 0 && (
+        <div data-testid="index-entries-note" style={{ ...small, marginTop: 6 }}>
+          {indexEntries === 1 ? "1 Archives index entry is saved too; it has no pages to read and is listed" : `${indexEntries} Archives index entries are saved too; they have no pages to read and are listed`} in Archives indexes.
+          {onOpenArchives && <> <button style={mini} onClick={onOpenArchives}>Open Archives indexes</button></>}
+        </div>
       )}
 
       {runs.length > 0 && (
