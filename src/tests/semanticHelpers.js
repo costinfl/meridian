@@ -9,6 +9,7 @@ const CONCEPTS = [
   ["soldier", "ostas", "soldat"],
   ["merchant", "negustor"],
   ["fire", "incendiu", "foc"],
+  ["teacher", "taught", "profesor", "profesoru", "invatator"],
 ];
 const DIM = 96;
 const conceptOf = new Map(CONCEPTS.flatMap((ws, i) => ws.map((w) => [w, i])));

@@ -140,3 +140,44 @@ export function projectPassages(project) {
   }
   return out;
 }
+
+// ---- meaning as a reason in Matches (PR #50 review, b) ----
+// Only values that carry meaning: what someone did, their title, religion, notes (a cause of death is a note).
+// Names, roles, dates, ages and places are compared by Matches itself, and in a sentence they would drown the rest.
+const NOT_MEANING = /^(name|role|sex|age|statedAge|houseNumber|relation|residence)$|date$|Date$|place$|Place$/;
+
+/**
+ * For each record person with values that carry meaning, those values, each on its own ("occupation: profesoru",
+ * "informantFor: nepotu mortei"). Map personaId -> [text]. Without the record's kind, date and role: with the real
+ * model a "Death, 1866" made any death note agree with every person of a death record (0.39 for an informant), and
+ * one value beside another dilutes it, so each is compared alone.
+ */
+export function personaSentences(snapshot) {
+  const ctx = prepare(snapshot);
+  const bySubject = new Map();
+  for (const list of ctx.assertionsByRegion.values()) for (const a of list) {
+    if (NOT_MEANING.test(a.property) || !a.originalValue) continue;
+    if (!bySubject.has(a.subjectId)) bySubject.set(a.subjectId, new Map());
+    bySubject.get(a.subjectId).set(a.id, `${words(a.property.replace(/^x-/, ""))}: ${a.originalValue}`);
+  }
+  const out = new Map();
+  for (const p of snapshot.personas) {
+    const own = [...new Set(bySubject.get(p.id)?.values() ?? [])].sort().map((t) => t.slice(0, 500));
+    if (own.length && ctx.recordById.has(p.recordId)) out.set(p.id, own);
+  }
+  return out;
+}
+
+/** What a person of the tree is said to be in your notes: fact notes, roles and occupations, brackets, proof notes. */
+export function personNoteTexts(project, personId) {
+  const p = (project?.people ?? []).find((x) => x.id === personId);
+  if (!p) return [];
+  const out = [];
+  const facts = [...["birth", "death"].map((k) => p[k]).filter(Boolean), ...(p.events ?? []), ...(p.groups ?? [])];
+  for (const f of facts) if (String(f.note ?? "").trim()) out.push([f.label, f.note].filter(Boolean).join(". "));
+  for (const r of p.periods ?? []) if (String(r.label ?? "").trim() || String(r.note ?? "").trim()) out.push([r.label, r.note].filter(Boolean).join(". "));   // a role or occupation says what they did, even without a note
+  for (const a of project.annotations ?? []) if (a.laneKey === `p:${personId}` && String(a.note ?? "").trim()) out.push([a.title, a.note].filter(Boolean).join(". "));
+  const factIds = new Set([...facts, ...(p.periods ?? [])].map((f) => f.id).filter(Boolean));
+  for (const n of project.proofNotes ?? []) if ((n.subjects ?? []).some((s) => factIds.has(s.id))) out.push(n.text);
+  return [...new Set(out.map((t) => t.trim()).filter(Boolean))];
+}

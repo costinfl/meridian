@@ -1,4 +1,4 @@
-import { libraryPassages } from "./passages.js";
+import { libraryPassages, hashText } from "./passages.js";
 import { filterOf, yearDays } from "./query.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
 import { embeddingKey } from "../evidence/repositories/embeddingStore.js";
@@ -150,4 +150,51 @@ export function meaningHits(scored, { filters = {}, storedOf, wordRegionIds = ne
     }
   }
   return out;
+}
+
+// ---- meaning as a reason in Matches (PR #50 review, b) ----
+// A record person's values (personaSentences) are compared with the notes of the person of the tree proposed for
+// them (personNoteTexts): the note as a query, the record as a passage, like search. Only a reason shown on a
+// proposal, never a score: short texts separate less well than search passages. With the real model, values alone
+// (6 record values against 12 notes, in Romanian and English) gave right pairs from 0.07 to 0.48 and wrong ones up to
+// 0.27: from 0.3 it said 5 right pairs (profesoru ~ "Profesor la gimnaziu" 0.37, ~ "Teacher at the gymnasium" 0.30;
+// "a murit de holeră" ~ "A murit în epidemia de holeră" 0.48; negustor 0.35; Catolică ~ "Catholic family" 0.39) and
+// no wrong one; it misses others (cârciumar ~ "ran the village inn"), so its absence means nothing.
+export const MATCH_MEANING_MIN = 0.3;
+
+/**
+ * pairs: [{ id, values: [text] (the record person's), notes: [text] }] -> [{ id, score, note, value }] (the best
+ * value and note of each pair; pairs under MATCH_MEANING_MIN left out). Vectors are kept in `evEmbeddings` like search's (a note as a query has its own key).
+ */
+export async function compareMeaning({ library, embedder, pairs }) {
+  const model = embedder.model;
+  const items = new Map();   // key -> { text, kind }
+  const keyOf = (text, kind) => embeddingKey(model, kind === "query" ? hashText(`query|${text}`) : hashText(text));
+  for (const p of pairs) {
+    for (const v of p.values) items.set(keyOf(v, "passage"), { text: v, kind: "passage" });
+    for (const n of p.notes) items.set(keyOf(n, "query"), { text: n, kind: "query" });
+  }
+  const vecs = new Map();
+  for (const [k, r] of await library.embeddings.getMany([...items.keys()])) vecs.set(k, r);
+  for (const kind of ["passage", "query"]) {
+    const todo = [...items].filter(([k, it]) => it.kind === kind && !vecs.has(k));
+    for (let i = 0; i < todo.length; i += BATCH) {
+      const batch = todo.slice(i, i + BATCH);
+      const out = await embedder.embed(batch.map(([, it]) => it.text), kind);
+      const rows = batch.map(([key], j) => ({ key, model, hash: key.slice(model.length + 1), ...quantize(out[j]) }));
+      rows.forEach((r) => vecs.set(r.key, r));
+      await library.embeddings.putMany(rows);
+    }
+  }
+  const sim = (a, b) => { let t = 0; for (let i = 0; i < a.q.length; i++) t += a.q[i] * b.q[i]; return t * a.s * b.s; };
+  const result = [];
+  for (const p of pairs) {
+    let best = null;
+    for (const v of p.values) {
+      const rec = vecs.get(keyOf(v, "passage"));
+      for (const n of p.notes) { const score = sim(vecs.get(keyOf(n, "query")), rec); if (!best || score > best.score) best = { score, note: n, value: v.replace(/^[^:]*: /, "") }; }
+    }
+    if (best && best.score >= MATCH_MEANING_MIN) result.push({ id: p.id, ...best });
+  }
+  return result;
 }

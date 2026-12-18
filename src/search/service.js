@@ -1,6 +1,6 @@
 import { loadIndex, rebuildIndex, updateIndex } from "./indexer.js";
 import { runQuery } from "./query.js";
-import { createMeaningIndex, meaningHits } from "./semantic.js";
+import { createMeaningIndex, meaningHits, compareMeaning } from "./semantic.js";
 import { placeNameCore } from "../evidence/domain/placeLink.js";
 import { searchKey } from "../evidence/domain/normalize.js";
 
@@ -76,6 +76,13 @@ export function createSearchService(library, { now = () => Date.now(), loadEmbed
       })();
       try { return await preparing; } finally { preparing = null; }
     },
+    /** Meaning as a reason in Matches: [{ id, score, note }] for pairs whose record and notes agree in meaning. */
+    async meaningCompare({ pairs = [] } = {}, onProgress) {
+      if (!loadEmbedder) throw new Error("search by meaning is not available here");
+      if (!pairs.length) return [];
+      embedder ??= await loadEmbedder({ onProgress: (p) => onProgress?.({ stage: "model", ...p }) });
+      return compareMeaning({ library, embedder, pairs });
+    },
     /** Stop searching by meaning and forget the stored vectors (and, if it can, the downloaded model). */
     async meaningForget() {
       await preparing?.catch(() => {});
@@ -99,6 +106,7 @@ export async function runOp(service, op, args = {}, { onProgress } = {}) {
   if (op === "meaningStatus") return service.meaningStatus();
   if (op === "meaningPrepare") return service.meaningPrepare(args, onProgress);
   if (op === "meaningForget") return service.meaningForget();
+  if (op === "meaningCompare") return service.meaningCompare(args, onProgress);
   throw new Error(`unknown search operation: ${op}`);
 }
 

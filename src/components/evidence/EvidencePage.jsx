@@ -35,6 +35,8 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
   const [openAt, setOpenAt] = useState(() => (initialOpen?.copyId && !placesFocus ? { ...initialOpen, tab: "records", nonce: Date.now() } : null));   // a search hit to open in the page workspace
   // a hit with records opens the Records tab (on its box); a text-only hit opens the page's text
   const openHit = (h) => {
+    // a record found by meaning opens the record itself, its box selected, as from Matches (PR #50 review, a)
+    if (h.passageKind === "record") { openRecord({ copyId: h.copyId, pageId: h.pageId, regionId: h.regionId }); return; }
     const records = h.regionKind !== "page" || h.hasProposed || h.hasConfirmed || h.shownNames?.length;
     setOpenAt({ copyId: h.copyId, pageId: h.pageId, regionId: h.regionKind === "page" ? null : h.regionId, tab: records ? "records" : "reading", nonce: Date.now() });
     setSection("documents");
