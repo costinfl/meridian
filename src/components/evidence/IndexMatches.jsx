@@ -3,6 +3,7 @@ import { C, btnStyle } from "../../theme.js";
 import { idxIndex, entryKey, recordUrl } from "../../archives/idxIndex.js";
 import { saveIndexEntries, savedEntries } from "../../conclusions/indexRecords.js";
 import { currentLinks } from "../../conclusions/personaLinks.js";
+import { getOwnGivenNames } from "../../conclusions/givenNames.js";
 import { INDEX_METHOD } from "../../conclusions/matching.js";
 import { indexMatches, peopleToSearch, searchable, searchPrint, searchYears, searchName, MAX_PEOPLE } from "../../resolve/indexMatch.js";
 import { indexSearchState, recordIndexSearch, forgetIndexSearch, proposeIndexLink } from "../../conclusions/indexRecords.js";
@@ -85,9 +86,10 @@ export default function IndexMatches({ library, storage, project, onProjectChang
         const s = saved.get(entryKey(e));
         if (s?.personaId && linked.has(`${s.personaId}>${f.personId}`)) skip.add(`${f.personId}|${entryKey(e)}`);
       }
+      const givenNames = await getOwnGivenNames(storage);
       const out = indexMatches({
         found, people: people.map((p) => ({ ...p, name: displayName(p) || p.name || "" })), families: project.families ?? [], links: currentLinks(project),
-        personaProfiles: profiles ?? new Map(), displayName: (p) => p.name, nameVariants: snapshot?.nameVariants ?? [], skip, keyOf: entryKey,
+        personaProfiles: profiles ?? new Map(), displayName: (p) => p.name, nameVariants: snapshot?.nameVariants ?? [], skip, keyOf: entryKey, givenNames,
       });
       setHits(out);
       // searched: those the index could be read for and that have nothing waiting here (a person with entries listed

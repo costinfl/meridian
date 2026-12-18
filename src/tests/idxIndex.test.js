@@ -66,7 +66,26 @@ describe("searching the index", () => {
     const log = [];
     const r = await index({ log }).search({ place: "Ploiești" });
     expect(log.filter((p) => p.startsWith("names/p/") || p.startsWith("names/r/")).sort()).toEqual(["names/p/plo.gz", "names/r/101.gz", "names/r/102.gz"]);
-    expect(r.entries.map((e) => e.name)).toEqual(["Ion Hariton", "Maria Popescu", "Ion Hariton"]);
+    // with the settlement's other name (places.json): Hariton Gheorghe, written in "Ploești" (polish, 2026-12-18)
+    expect(r.entries.map((e) => e.name)).toEqual(["Ion Hariton", "Maria Popescu", "Ion Hariton", "Hariton Gheorghe"]);
+    expect(r.placeNames).toEqual(["Ploiești", "Ploești"]);
+  });
+
+  it("a settlement's other names: searched with a name or alone, in any language; unknown places as typed", async () => {
+    const idx = index();
+    expect(await idx.placeNames("Abrud")).toEqual(["Abrud", "Abrudbánya", "Altenburg"]);
+    expect(await idx.placeNames("Ploești")).toEqual(["Ploești", "Ploiești"]);   // Ploieşti (cedilla) is the same name folded
+    expect(await idx.placeNames("Nowhere")).toEqual(["Nowhere"]);
+    const byOld = await idx.search({ place: "Abrudbánya" });
+    expect(byOld.entries.map((e) => [e.name, e.place])).toEqual([["Ioan Haritun", "Abrud"]]);
+    expect(byOld.placeNames).toEqual(["Abrudbánya", "Abrud", "Altenburg"]);
+    // an other name counts in the settlement's county only: Altenburg in Prahova is another village
+    expect((await idx.search({ place: "Abrud" })).entries.map((e) => e.place)).toEqual(["Abrud"]);
+    expect((await idx.search({ name: "Popa", place: "Abrud" })).entries).toEqual([]);
+    expect((await idx.search({ name: "Popa", place: "Altenburg" })).entries.map((e) => [e.name, e.register.county])).toEqual([["Ion Popa", "Prahova"]]);
+    expect((await idx.search({ name: "Hariton", place: "Ploiești" })).entries.map((e) => e.place)).toEqual(["Ploiești", "Ploiești", "Ploești"]);
+    expect((await idx.search({ name: "Hariton", place: "Abrud" })).placeNames).toEqual(["Abrud", "Abrudbánya", "Altenburg"]);
+    expect((await idx.search({ name: "Popescu" })).placeNames).toEqual([]);   // no place: nothing to say
   });
 
   it("too short, unreachable, and a failed file is fetched again", async () => {

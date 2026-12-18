@@ -184,6 +184,15 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
     const counties = [].concat(county ?? []).flatMap((c) => String(c).split("|")).map((c) => c.trim()).filter(Boolean);
     const inCounty = (name) => !counties.length || counties.includes(name);
     const nameKeys = [...new Set(words(name))].map(variantKey), placeKeys = [...new Set(words(place))].map(variantKey);
+    // the settlement's other names (places.json: Ploiești, Ploești; Abrud, Abrudbánya): an entry may be under any
+    // (polish, 2026-12-18); each name is a set of words that must all match
+    // (an other name counts only in the settlement's own county: old names such as Altenburg or Napoca are shared)
+    const { names: altNames, counties: placeCounties } = placeKeys.length ? await settlement(place) : { names: [], counties: new Set() };
+    const typed = placeKeys.join(" ");
+    const placeSets = [placeKeys, ...altNames.slice(1).map((n) => [...new Set(words(n))].map(variantKey))]
+      .filter((ks, i, all) => ks.length && all.findIndex((x) => x.join(" ") === ks.join(" ")) === i);
+    const fitsSet = (ks, county) => ks.join(" ") === typed || placeCounties.has(county);
+    const inPlace = (text, county) => placeSets.some((ks) => fitsSet(ks, county) && matchesWords(text, ks));
     const usableNames = nameKeys.filter((k) => k.length >= min), usablePlaces = placeKeys.filter((k) => k.length >= min);
     if (!usableNames.length && !usablePlaces.length) throw new IdxError("short", `Type a name or a place of at least ${min} letters.`);
     let rows = [], downloaded = 0, more = 0;
@@ -198,28 +207,33 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
       rows = (await Promise.all(best.keys.map((k) => get(`names/n/${k}.gz`, "gz")))).flat();
     } else {
       const cat = await catalogue();
-      let found = null;
-      for (const k of usablePlaces) {
-        const prefix = k.slice(0, min), hit = new Set();
-        for (const p of Object.keys(m.places ?? {}).filter((p) => p.startsWith(prefix) || prefix.startsWith(p))) {
-          const table = await get(`names/p/${p}.gz`, "gz");
-          for (const [placeKey, refs] of Object.entries(table)) if (placeKey.startsWith(k)) for (const [rid] of refs) hit.add(rid);
+      // the registers whose place index has every word of one of the names
+      const found = new Set();
+      for (const ks of placeSets) {
+        let one = null;
+        for (const k of ks.filter((x) => x.length >= min)) {
+          const prefix = k.slice(0, min), hit = new Set();
+          for (const p of Object.keys(m.places ?? {}).filter((p) => p.startsWith(prefix) || prefix.startsWith(p))) {
+            const table = await get(`names/p/${p}.gz`, "gz");
+            for (const [placeKey, refs] of Object.entries(table)) if (placeKey.startsWith(k)) for (const [rid] of refs) hit.add(rid);
+          }
+          one = one === null ? hit : new Set([...one].filter((r) => hit.has(r)));
         }
-        found = found === null ? hit : new Set([...found].filter((r) => hit.has(r)));
+        for (const r of one ?? []) if (fitsSet(ks, cat.byId.get(r)?.county)) found.add(r);
       }
       const fits = (rid) => {
         const reg = cat.byId.get(rid);
         if (!reg) return !counties.length;
         return inCounty(reg.county) && !(yearFrom && reg.y1 && reg.y1 < yearFrom) && !(yearTo && reg.y0 && reg.y0 > yearTo);
       };
-      const rids = [...(found ?? [])].filter(fits).sort((a, b) => (cat.byId.get(a)?.y0 ?? 9999) - (cat.byId.get(b)?.y0 ?? 9999) || a - b);
+      const rids = [...found].filter(fits).sort((a, b) => (cat.byId.get(a)?.y0 ?? 9999) - (cat.byId.get(b)?.y0 ?? 9999) || a - b);
       more = Math.max(0, rids.length - MAX_REGISTERS);
       const first = rids.slice(0, MAX_REGISTERS).filter((r) => m.registers?.[r] != null);
       rows = (await Promise.all(first.map((r) => get(`names/r/${r}.gz`, "gz")))).flat();
     }
     const entries = (await complete(rows)).filter((e) => {
       if (nameKeys.length && !matchesWords(e.name, nameKeys)) return false;
-      if (placeKeys.length && !matchesWords(e.place, placeKeys)) return false;
+      if (placeKeys.length && !inPlace(e.place, e.register?.county)) return false;
       if (counties.length && !inCounty(e.register?.county)) return false;
       if (event && e.kind !== event) return false;
       const y = Number(String(e.sortDate).slice(0, 4)) || null;
@@ -231,7 +245,8 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
     const seen = new Set();
     const unique = entries.filter((e) => { const k = entryKey(e); if (seen.has(k)) return false; seen.add(k); return true; });
     unique.sort((a, b) => (a.sortDate || "9999").localeCompare(b.sortDate || "9999") || a.name.localeCompare(b.name));
-    return { entries: unique.slice(0, limit), total: unique.length, more, generatedAt: m.generated_at, privacyCutoffYear: m.privacy_cutoff_year ?? null, downloaded };
+    return { entries: unique.slice(0, limit), total: unique.length, more, generatedAt: m.generated_at, privacyCutoffYear: m.privacy_cutoff_year ?? null, downloaded,
+      placeNames: altNames.length > 1 ? altNames : [] };
   }
 
   /**
@@ -269,18 +284,39 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
   }
 
   let placesP = null;
+  const placesList = async () => {
+    if (!placesP) { placesP = get("places.json"); placesP.catch(() => { placesP = null; }); }
+    return (await placesP.catch(() => ({}))).places ?? [];
+  };
+  /**
+   * The names a settlement is known by (places.json, from Wikidata: the Romanian name and those in other languages),
+   * for every settlement called `text`; `text` first. Just [text] when none is known or the list cannot be read.
+   */
+  async function settlement(text) {
+    const key = words(text).join(" ");
+    const out = [String(text).trim()], counties = new Set();
+    if (!key) return { names: out, counties };
+    const seen = new Set([key]);
+    for (const [, ro, county, other] of await placesList()) {
+      const all = [ro, ...Object.values(other ?? {}).flat()].filter(Boolean);
+      if (!all.some((n) => words(n).join(" ") === key)) continue;
+      if (county) counties.add(county);
+      for (const n of all) { const k = words(n).join(" "); if (k && !seen.has(k)) { seen.add(k); out.push(n); } }
+    }
+    return { names: out, counties };
+  }
+  const placeNames = async (text) => (await settlement(text)).names;
   /** The county of a settlement named so (IDX Finder's places.json, from Wikidata), when every match agrees; else "". */
   async function countyOfPlace(text) {
     const key = words(text).join(" ");
     if (!key) return "";
-    if (!placesP) { placesP = get("places.json"); placesP.catch(() => { placesP = null; }); }
-    const { places = [] } = await placesP.catch(() => ({}));
+    const places = await placesList();
     const counties = new Set();
     for (const [, ro, county, other] of places) if ([ro, ...Object.values(other ?? {}).flat()].some((n) => words(n).join(" ") === key)) counties.add(county);
     return counties.size === 1 ? [...counties][0] : "";
   }
 
-  return { manifest, catalogue, search, estimate, imageLink, countyOfPlace };
+  return { manifest, catalogue, search, estimate, imageLink, countyOfPlace, placeNames };
 }
 
 /** One entry's identity (IDX Finder's de-duplication key). */

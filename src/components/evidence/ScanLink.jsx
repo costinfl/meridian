@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { linkIndexEntry, unlinkIndexEntry } from "../../evidence/index.js";
+import { scanAgreement, confirmFromScan, correctFromScan } from "../../conclusions/indexScans.js";
 
 // An Archives index entry and its scan (Archives indexes, part B): on a page that is the scan an index record cites,
 // "Index entry: …: link it to a record on this page?"; once linked, the record says it is in the Archives index.
@@ -59,6 +60,57 @@ export function ScanSuggestions({ library, suggestions, onDone, onSelectRegion }
   );
 }
 
+const andList = (xs) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * Values from the scan (polish, 2026-12-18): the index entry's proposed values the scan's record also says, to confirm
+ * in one step; those it says otherwise, to decide on the entry. Shows nothing when there is nothing to decide.
+ */
+export function ScanAgreement({ library, indexRecordId, onDone, version = 0 }) {
+  const [state, setState] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let on = true;
+    scanAgreement(library, indexRecordId).then((x) => on && setState(x)).catch(() => on && setState(null));
+    return () => { on = false; };
+  }, [library, indexRecordId, version]);
+  if (!state || (!state.agree.length && !state.differ.length)) return null;
+  const confirm = async () => {
+    setBusy(true);
+    try {
+      const n = await confirmFromScan({ library, indexRecordId, assertionIds: state.agree.map((x) => x.assertion.id) });
+      setState(await scanAgreement(library, indexRecordId));
+      await onDone(`Confirmed ${n === 1 ? "1 value" : `${n} values`} of the index entry: the scan agrees.`);
+    } catch (e) { await onDone(`Not confirmed: ${e.message}`); }
+    setBusy(false);
+  };
+  const correct = async (x) => {
+    setBusy(true);
+    try {
+      await correctFromScan({ library, indexRecordId, assertionId: x.assertion.id });
+      setState(await scanAgreement(library, indexRecordId));
+      await onDone(`The index entry's ${x.label} is now the scan's: ${x.scanValue} (the index's value is kept, superseded).`);
+    } catch (e) { await onDone(`Not changed: ${e.message}`); }
+    setBusy(false);
+  };
+  return (
+    <div data-testid="scan-agreement" style={{ ...small, color: C.ink, margin: "2px 0 4px" }}>
+      {state.agree.length > 0 && (
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span>The scan agrees on the entry's {andList(state.agree.map((x) => x.label))}.</span>
+          <button style={{ ...mini, ...btnStyle(true) }} disabled={busy} onClick={confirm}>Confirm {state.agree.length === 1 ? "1 value" : `${state.agree.length} values`}</button>
+        </div>
+      )}
+      {state.differ.map((x) => (
+        <div key={x.assertion.id} data-testid="scan-differs" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span>The scan says {x.label} <strong>{x.scanValue}</strong>; the index, <strong>{x.assertion.originalValue}</strong>.</span>
+          <button style={mini} disabled={busy} aria-label={`Use the scan's ${x.label}`} onClick={() => correct(x)}>Use the scan's {x.label}</button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** On a record of the page: the index entries it is linked to, with Unlink. */
 export function InIndex({ library, entries, onDone }) {
   if (!entries?.length) return null;
@@ -69,6 +121,7 @@ export function InIndex({ library, entries, onDone }) {
         try { await unlinkIndexEntry({ library, indexRecordId: e.recordId }); await onDone("Unlinked from the Archives index entry (the earlier link is kept in its history)."); }
         catch (err) { await onDone(`Not unlinked: ${err.message}`); }
       }}>Unlink</button>
+      <div style={{ flexBasis: "100%" }}><ScanAgreement library={library} indexRecordId={e.recordId} onDone={onDone} /></div>
     </div>
   ));
 }
