@@ -7,6 +7,7 @@ import { scanOfIndexRecord } from "../../conclusions/indexScans.js";
 import { displayName } from "../../models/project.js";
 import { searchName } from "../../resolve/indexMatch.js";
 import RecordsTab from "./RecordsTab.jsx";
+import { ScanAgreement } from "./ScanLink.jsx";
 import { ReviewActions, ConfirmAll } from "./AssertionReview.jsx";
 
 // Archives indexes (reviewer's choices, 2026-12-17): search the Arhivele Naționale name indexes through Stare Civilă
@@ -68,6 +69,9 @@ export function IndexEntryView({ library, storage, copyId, idx, onBack, onChange
           {onOpenRecord && state.scan.copyId && <button style={mini} onClick={() => onOpenRecord({ copyId: state.scan.copyId, pageId: state.scan.pageId, regionId: state.scan.regionId })}>Show page</button>}
           <button style={mini} onClick={async () => { try { await unlinkIndexEntry({ library, indexRecordId: state.recordId }); await done("Unlinked from its scan (the earlier link is kept in its history)."); } catch (err) { setMessage(`Not unlinked: ${err.message}`); } }}>Unlink</button>
         </div>
+      ) : null}
+      {state.scan ? (
+        <ScanAgreement library={library} indexRecordId={state.recordId} onDone={done} version={state} />
       ) : <div style={small}>Its values are read from the index, not from the register: confirm them against the image when you can. When you add the scan of its register page, the page offers to link the two.</div>}
       {message && <div data-testid="idx-entry-status" style={{ ...small, color: C.ink }}>{message}</div>}
       <RecordsTab items={state.items} onSelectRegion={() => {}}
@@ -181,6 +185,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
         <button type="submit" style={btnStyle(true)} disabled={!!busy}>Search</button>
       </form>
       <div data-testid="archives-status" role="status" style={{ ...small, color: C.ink, minHeight: 16 }}>{busy || message}</div>
+      {!busy && result?.placeNames?.length > 1 && <div data-testid="place-names" style={small}>Also searched as: {result.placeNames.slice(1, 6).join(", ")}{result.placeNames.length > 6 ? ` and ${result.placeNames.length - 6} more` : ""} (the settlement's other names, in its county).</div>}
       {entries.length > 0 && <>
         <div style={{ display: "flex", gap: 6, margin: "4px 0" }}>
           <button style={mini} disabled={!pickedEntries.length || !!busy} onClick={() => save(pickedEntries, false)}>Save selected ({pickedEntries.length})</button>

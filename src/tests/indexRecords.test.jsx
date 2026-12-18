@@ -180,6 +180,16 @@ describe("Archives indexes: the section", () => {
     await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("1 entry."));
   });
 
+  it("a place with other names: Also searched as (polish, 2026-12-18)", async () => {
+    const storage = memoryDeviceStorage(freshStorage()), library = createEvidenceLibrary(storage);
+    render(<ArchivesSection library={library} storage={storage} idx={idxOf()} />);
+    fireEvent.change(screen.getByLabelText("Place"), { target: { value: "Abrudbánya" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("1 entry."));
+    expect(screen.getByTestId("place-names").textContent).toBe("Also searched as: Abrud, Altenburg (the settlement's other names, in its county).");
+    expect(screen.getByTestId("archives-entry").textContent).toMatch(/Ioan Haritun/);
+  });
+
   it("unreachable: says so, nothing breaks", async () => {
     const storage = memoryDeviceStorage(freshStorage()), library = createEvidenceLibrary(storage);
     const idx = createIdxIndex({ base: "https://idx.test/", fetchFn: async () => { throw new Error("offline"); } });

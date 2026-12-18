@@ -6,10 +6,10 @@ import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, recordsOfPage, scanLinks, linkIndexEntry, unlinkIndexEntry, fuzzyDate } from "../evidence/index.js";
 import { createIdxIndex } from "../archives/idxIndex.js";
 import { saveIndexEntries } from "../conclusions/indexRecords.js";
-import { pageFits, pageIndexScans, indexEntryRecords, scanCandidates, trailingNumber, scanOfIndexRecord } from "../conclusions/indexScans.js";
+import { pageFits, pageIndexScans, indexEntryRecords, scanCandidates, trailingNumber, scanOfIndexRecord, scanAgreement, confirmFromScan } from "../conclusions/indexScans.js";
 import { withdrawalEffects, withdrawRecord, restorable, restoreRecord } from "../conclusions/recordWithdrawal.js";
 import { personaProfiles } from "../resolve/profiles.js";
-import { ScanSuggestions, InIndex, resetScanNotNow } from "../components/evidence/ScanLink.jsx";
+import { ScanSuggestions, InIndex, ScanAgreement, resetScanNotNow } from "../components/evidence/ScanLink.jsx";
 import ArchivesSection from "../components/evidence/ArchivesSection.jsx";
 import { idxFetch } from "./idxFixture.js";
 
@@ -32,7 +32,7 @@ async function setup({ fileName = "PH-FD-00006-209-1866(PR5)_0107.jpg", pageCoun
   const read = await library.records.createRecord({ kind: "birth", regionIds: [box.id], runId: run.id, event, personas: [{ nameAsWritten: "Ion", role: "child" }, { nameAsWritten: "Gheorghe Hariton", role: "father" }] });
   const other = await library.records.createRecord({ kind: "death", regionIds: [box.id], runId: run.id, personas: [{ nameAsWritten: "Maria Ionescu", role: "deceased" }] });
   const items = await recordsOfPage(library, page.id);
-  return { storage, library, idx, birth, index, copy, page, read, other, items };
+  return { storage, library, idx, birth, index, copy, page, box, read, other, items };
 }
 
 afterEach(() => { cleanup(); resetScanNotNow(); });
@@ -163,5 +163,56 @@ describe("the scan link on the page and on the entry", () => {
     expect(scan.textContent).toMatch(/^Scan: the birth · 1866 · Ion, read from the register page\./);
     fireEvent.click(within(scan).getByRole("button", { name: "Show page" }));
     expect(opened).toEqual([{ copyId: page.copyId, pageId: page.id, regionId: read.record.regionIds[0] }]);
+  });
+});
+
+describe("values from the scan (polish, 2026-12-18)", () => {
+  const values = async (library, index) => {
+    const [item] = await recordsOfPage(library, index.pageId);
+    return Object.fromEntries([...item.recordAssertions, ...item.personas.flatMap((p) => p.assertions)].filter((a) => a.property !== "indexEntryOf").map((a) => [a.property, a.status]));
+  };
+
+  it("the scan agrees on the name (the child, Ion) and the date; a place it says otherwise is listed; Confirm confirms the agreeing ones", async () => {
+    const { library, index, read, box } = await setup();
+    expect(await scanAgreement(library, index.recordId)).toBeNull();   // not linked yet
+    await linkIndexEntry({ library, indexRecordId: index.recordId, recordId: read.record.id });
+    const run = await library.runs.startRun({ processor: "manual" });
+    await library.assertions.propose({ subjectType: "record", subjectId: read.record.id, property: "event.place", originalValue: "Mizil", runId: run.id, citation: { regionId: box.id } });
+    const a = await scanAgreement(library, index.recordId);
+    expect(a.agree.map((x) => [x.label, x.scanValue])).toEqual(expect.arrayContaining([["name", "Ion"], ["date", "26 martie 1866"]]));
+    expect(a.agree).toHaveLength(2);
+    expect(a.differ.map((x) => [x.label, x.scanValue, x.assertion.originalValue])).toEqual([["place", "Mizil", "Ploiești"]]);
+    expect(await confirmFromScan({ library, indexRecordId: index.recordId, assertionIds: a.agree.map((x) => x.assertion.id) })).toBe(2);
+    expect(await values(library, index)).toEqual({ name: "confirmed", "event.date": "confirmed", "event.place": "proposed" });
+    expect((await scanAgreement(library, index.recordId)).agree).toEqual([]);
+  });
+
+  it("a value that no longer agrees, or one not asked for, is not confirmed", async () => {
+    const { library, index, read } = await setup();
+    await linkIndexEntry({ library, indexRecordId: index.recordId, recordId: read.record.id });
+    const a = await scanAgreement(library, index.recordId);
+    const date = a.agree.find((x) => x.label === "date").assertion;
+    await library.assertions.rejectAssertion(date.id, { decidedBy: "user" });   // decided meanwhile
+    expect(await confirmFromScan({ library, indexRecordId: index.recordId, assertionIds: [date.id] })).toBe(0);
+    expect(await values(library, index)).toEqual({ name: "proposed", "event.date": "rejected", "event.place": "proposed" });
+    await unlinkIndexEntry({ library, indexRecordId: index.recordId });
+    await expect(confirmFromScan({ library, indexRecordId: index.recordId, assertionIds: [] })).rejects.toThrow(/not linked/);
+  });
+
+  it("the offer on the page's record and on the entry: The scan agrees on the entry's name and date · Confirm 2 values", async () => {
+    const { storage, library, idx, index, read, page } = await setup();
+    await linkIndexEntry({ library, indexRecordId: index.recordId, recordId: read.record.id });
+    const done = [];
+    const { linked } = await pageIndexScans(library, page);
+    render(<InIndex library={library} entries={linked.get(read.record.id)} onDone={(m) => done.push(m)} />);
+    const offer = await screen.findByTestId("scan-agreement");
+    expect(offer.textContent).toMatch(/^The scan agrees on the entry's (name and date|date and name)\.Confirm 2 values$/);
+    cleanup();
+    render(<ArchivesSection library={library} storage={storage} idx={idx} openCopyId={index.copyId} />);
+    const onEntry = await screen.findByTestId("scan-agreement");
+    fireEvent.click(within(onEntry).getByRole("button", { name: "Confirm 2 values" }));
+    await waitFor(() => expect(screen.getByTestId("idx-entry-status").textContent).toBe("Confirmed 2 values of the index entry: the scan agrees."));
+    await waitFor(() => expect(screen.queryByTestId("scan-agreement")).toBeNull());   // nothing left to decide from the scan
+    expect(await values(library, index)).toEqual({ name: "confirmed", "event.date": "confirmed", "event.place": "proposed" });
   });
 });

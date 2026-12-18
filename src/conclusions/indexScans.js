@@ -105,3 +105,78 @@ export async function scanOfIndexRecord(library, indexRecordId) {
   const page = region ? await library.pages.getPage(region.pageId) : null;
   return { recordId, label: recordLabel(record, await library.records.personasOf(recordId)), copyId: page?.copyId ?? null, pageId: page?.id ?? null, regionId: region?.id ?? null };
 }
+
+// Values from the scan (polish, 2026-12-18): once an index entry is linked to its scan, its proposed values that the
+// record read from the scan also says can be confirmed in one step. The person of the scan's record is the one in the
+// same role (the child of a birth, the deceased of a death; for a marriage the groom or bride whose name is closest),
+// as Matches reads them together (src/resolve/profiles.js, borrowFromScans).
+const SAME_ROLE = { child: ["child"], deceased: ["deceased"], subject: ["groom", "bride", "subject", "head"] };
+const tokensOf = (s) => (fold(s ?? "").match(/[a-z]+/g) ?? []).filter((w) => w.length >= 2);
+const LABEL = { name: "name", "event.date": "date", "event.place": "place" };
+
+function sameName(a, b) {
+  const x = tokensOf(a), y = tokensOf(b);
+  if (!x.length || !y.length) return false;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.every((t) => long.includes(t));
+}
+const narrow = (d) => Number.isInteger(d?.earliestDay) && Number.isInteger(d?.latestDay) && d.latestDay - d.earliestDay <= 31;
+const sameDate = (a, b) => narrow(a) && narrow(b) && a.earliestDay <= b.latestDay && b.earliestDay <= a.latestDay;
+const samePlace = (a, b) => { const x = tokensOf(a).filter((w) => w.length >= 4); return tokensOf(b).some((w) => w.length >= 4 && x.includes(w)); };
+
+const live = (list, prop) => list.filter((a) => a.property === prop && a.status !== "rejected");
+const valueOf = (list, prop) => { const l = live(list, prop); return l.find((a) => a.status === "confirmed") ?? l[l.length - 1] ?? null; };
+
+/**
+ * What the scan says about the index entry's proposed values (read-only): null when the entry is not linked to a scan;
+ * else { scanRecordId, scanLabel, agree: [{ assertion, label, scanValue }], differ: [{ assertion, label, scanValue }] }.
+ * A value the scan's record does not give is in neither list.
+ */
+export async function scanAgreement(library, indexRecordId) {
+  const { scanOf } = await scanLinks(library);
+  const scanId = scanOf.get(indexRecordId);
+  if (!scanId) return null;
+  const [index, scan] = await Promise.all([library.records.getRecord(indexRecordId), library.records.getRecord(scanId)]);
+  if (!index || !scan) return null;
+  const [indexPersonas, scanPersonas] = await Promise.all([library.records.personasOf(index.id), library.records.personasOf(scan.id)]);
+  const person = indexPersonas[0];
+  const own = [...await library.assertions.listCurrentBySubject(index.id), ...(person ? await library.assertions.listCurrentBySubject(person.id) : [])];
+  const scanOwn = await library.assertions.listCurrentBySubject(scan.id);
+  // the scan's person: same role, the closest name
+  const nameOfP = async (p) => valueOf(await library.assertions.listCurrentBySubject(p.id), "name")?.originalValue || p.nameAsWritten;
+  let other = null, best = -1;
+  for (const p of scanPersonas.filter((x) => (SAME_ROLE[person?.role] ?? []).includes(x.role))) {
+    const n = await nameOfP(p);
+    const shared = tokensOf(n).filter((t) => tokensOf(person.nameAsWritten).includes(t)).length;
+    if (shared > best) { best = shared; other = { persona: p, name: n }; }
+  }
+  const scanDate = valueOf(scanOwn, "event.date")?.normalizedValue ?? scan.event ?? null;
+  const scanPlace = valueOf(scanOwn, "event.place")?.originalValue ?? "";
+  const out = { scanRecordId: scan.id, scanLabel: recordLabel(scan, scanPersonas), agree: [], differ: [] };
+  for (const a of own.filter((x) => x.status === "proposed" && LABEL[x.property])) {
+    let scanValue = null, same = false;
+    if (a.property === "name" && other) { scanValue = other.name; same = sameName(a.originalValue, other.name); }
+    if (a.property === "event.date" && scanDate) { scanValue = scanDate.asWritten || ""; same = sameDate(a.normalizedValue, scanDate); }
+    if (a.property === "event.place" && scanPlace) { scanValue = scanPlace; same = samePlace(a.originalValue, scanPlace); }
+    if (scanValue == null) continue;
+    (same ? out.agree : out.differ).push({ assertion: a, label: LABEL[a.property], scanValue });
+  }
+  return out;
+}
+
+/**
+ * USER ACTION: confirm the index entry's values the scan agrees with (those of `assertionIds` that still agree and are
+ * still proposed). Returns the number confirmed.
+ */
+export async function confirmFromScan({ library, indexRecordId, assertionIds, decidedBy = "user" }) {
+  const now = await scanAgreement(library, indexRecordId);
+  if (!now) throw new Error("that index entry is not linked to a scan");
+  const ids = new Set(assertionIds);
+  let n = 0;
+  for (const { assertion } of now.agree) {
+    if (!ids.has(assertion.id)) continue;
+    await library.assertions.confirmAssertion(assertion.id, { decidedBy });
+    n += 1;
+  }
+  return n;
+}

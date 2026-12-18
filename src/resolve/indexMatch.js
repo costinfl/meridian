@@ -7,7 +7,8 @@ import { comparePair } from "./compare.js";
 import { variantKeys } from "./blocking.js";
 import { scorePair, DEFAULT_WEIGHTS, DEFAULT_THRESHOLD, MAX_CANDIDATES_PER_PERSONA } from "./score.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
-import { dmCodesOfName } from "../evidence/domain/normalize.js";
+import { dmCodesOfName, nameTokens } from "../evidence/domain/normalize.js";
+import { withoutTitles, isGivenName, sexOfGivenNames } from "./givenNames.js";
 
 /** The most tree people one search covers (each is one name search on the index). */
 export const MAX_PEOPLE = 50;
@@ -27,11 +28,18 @@ export function entryDays(entry) {
 
 /**
  * An index row as a profile of a person named in a record: a birth row dates the birth (registered within weeks), a
- * death row the death (within days); a marriage row says they were alive and of age. No sex, no relatives (the
- * indexes name one person per row).
+ * death row the death (within days); a marriage row says they were alive and of age. The sex from the given names
+ * when they are known (src/resolve/givenNames.js); no relatives (the indexes name one person per row).
  */
 export function entryProfile(entry, id = "idx") {
-  const n = splitName(entry.name);
+  // titles are not names ("Locotenent Anastase Ionescu"); a name printed surname first ("Hariton Gheorghe") is read
+  // given names first when its last word is a known given name and its first is not (polish, 2026-12-18)
+  let words = withoutTitles(nameTokens(String(entry.name ?? "").replace(/\([^)]*\)/g, " ")));
+  if (words.length > 1 && isGivenName(words[words.length - 1]) && !isGivenName(words[0])) {
+    const k = words.findIndex((w, i) => i > 0 && words.slice(i).every(isGivenName));
+    words = [...words.slice(k), ...words.slice(0, k)];
+  }
+  const n = splitName(words.join(" "));
   const days = entryDays(entry);
   let birth = null, death = null, alive = null, role = "subject";
   if (days) {
@@ -43,7 +51,7 @@ export function entryProfile(entry, id = "idx") {
   return {
     id, recordId: id, kind: entry.kind, role, name: entry.name, nameAsWritten: entry.name, occupations: [],
     given: n.given, surnames: n.surnames, tokens: n.tokens, dm: dmOf(n.tokens), surnameDm: dmOf(n.surnames),
-    sex: null, birth, death, alive, placeId: null, placeIds: [], places: [entry.place].filter(Boolean),
+    sex: sexOfGivenNames(n.tokens), birth, death, alive, placeId: null, placeIds: [], places: [entry.place].filter(Boolean),
     relatives: [], others: [], usesProposed: true,
   };
 }

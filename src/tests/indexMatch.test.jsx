@@ -9,6 +9,7 @@ import { entryProfile, entryDays, indexMatches, peopleToSearch, searchYears, sea
 import { currentLinks } from "../conclusions/personaLinks.js";
 import { createProject, displayName } from "../models/project.js";
 import IndexMatches, { resetNotThis } from "../components/evidence/IndexMatches.jsx";
+import { sexOfGivenNames, withoutTitles, isGivenName } from "../resolve/givenNames.js";
 import { idxFetch } from "./idxFixture.js";
 
 // Archives indexes, part B: Matches searches the index on demand for tree people (reviewer's choice, 2026-12-17)
@@ -20,7 +21,7 @@ afterEach(() => { cleanup(); resetNotThis(); });
 describe("an index row as a record person", () => {
   it("a birth row dates the birth, a death row the death; a marriage row only says alive and of age", () => {
     const b = entryProfile({ name: "Ion Hariton", place: "Ploiești", kind: "b", sortDate: "1866-03-26" });
-    expect(b).toMatchObject({ role: "child", given: ["ion"], surnames: ["hariton"], places: ["Ploiești"], sex: null, death: null });
+    expect(b).toMatchObject({ role: "child", given: ["ion"], surnames: ["hariton"], places: ["Ploiești"], sex: "M", death: null });
     expect(b.birth[1] - b.birth[0]).toBe(60);
     const d = entryProfile({ name: "Ion Hariton", kind: "d", sortDate: "1867-01" });
     expect(d).toMatchObject({ role: "deceased", birth: null });
@@ -56,6 +57,29 @@ describe("an index row as a record person", () => {
     // a death row for a person born after it
     const later = [person("p3", "Ion Hariton", { year: 1880 })];
     expect(indexMatches({ found: [{ personId: "p3", entries }], people: later, displayName: (p) => p.name, keyOf: entryKey }).filter((h) => h.entry.kind === "d")).toEqual([]);
+  });
+});
+
+describe("given names and titles (polish, 2026-12-18)", () => {
+  it("the sex from known given names; titles dropped; either order; unknown or mixed stays unknown", () => {
+    expect(sexOfGivenNames(["ion", "hariton"])).toBe("M");
+    expect(sexOfGivenNames(["hariton", "elena"])).toBe("F");
+    expect(sexOfGivenNames(["niculae", "hariton", "ana"])).toBeNull();      // two people's names, or a note: no sex
+    expect(sexOfGivenNames(["popa", "stoica"])).toBeNull();                  // surnames that are given names too are not counted
+    expect(sexOfGivenNames(["xyz", "abc"])).toBeNull();
+    expect(withoutTitles(["locotenent", "anastase", "ionescu"])).toEqual(["anastase", "ionescu"]);
+    expect([isGivenName("gheorghe"), isGivenName("hariton")]).toEqual([true, false]);
+    // as a profile: titles out; surname first read given name first
+    expect(entryProfile({ name: "Locotenent Anastase Ionescu", kind: "m", sortDate: "1907" })).toMatchObject({ given: ["anastase"], surnames: ["ionescu"], sex: "M" });
+    expect(entryProfile({ name: "Hariton Gheorghe", kind: "d", sortDate: "1867" })).toMatchObject({ given: ["gheorghe"], surnames: ["hariton"], sex: "M" });
+  });
+
+  it("a man's row is not proposed for a woman of the tree (Anastase for Ana); a row with no sex is not ruled out", () => {
+    const row = (name) => ({ registerId: 9, name, place: "Ploiești", event: "căsătorie", kind: "m", sortDate: "1908-01-31", date: "1908-01-31", act: "69", image: "x_0001" });
+    const ana = { ...person("a", "Ana Ionescu", { year: 1885, place: "Ploiești" }), sex: "F", events: [{ year: 1907, type: "marriage" }] };
+    const run = (entries) => indexMatches({ found: [{ personId: "a", entries }], people: [ana], displayName: (x) => x.name, keyOf: (e) => e.name }).map((h) => h.entry.name);
+    expect(run([row("Locotenent Anastase Ionescu"), row("Ana I. Ionescu")])).toEqual(["Ana I. Ionescu"]);
+    expect(run([row("Anadora Ionescu")])).toEqual(["Anadora Ionescu"]);   // not a known name: no sex, not ruled out
   });
 });
 
