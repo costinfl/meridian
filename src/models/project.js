@@ -64,9 +64,11 @@ export const displayName = (person) => person?.displayNameChoice?.name || person
    optional `color`, `note`, and `sourceId` (a reference into project.sources). */
 
 // `month`, `day` and `calendar` are optional (models/factDate.js): the board places the event by `year`.
-export function createEvent({ year, month = null, day = null, calendar = null, label = "", type = "note", note = "", color = null, sourceId = null, verified = false, place = "" } = {}) {
+export function createEvent({ year, month = null, day = null, calendar = null, qualifier = null, yearTo = null, label = "", type = "note", note = "", color = null, sourceId = null, verified = false, place = "" } = {}) {
   const date = Number.isInteger(month) ? { month, ...(Number.isInteger(day) ? { day } : {}), ...(calendar ? { calendar } : {}) } : {};
-  return { id: crypto.randomUUID(), year, ...date, label, type, note, color, sourceId, verified, ...(place ? { place } : {}) };
+  // an about / before / after / between date (models/factDate.js QUALIFIERS); yearTo only for between
+  const q = qualifier ? { qualifier, ...(qualifier === "between" && Number.isInteger(yearTo) ? { yearTo } : {}) } : {};
+  return { id: crypto.randomUUID(), year, ...date, ...q, label, type, note, color, sourceId, verified, ...(place ? { place } : {}) };
 }
 
 // The optional day and month of a range's ends (models/factDate.js, reviewer decision 2026-12-16): only those given.

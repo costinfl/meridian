@@ -58,11 +58,28 @@ async function rotateImage(image, rotation, maxSide = Infinity) {
   return { bytes: await canvasBytes(canvas, "image/jpeg", 0.9), mimeType: "image/jpeg", width: canvas.width, height: canvas.height };
 }
 
+/** A TIFF page rendered (TIFF cannot be shown by browsers): at most `maxSide` px on its longer side, JPEG. */
+async function tiffPage(bytes, pageIndex, maxSide = 2000) {
+  const { tiffRgba } = await import("./tiff.js");
+  const { rgba, width, height } = await tiffRgba(bytes, pageIndex);
+  const full = makeCanvas(width, height);
+  full.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength), width, height), 0, 0);
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * scale)), h = Math.max(1, Math.round(height * scale));
+  const canvas = makeCanvas(w, h);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(full, 0, 0, w, h);
+  return { bytes: await canvasBytes(canvas, "image/jpeg", 0.9), mimeType: "image/jpeg", width: w, height: h };
+}
+
 export function browserEngines() {
   return {
     openPdf: async (bytes) => (await loadPdfjs()).getDocument({ data: bytes.slice() }).promise,
     renderPdfPage,
     rotateImage,
+    tiffInfo: async (bytes) => (await import("./tiff.js")).tiffInfo(bytes),
+    tiffPage,
     docxText: async (bytes) => {
       const mod = await import("mammoth/mammoth.browser.js");
       const mammoth = mod.default ?? mod;

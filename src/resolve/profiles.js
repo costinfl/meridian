@@ -13,6 +13,20 @@ export const placeLinkKey = (text) => searchKey(String(text ?? "").split(",")[0]
 export const YEAR_DAYS = 365.2425;
 const years = (n) => Math.round(n * YEAR_DAYS);
 const yearRange = (y) => [toJdn(y, 1, 1), toJdn(y, 12, 31)];
+/**
+ * The window of a tree person's birth or death (small fixes round, F4), by the date's qualifier (models/factDate.js):
+ * about / estimated / calculated ±5 years; before: the 50 years up to it; after: the 50 from it; between: its two
+ * years. An exact date keeps its year, as before. (Read here, not imported: resolve does not import models.)
+ */
+const QUALIFIED = { about: [-5, 5], estimated: [-5, 5], calculated: [-5, 5], before: [-50, 0], after: [0, 50] };
+export function factWindow(fact) {
+  const y = fact?.year;
+  if (!Number.isInteger(y)) return null;
+  const q = fact.qualifier;
+  if (q === "between" && Number.isInteger(fact.yearTo) && fact.yearTo >= y) return [yearRange(y)[0], yearRange(fact.yearTo)[1]];
+  const w = QUALIFIED[q] ?? (q === "between" ? QUALIFIED.about : null);
+  return w ? [yearRange(y + w[0])[0], yearRange(y + w[1])[1]] : yearRange(y);
+}
 
 const MALE_ROLES = new Set(["father", "groom", "priest"]);
 const FEMALE_ROLES = new Set(["mother", "bride"]);
@@ -233,8 +247,8 @@ export function personProfiles({ people = [], families = [], links = [], persona
       : [];
     const surnames = [...new Set([...n.surnames, ...alt.flatMap((a) => a.surnames), ...married])];
     const by = p.birth?.year, dy = p.death?.year;
-    const birth = by ? yearRange(by) : dy ? [yearRange(dy)[0] - years(110), yearRange(dy)[1]] : null;
-    const death = dy ? yearRange(dy) : null;
+    const death = dy ? factWindow(p.death) ?? yearRange(dy) : null;
+    const birth = by ? factWindow(p.birth) ?? yearRange(by) : dy ? [death[0] - years(110), death[1]] : null;
     const birthFrom = by ? "stated" : dy ? "death" : null;
     out.set(p.id, {
       id: p.id, name, given, surnames, tokens, sex: SEX_OF[p.sex] ?? null, birth, death, birthFrom,

@@ -1,6 +1,6 @@
 import { addConclusionEvidence } from "./conclusions.js";
 import { HIDDEN_PROPERTIES, fromJdn } from "../evidence/index.js";
-import { factDateOf, formatFactDate, rangeEnd, rangeEndFields, checkRange } from "../models/factDate.js";
+import { factDateOf, formatFactDate, qualifierOf, rangeEnd, rangeEndFields, checkRange } from "../models/factDate.js";
 
 // Evidence on the timeline (P6.T5): which assertions back a timeline fact, where they were read, and attaching a
 // confirmed assertion to a fact. A fact is identified like the legacy conversion does: "<personId>#birth",
@@ -90,6 +90,7 @@ export async function attachAssertionToFact({ library, project, personId, kind, 
 export function dateOfferFor({ fact, assertions }) {
   const own = factDateOf(fact);
   if (own.year == null) return null;
+  if (qualifierOf(fact)) return null;   // an about / before / between… date: a record's day is not offered onto it (F4)
   const dated = (assertions ?? []).filter((a) => a?.status === "confirmed")
     .map((a) => ({ a, d: preciseDateOf(a.normalizedValue) }))
     .filter(({ d }) => d && d.year === own.year)

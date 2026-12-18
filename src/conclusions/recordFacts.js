@@ -21,7 +21,7 @@ export function putRecordFact(project, { personId, factKind, year, date = null, 
     if (p.id !== personId) return p;
     if (factKind === "birth" || factKind === "death") {
       const prev = p[factKind] ?? {};
-      const { month, day, calendar, ...rest } = prev;   // eslint-disable-line no-unused-vars
+      const { month, day, calendar, qualifier, yearTo, ...rest } = prev;   // eslint-disable-line no-unused-vars (the record's date is exact)
       return { ...p, [factKind]: { ...rest, year, ...dateFields(date), ...(place ? { place } : {}), fromRecordId: recordId } };
     }
     const ev = { ...createEvent({ year, ...(date ?? {}), label, type: kind, place }), ...(givenId ? { id: givenId } : {}), fromRecordId: recordId };

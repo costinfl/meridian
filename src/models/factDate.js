@@ -8,6 +8,21 @@ import { convertDate, likelyCalendar } from "../evidence/domain/calendar.js";
 export const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 export const CALENDARS = ["julian", "gregorian"];
 const LABEL = { julian: "Julian", gregorian: "Gregorian" };
+/**
+ * A date's qualifier (small fixes round, F4): "about" | "before" | "after" | "between" | "estimated" | "calculated",
+ * as GEDCOM's ABT / BEF / AFT / BET…AND / EST / CAL. "between" also keeps `yearTo`, the last year. A fact without
+ * one is exact, as before.
+ */
+export const QUALIFIERS = ["about", "before", "after", "between", "estimated", "calculated"];
+
+/** The fact's qualifier, { qualifier, yearTo } (yearTo only for "between"); null for an exact date. */
+export function qualifierOf(fact) {
+  const q = fact?.qualifier;
+  if (!QUALIFIERS.includes(q) || !Number.isInteger(fact?.year)) return null;
+  if (q === "between") return Number.isInteger(fact?.yearTo) && fact.yearTo >= fact.year ? { qualifier: q, yearTo: fact.yearTo } : { qualifier: "about", yearTo: null };
+  return { qualifier: q, yearTo: null };
+}
+
 const int = (v) => (v === "" || v == null ? null : Number.isInteger(Number(v)) ? Number(v) : NaN);
 
 /** The date parts of a fact: { year, month, day, calendar } (null where unknown; calendar only with a month). */
@@ -23,7 +38,7 @@ export function factDateOf(fact) {
  * Check date parts typed in a form (strings or numbers). Returns { ok, value: { year, month, day, calendar }, error }.
  * A day needs a month; the day must exist in that month in that calendar (29 Feb 1900 is Julian only).
  */
-export function checkFactDate({ year, month, day, calendar }) {
+export function checkFactDate({ year, month, day, calendar, qualifier, yearTo }) {
   const y = int(year), m = int(month), d = int(day);
   if (y == null || Number.isNaN(y)) return { ok: false, error: "Type a year." };
   if (Number.isNaN(m) || (m != null && (m < 1 || m > 12))) return { ok: false, error: "The month must be 1 to 12." };
@@ -31,12 +46,24 @@ export function checkFactDate({ year, month, day, calendar }) {
   if (d != null && m == null) return { ok: false, error: "Choose a month for the day." };
   const cal = m == null ? null : CALENDARS.includes(calendar) ? calendar : likelyCalendar(y, m, d);
   if (d != null && (d < 1 || d > daysInMonth(y, m, cal))) return { ok: false, error: `${MONTH_NAMES[m - 1]} ${y} has no day ${d} in the ${LABEL[cal]} calendar.` };
-  return { ok: true, value: { year: y, month: m, day: d, calendar: cal } };
+  const value = { year: y, month: m, day: d, calendar: cal };
+  if (qualifier && qualifier !== "exact") {
+    if (!QUALIFIERS.includes(qualifier)) return { ok: false, error: "Choose how the date is known." };
+    value.qualifier = qualifier;
+    if (qualifier === "between") {
+      const t = int(yearTo);
+      if (t == null || Number.isNaN(t)) return { ok: false, error: "Type the last year for between." };
+      if (t < y) return { ok: false, error: `The last year must be ${y} or later.` };
+      value.yearTo = t;
+    }
+  }
+  return { ok: true, value };
 }
 
 /** The fields to store on a fact: { year, month, day, calendar }, with absent parts set to undefined (removed). */
-export const factDateFields = ({ year, month, day, calendar }) => ({
+export const factDateFields = ({ year, month, day, calendar, qualifier, yearTo }) => ({
   year, month: month ?? undefined, day: month != null ? day ?? undefined : undefined, calendar: month != null ? calendar : undefined,
+  qualifier: QUALIFIERS.includes(qualifier) ? qualifier : undefined, yearTo: qualifier === "between" ? yearTo : undefined,
 });
 
 const one = ({ year, month, day }) => (day != null ? `${day} ${MONTH_NAMES[month - 1]} ${year}` : `${MONTH_NAMES[month - 1]} ${year}`);
@@ -46,6 +73,12 @@ const one = ({ year, month, day }) => (day != null ? `${day} ${MONTH_NAMES[month
  * With `both: false`, only the date as written (with its calendar when Julian).
  */
 export function formatFactDate(fact, { both = true } = {}) {
+  const q = qualifierOf(fact), base = exactText(fact, both);
+  if (!q) return base;
+  return q.qualifier === "between" ? `between ${base} and ${q.yearTo}` : `${q.qualifier} ${base}`;
+}
+
+function exactText(fact, both) {
   const f = factDateOf(fact);
   if (f.year == null) return fact?.year != null ? String(fact.year) : "";
   if (f.month == null) return String(f.year);

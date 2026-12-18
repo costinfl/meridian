@@ -204,18 +204,17 @@ describe("day and month dates in GEDCOM (reviewer decision, 2026-12-15)", () => 
     expect(p.events[0]).not.toHaveProperty("day");
   });
 
-  it("year-only dates, ranges and approximations keep the year only, as before", () => {
+  it("year-only dates and impossible days keep the year only; ABT and BET keep their qualifier (F4)", () => {
     const ged = exportGedcom(person({ year: 1850 }, { year: 1921 }, { year: 1888 }), { sources: [] });
     expect(ged).toContain("2 DATE 1850");
     const [p] = parseGedcom(ged).people;
     expect(p.birth).not.toHaveProperty("month");
     const odd = ["0 HEAD", "0 @I1@ INDI", "1 NAME Ana /Pop/", "1 BIRT", "2 DATE ABT 12 MAR 1850", "1 DEAT", "2 DATE 31 APR 1900", "1 EVEN Moved", "2 DATE BET 1880 AND 1885", "0 TRLR"].join("\n");
     const [q] = parseGedcom(odd).people;
-    expect(q.birth).toEqual(expect.objectContaining({ year: 1850 }));
-    expect(q.birth).not.toHaveProperty("month");
+    expect(q.birth).toEqual(expect.objectContaining({ year: 1850, month: 3, day: 12, qualifier: "about" }));
     expect(q.death.year).toBe(1900);
     expect(q.death).not.toHaveProperty("day");                                  // 31 April does not exist
-    expect(q.events[0]).toMatchObject({ year: 1880 });
+    expect(q.events[0]).toMatchObject({ year: 1880, qualifier: "between", yearTo: 1885 });
     expect(q.events[0]).not.toHaveProperty("month");
   });
 });
