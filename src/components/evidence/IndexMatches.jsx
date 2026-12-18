@@ -4,7 +4,8 @@ import { idxIndex, entryKey, recordUrl } from "../../archives/idxIndex.js";
 import { saveIndexEntries, savedEntries } from "../../conclusions/indexRecords.js";
 import { currentLinks } from "../../conclusions/personaLinks.js";
 import { INDEX_METHOD } from "../../conclusions/matching.js";
-import { indexMatches, peopleToSearch, searchYears, searchName, MAX_PEOPLE } from "../../resolve/indexMatch.js";
+import { indexMatches, peopleToSearch, searchable, searchPrint, searchYears, searchName, MAX_PEOPLE } from "../../resolve/indexMatch.js";
+import { indexSearchState, recordIndexSearch, forgetIndexSearch, proposeIndexLink } from "../../conclusions/indexRecords.js";
 import { displayName } from "../../models/project.js";
 import { Attribution } from "./ArchivesSection.jsx";
 
@@ -43,8 +44,11 @@ export default function IndexMatches({ library, storage, project, onProjectChang
   const people = project?.people ?? [];
   const byId = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
   const indexLinked = useMemo(() => new Set(currentLinks(project ?? {}).filter((l) => l.method === INDEX_METHOD).map((l) => l.personId)), [project]);
-  const candidates = useMemo(() => peopleToSearch(people, { displayName, linkedIds: indexLinked }), [people, indexLinked]);
-  const eligible = useMemo(() => people.filter((p) => searchYears(p)).length, [people]);
+  // who was searched, as they were then (PR #45 review, a): the next run goes on with the others
+  const searched = useMemo(() => indexSearchState(project).searched, [project]);
+  const candidates = useMemo(() => peopleToSearch(people, { displayName, linkedIds: indexLinked, searched }), [people, indexLinked, searched]);
+  const eligible = useMemo(() => searchable(people, displayName).length, [people]);
+  const done = eligible - peopleToSearch(people, { displayName, searched, limit: Infinity }).length;
 
   const prepare = async () => {
     setBusy("Reading the index's list of files…"); setMessage("");
@@ -58,7 +62,7 @@ export default function IndexMatches({ library, storage, project, onProjectChang
   const run = async () => {
     const list = ask.people;
     setAsk(null); setHits(null);
-    const found = [];
+    const found = [], ok = [];
     let failed = 0;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
@@ -69,6 +73,7 @@ export default function IndexMatches({ library, storage, project, onProjectChang
         const r = await idx.search({ name: searchName(displayName(p)), county: [...counties], ...searchYears(p) });
         setGeneratedAt(r.generatedAt);
         if (r.entries.length) found.push({ personId: p.id, entries: r.entries });
+        ok.push(p);
       } catch { failed++; }
     }
     try {
@@ -85,6 +90,11 @@ export default function IndexMatches({ library, storage, project, onProjectChang
         personaProfiles: profiles ?? new Map(), displayName: (p) => p.name, nameVariants: snapshot?.nameVariants ?? [], skip, keyOf: entryKey,
       });
       setHits(out);
+      // searched: those the index could be read for and that have nothing waiting here (a person with entries listed
+      // is searched again next time, until you saved or passed over them)
+      const waiting = new Set(out.map((h) => h.personId));
+      const prints = Object.fromEntries(ok.filter((p) => !waiting.has(p.id)).map((p) => [p.id, searchPrint(p, displayName)]));
+      if (Object.keys(prints).length) onProjectChange((latest) => recordIndexSearch(latest, prints));
       setMessage(`Searched ${plural(list.length, "person", "people")}${failed ? ` (${failed} could not be searched)` : ""}: ${out.length ? `${plural(out.length, "entry looks", "entries look")} like people of your tree.` : "nothing that looks like people of your tree."}`);
     } catch (e) { setMessage(e.message); }
     setBusy("");
@@ -93,8 +103,10 @@ export default function IndexMatches({ library, storage, project, onProjectChang
   const saveAndMatch = async (h) => {
     setBusy("Saving…");
     try {
-      const r = await saveIndexEntries({ library, storage, project, entries: [h.entry], linkTo: h.personId, generatedAt });
-      if (r.project && r.project !== project) onProjectChange(() => r.project);
+      // saved first, then the candidate added to the project as it is now (not as it was when the search began)
+      const r = await saveIndexEntries({ library, storage, project: null, entries: [h.entry], generatedAt });
+      const personaId = r.saved[0]?.personaId;
+      if (personaId) onProjectChange((latest) => proposeIndexLink(latest, h.personId, personaId));
       setHits((x) => x.filter((y) => y !== h));
       setMessage(`Saved ${h.entry.name}'s index entry; proposed for ${displayName(byId[h.personId])} under Waiting (above): accept it there.`);
       onSaved?.();
@@ -111,7 +123,11 @@ export default function IndexMatches({ library, storage, project, onProjectChang
           title="Search the National Archives' name indexes (through Stare Civilă IDX Finder) for people of your tree with a name and a year">
           Search the Archives indexes for {plural(candidates.length, "person", "people")}…
         </button>
-        <span role="status" data-testid="index-matches-status" style={small}>{busy || message || (eligible > MAX_PEOPLE ? `The first ${MAX_PEOPLE} of ${eligible} people with a year; those not yet found in the index first.` : "")}</span>
+        {done > 0 && !busy && !ask && <button style={mini} title="Search everyone again, also those searched before and unchanged since" onClick={() => onProjectChange((latest) => forgetIndexSearch(latest))}>Search everyone again</button>}
+        <span role="status" data-testid="index-matches-status" style={small}>{busy || message || [
+          done ? `${done} of ${eligible} searched before (searched again when their name, years or places change).` : "",
+          eligible - done > MAX_PEOPLE ? `The next ${MAX_PEOPLE} of ${eligible - done}; those not yet found in the index first.` : "",
+        ].filter(Boolean).join(" ")}</span>
       </div>
       {ask && (
         <div data-testid="index-matches-ask" style={{ ...card, background: C.paperHi, marginTop: 6 }}>
