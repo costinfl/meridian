@@ -102,21 +102,28 @@ export default function IndexMatches({ library, storage, project, onProjectChang
     setBusy("");
   };
 
-  const saveAndMatch = async (h) => {
+  // one hit, a person's hits or all listed (part C): saved in one go, then each proposed for its person on the project
+  // as it is now (not as it was when the search began); nothing is accepted here
+  const saveAndMatch = async (list) => {
     setBusy("Saving…");
     try {
-      // saved first, then the candidate added to the project as it is now (not as it was when the search began)
-      const r = await saveIndexEntries({ library, storage, project: null, entries: [h.entry], generatedAt });
-      const personaId = r.saved[0]?.personaId;
-      if (personaId) onProjectChange((latest) => proposeIndexLink(latest, h.personId, personaId));
-      setHits((x) => x.filter((y) => y !== h));
-      setMessage(`Saved ${h.entry.name}'s index entry; proposed for ${displayName(byId[h.personId])} under Waiting (above): accept it there.`);
+      const r = await saveIndexEntries({ library, storage, project: null, entries: list.map((h) => h.entry), generatedAt });
+      const pairs = list.map((h, i) => [h.personId, r.saved[i]?.personaId]).filter(([, personaId]) => personaId);
+      if (pairs.length) onProjectChange((latest) => pairs.reduce((p, [personId, personaId]) => proposeIndexLink(p, personId, personaId), latest));
+      const gone = new Set(list);
+      setHits((x) => x.filter((y) => !gone.has(y)));
+      const who = [...new Set(list.map((h) => h.personId))];
+      setMessage(list.length === 1
+        ? `Saved ${list[0].entry.name}'s index entry; proposed for ${displayName(byId[list[0].personId])} under Waiting (above): accept it there.`
+        : `Saved ${list.length} entries and proposed them for ${who.length === 1 ? displayName(byId[who[0]]) : plural(who.length, "person", "people")} under Waiting (above): accept them there.`);
       onSaved?.();
     } catch (e) { setMessage(`Not saved: ${e.message}`); }
     setBusy("");
   };
   const dismiss = (h) => { notThis.add(`${h.personId}|${entryKey(h.entry)}`); setHits((x) => x.filter((y) => y !== h)); setTick((t) => t + 1); };
 
+  const perPerson = new Map();
+  for (const h of hits ?? []) { if (!perPerson.has(h.personId)) perPerson.set(h.personId, []); perPerson.get(h.personId).push(h); }
   if (!project) return null;
   return (
     <div data-testid="index-matches" style={{ margin: "8px 0" }}>
@@ -147,7 +154,10 @@ export default function IndexMatches({ library, storage, project, onProjectChang
       )}
       {hits?.length > 0 && (
         <div data-testid="index-hits" style={{ marginTop: 6 }}>
-          <div style={{ font: "700 12px Archivo, sans-serif", color: C.ink, margin: "4px 0" }}>From the Archives indexes ({hits.length})</div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "4px 0" }}>
+            <span style={{ font: "700 12px Archivo, sans-serif", color: C.ink }}>From the Archives indexes ({hits.length})</span>
+            {hits.length > 1 && <button style={mini} disabled={!!busy} onClick={() => saveAndMatch(hits)}>Save and match all listed ({hits.length})</button>}
+          </div>
           <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {hits.map((h) => {
               const e = h.entry, reg = e.register;
@@ -162,7 +172,8 @@ export default function IndexMatches({ library, storage, project, onProjectChang
                     <div style={{ ...small, color: C.ink, alignSelf: "center" }}>{displayName(byId[h.personId])}{byId[h.personId]?.birth?.year ? ` (b. ${byId[h.personId].birth.year})` : ""}</div>
                   </div>
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
-                    <button style={primary} disabled={!!busy} onClick={() => saveAndMatch(h)}>Save and match</button>
+                    <button style={primary} disabled={!!busy} onClick={() => saveAndMatch([h])}>Save and match</button>
+                    {perPerson.get(h.personId)?.[0] === h && perPerson.get(h.personId).length > 1 && <button style={mini} disabled={!!busy} onClick={() => saveAndMatch(perPerson.get(h.personId))}>Save and match all {perPerson.get(h.personId).length} for {displayName(byId[h.personId])}</button>}
                     <button style={mini} onClick={() => dismiss(h)}>Not this one</button>
                     <button style={mini} onClick={() => window.open(recordUrl(e.registerId), "_blank", "noopener")}>Open on the Archives site</button>
                   </div>

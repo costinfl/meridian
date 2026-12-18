@@ -96,13 +96,15 @@ function PeriodBar({ p, x, ppy, color, top, onOpen }) {
   );
 }
 
-function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOpen }) {
+// an evidence line for the hover of a fact resting on Archives index entries only (part C)
+const INDEX_ONLY_LINE = "Evidence: an Archives index entry only (not the register itself)";
+function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOpen, indexOnly = false }) {
   const px = x(boardYearOf(e));
   const et = eventType(e.type);
   const c = e.color || et.color || color;
   return (
     <React.Fragment>
-      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`])} onMouseLeave={onLeave}
+      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : [])])} onMouseLeave={onLeave}
         style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }) }} />
       {showLabel && (
         <div style={{ position: "absolute", left: px + 6, top: cy + 7 + labelRow * 13, font: "500 9.5px Archivo, sans-serif", color: C.inkSoft, whiteSpace: "nowrap", zIndex: 2 }}>
@@ -167,6 +169,8 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
   const events = useMemo(() => [...(person.events || [])].sort((a, b) => boardYearOf(a) - boardYearOf(b)), [person]);
   const laneKey = "p:" + person.id;
   const open = (kind, item) => onOpenItem({ kind, item, laneKey, laneId: person.id });
+  const indexOnly = new Set((records?.indexOnly ?? []).map((f) => f.key));
+  const idxLine = (key) => (indexOnly.has(key) ? [INDEX_ONLY_LINE] : []);
 
   return (
     <React.Fragment>
@@ -195,11 +199,11 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
         }} />
       )}
       {person.birth?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || ""])} onMouseLeave={onLeave}
+        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth")])} onMouseLeave={onLeave}
           style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }) }} />
       )}
       {person.death?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || ""])} onMouseLeave={onLeave}
+        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || "", ...idxLine("death")])} onMouseLeave={onLeave}
           style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }) }} />
       )}
 
@@ -208,7 +212,7 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
       ))}
 
       {events.filter((e) => visible(e.year, e.year)).map((e, i) => (
-        <EventDot key={e.id} e={e} x={x} color={color} cy={lifeY + 3} showLabel={showLabels} labelRow={i % 2} onHover={onHover} onLeave={onLeave} onOpen={() => open("event", e)} />
+        <EventDot key={e.id} e={e} x={x} color={color} cy={lifeY + 3} showLabel={showLabels} labelRow={i % 2} onHover={onHover} onLeave={onLeave} onOpen={() => open("event", e)} indexOnly={indexOnly.has(e.id)} />
       ))}
 
       {/* the records linked to this person (src/conclusions/personRecords.js): solid when each is evidence for a fact */}
@@ -339,7 +343,7 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
 
 // the hover of a person's records mark: each record, their role in it, and what it is evidence for
 function personRecordsHover(m) {
-  const lines = m.records.slice(0, 8).map((r) => `${r.kind}${r.role ? ` (as ${r.role})` : ""} · ${r.waiting ? "waiting in Matches" : r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}`);
+  const lines = m.records.slice(0, 8).map((r) => `${r.kind}${r.role ? ` (as ${r.role})` : ""}${r.fromIndex ? " · from the Archives index" : ""} · ${r.waiting ? "waiting in Matches" : r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}`);
   if (m.records.length > 8) lines.push(`… and ${m.records.length - 8} more`);
   return [`${m.year} · ${m.records.length} record${m.records.length === 1 ? "" : "s"} ${m.waiting ? "waiting in Matches (not accepted yet)" : "of this person"}`, ...lines, "click to see them (all of this person's records: Show all records…)"];
 }

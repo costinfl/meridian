@@ -12,9 +12,9 @@ export const CATALOGUE = {
     [1, 103, "PH-F-00006-209-1870", "Registrul de stare civilă pentru născuți", "1870", 0],
   ],
 };
-const R101 = [[101, "Ion Hariton", "Ploiești", "naștere", "1866-03-26", "1866", "N-12", "104", "~0107.TIFF"],
+export const R101 = [[101, "Ion Hariton", "Ploiești", "naștere", "1866-03-26", "1866", "N-12", "104", "~0107.TIFF"],
   [101, "Maria Popescu", "Ploiești", "naștere", "1866-04-02", "1866", "N-13", "104", "~0108.TIFF"]];
-const R102 = [[102, "Ion Hariton", "Ploiești", "deces", "12.01.1867", "", "D-3", "7", "~0012.TIFF"],
+export const R102 = [[102, "Ion Hariton", "Ploiești", "deces", "12.01.1867", "", "D-3", "7", "~0012.TIFF"],
   [102, "Hariton Gheorghe", "Ploești", "", "1867-02-01", "", "D-9", "8", "~0015.TIFF"]];
 // a Prahova village called Altenburg in the index: Abrud's old German name too, in another county
 const R103 = [[103, "Ion Popa", "Altenburg", "naștere", "1870-01-09", "1870", "N-1", "1", "~0001.TIFF"]];
@@ -42,12 +42,14 @@ const FILES = {
 };
 
 /** fetch(url) for the fixture site; `log` collects the paths asked for; `fail` makes those paths fail. */
-export function idxFetch({ base = "https://idx.test/", log = [], fail = new Set() } = {}) {
+// `files`: paths served instead (the index as rebuilt later: a row corrected or taken out)
+export function idxFetch({ base = "https://idx.test/", log = [], fail = new Set(), files = {} } = {}) {
   return async (url) => {
     const path = String(url).slice(`${base}data/`.length);
     log.push(path);
-    if (fail.has(path) || !(path in FILES)) return new Response("missing", { status: fail.has(path) ? 503 : 404 });
-    const json = JSON.stringify(FILES[path]);
+    const all = { ...FILES, ...files };
+    if (fail.has(path) || !(path in all)) return new Response("missing", { status: fail.has(path) ? 503 : 404 });
+    const json = JSON.stringify(all[path]);
     return new Response(path.endsWith(".gz") ? gzipSync(json) : json, { status: 200 });
   };
 }
