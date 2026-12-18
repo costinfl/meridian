@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { idxIndex, entryKey, recordUrl, ATTRIBUTION, IDX_SITE } from "../../archives/idxIndex.js";
 import { saveIndexEntries, savedEntries, savedRecordOf, readEntryFile, isIndexCopy, checkSavedEntries, savedIndexFiles, indexCheckState, recordIndexCheck } from "../../conclusions/indexRecords.js";
-import { recordsOfPage, unlinkIndexEntry } from "../../evidence/index.js";
+import { recordsOfPage, unlinkIndexEntry, withdrawalOf } from "../../evidence/index.js";
 import WithdrawAsk, { RestoreAsk } from "./WithdrawRecord.jsx";
 import { scanOfIndexRecord } from "../../conclusions/indexScans.js";
 import { displayName } from "../../models/project.js";
@@ -105,6 +105,8 @@ export default function ArchivesSection({ library, storage, project = null, onPr
   const [viewing, setViewing] = useState(openCopyId);
   const [savedCopies, setSavedCopies] = useState([]);
   const [indexCopies, setIndexCopies] = useState(0);
+  const [withdrawnCopies, setWithdrawnCopies] = useState([]);
+  const [restoring, setRestoring] = useState(null);   // the copy id whose Restore… question is open
   const [around, setAround] = useState(null);
   // saved entries against the index (part C): null, { asking: registers }, { busy }, or the result of checkSavedEntries
   const [check, setCheck] = useState(null);
@@ -114,8 +116,17 @@ export default function ArchivesSection({ library, storage, project = null, onPr
   const loadSaved = useCallback(async () => {
     const copies = (await library.copies.listCurrent()).filter(isIndexCopy);
     const out = [];
-    for (const c of copies) { const s = await savedRecordOf(library, c); if (s?.record) out.push({ copy: c, record: s.record, name: s.item?.personas?.[0]?.persona.nameAsWritten ?? "" }); }
+    const gone = [];   // withdrawn (small fixes, 2026-12-18): listed apart, with Restore…
+    for (const c of copies) {
+      const s = await savedRecordOf(library, c);
+      if (s?.record) { out.push({ copy: c, record: s.record, name: s.item?.personas?.[0]?.persona.nameAsWritten ?? "" }); continue; }
+      const [w] = s?.pageId ? await recordsOfPage(library, s.pageId, { withdrawn: true }) : [];
+      if (!w?.record) continue;
+      const mark = await withdrawalOf(library, w.record.id);
+      gone.push({ copy: c, record: w.record, name: w.personas?.[0]?.persona.nameAsWritten ?? "", reason: mark?.normalizedValue?.reason ?? "", at: mark?.createdAt ?? null });
+    }
     setSavedCopies(out.sort((a, b) => a.name.localeCompare(b.name)));
+    setWithdrawnCopies(gone.sort((a, b) => a.name.localeCompare(b.name)));
     setIndexCopies(copies.length);   // withdrawn ones too: Check against the index can restore them (PR #47 review, b)
   }, [library]);
   useEffect(() => { loadSaved().catch(() => {}); }, [loadSaved, viewing]);
@@ -270,6 +281,21 @@ export default function ArchivesSection({ library, storage, project = null, onPr
           ))}
         </details>
       )}
+      {withdrawnCopies.length > 0 && (
+        <details data-testid="withdrawn-index-entries" style={{ ...small, marginTop: 6 }}>
+          <summary style={{ cursor: "pointer" }}>Withdrawn index entries ({withdrawnCopies.length})</summary>
+          {withdrawnCopies.map((w) => (
+            <div key={w.copy.id} data-testid="withdrawn-index-entry" style={{ margin: "3px 0" }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <span style={{ color: C.ink }}>{w.name}</span><span>{w.record.kind}{w.record.event ? ` · ${String(w.record.event.asWritten || "")}` : ""}{w.reason ? ` · withdrawn: ${w.reason}` : " · withdrawn"}{w.at ? ` (${String(w.at).slice(0, 10)})` : ""}</span>
+                {restoring !== w.copy.id && <button style={mini} onClick={() => setRestoring(w.copy.id)}>Restore…</button>}
+              </div>
+              {restoring === w.copy.id && <RestoreAsk library={library} project={project} onProjectChange={onProjectChange} recordId={w.record.id} name={`index entry of ${w.name}`}
+                onDone={async (m) => { setRestoring(null); setMessage(m); await loadSaved(); onSaved?.(); }} onCancel={() => setRestoring(null)} />}
+            </div>
+          ))}
+        </details>
+      )}
       {(indexCopies > 0 || check) && (
         <div data-testid="index-check" style={{ ...small, marginTop: 6 }}>
           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -304,7 +330,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
                     {c.withdrawn && !c.asking && <button style={mini} onClick={() => markGone(c, { asking: "restore" })}>Restore…</button>}
                   </div>
                   {c.asking === "withdraw" && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={c.recordId} defaultReason="no longer in the Archives index"
-                    onDone={async () => { markGone(c, { asking: null, withdrawn: true }); setMessage(`Withdrawn: ${c.entry.name}'s index entry (no longer in the Archives index). Restore… here brings it back.`); await loadSaved(); onSaved?.(); }} onCancel={() => markGone(c, { asking: null })} />}
+                    onDone={async () => { markGone(c, { asking: null, withdrawn: true }); setMessage(`Withdrawn: ${c.entry.name}'s index entry (no longer in the Archives index). It is listed under Withdrawn index entries, with Restore….`); await loadSaved(); onSaved?.(); }} onCancel={() => markGone(c, { asking: null })} />}
                   {c.asking === "restore" && <RestoreAsk library={library} project={project} onProjectChange={onProjectChange} recordId={c.recordId} name={`index entry of ${c.entry.name}`}
                     onDone={async (m) => { markGone(c, { asking: null, withdrawn: false }); setMessage(m); await loadSaved(); onSaved?.(); }} onCancel={() => markGone(c, { asking: null })} />}
                 </div>

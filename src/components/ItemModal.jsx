@@ -1,7 +1,7 @@
 import React, { useState, useEffect, Suspense, lazy } from "react";
 import { Modal } from "./Modal.jsx";
 import { C, btnStyle, hexA, ITEM_COLORS, EVENT_TYPES, eventType } from "../theme.js";
-import { MONTH_NAMES, checkFactDate, factDateFields, formatFactDate, factDateOf, rangeEnd, rangeEndFields, formatRange, checkRange } from "../models/factDate.js";
+import { MONTH_NAMES, QUALIFIERS, qualifierOf, checkFactDate, factDateFields, formatFactDate, factDateOf, rangeEnd, rangeEndFields, formatRange, checkRange } from "../models/factDate.js";
 import { likelyCalendar } from "../evidence/domain/calendar.js";
 
 /* Metadata per timeline-item kind. `point` items live at a single year;
@@ -58,6 +58,7 @@ function initForm(kind, item) {
     place: item?.place ?? "",
     chip: item?.chip ?? "",
     ...(() => { const d = factDateOf(item); return { month: d.month ? String(d.month) : "", day: d.day ? String(d.day) : "", calendar: d.calendar ?? "" }; })(),
+    ...(() => { const q = qualifierOf(item); return { qualifier: q?.qualifier ?? "", yearTo: q?.yearTo != null ? String(q.yearTo) : "" }; })(),
     ...endForm(item, "start"), ...endForm(item, "end"),
   };
 }
@@ -73,13 +74,23 @@ const formEnd = (form, which) => ({ year: form[which], month: form[`${which}Mont
  * Day, month, year and (with a month) calendar fields, with a preview of the date or a hint. `prefix` names the
  * fields for screen readers ("From" → "From day"); `onChange` gets { year, month, day, calendar } patches.
  */
-function DateRow({ prefix = "", value, onChange, yearPlaceholder, hint }) {
+function DateRow({ prefix = "", value, onChange, yearPlaceholder, hint, qualified = false }) {
   const name = (n) => (prefix ? `${prefix} ${n.toLowerCase()}` : n);
-  const checked = value.month ? checkFactDate({ ...value, calendar: value.calendar || null }) : null;
+  const checked = value.month || (qualified && value.qualifier) ? checkFactDate({ ...value, calendar: value.calendar || null }) : null;
   return (
     <>
       {prefix && <div style={{ ...labelStyle, color: C.ink, marginTop: 12, marginBottom: -4 }}>{prefix}</div>}
       <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+        {qualified && (
+          <div>
+            <label style={labelStyle}>Date is</label>
+            <select aria-label="Date is" value={value.qualifier || ""} onChange={(e) => onChange({ qualifier: e.target.value })} style={{ ...fieldStyle, width: 112 }}
+              title="As GEDCOM's ABT, BEF, AFT, BET … AND, EST and CAL">
+              <option value="">exact</option>
+              {QUALIFIERS.map((q) => <option key={q} value={q}>{q}</option>)}
+            </select>
+          </div>
+        )}
         <div>
           <label style={labelStyle}>Day</label>
           <input aria-label={name("Day")} value={value.day} onChange={(e) => onChange({ day: e.target.value })} placeholder="12" style={{ ...fieldStyle, width: 56 }} />
@@ -95,6 +106,12 @@ function DateRow({ prefix = "", value, onChange, yearPlaceholder, hint }) {
           <label style={labelStyle}>Year</label>
           <input aria-label={name("Year")} value={value.year} onChange={(e) => onChange({ year: e.target.value })} placeholder={yearPlaceholder} style={{ ...fieldStyle, width: 90 }} />
         </div>
+        {qualified && value.qualifier === "between" && (
+          <div>
+            <label style={labelStyle}>and year</label>
+            <input aria-label="And year" value={value.yearTo} onChange={(e) => onChange({ yearTo: e.target.value })} placeholder="1855" style={{ ...fieldStyle, width: 90 }} />
+          </div>
+        )}
         {value.month && (
           <div>
             <label style={labelStyle}>Calendar</label>
@@ -175,9 +192,9 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     // a date with an optional day and month, in the calendar it was written in
     let date = null;
     if (DATED.has(kind)) {
-      if (meta2.fact && !String(form.year).trim()) date = { year: null };             // a birth or death may have no year yet
+      if (meta2.fact && !String(form.year).trim()) date = { year: null, qualifier: undefined, yearTo: undefined }; // a birth or death may have no year yet
       else {
-        const c = checkFactDate({ year: form.year, month: form.month, day: form.day, calendar: form.calendar || null });
+        const c = checkFactDate({ year: form.year, month: form.month, day: form.day, calendar: form.calendar || null, qualifier: form.qualifier || null, yearTo: form.yearTo });
         if (!c.ok) { setDateError(c.error); return; }
         date = factDateFields(c.value);
       }
@@ -307,7 +324,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       {meta.point ? (
         <>
           {DATED.has(kind) ? (
-            <DateRow value={{ year: form.year, month: form.month, day: form.day, calendar: form.calendar }} onChange={set} yearPlaceholder="1893"
+            <DateRow value={{ year: form.year, month: form.month, day: form.day, calendar: form.calendar, qualifier: form.qualifier, yearTo: form.yearTo }} onChange={set} yearPlaceholder="1893" qualified
               hint={dateError ? null : "Day and month are optional; the timeline places the fact by its year."} />
           ) : (
             <div>

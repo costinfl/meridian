@@ -215,7 +215,7 @@ describe("withdraw an entry no longer in the index (PR #47 review, b)", () => {
     let gone = await check();
     fireEvent.click(within(gone).getByRole("button", { name: "Withdraw it…" }));
     fireEvent.click(await within(gone).findByRole("button", { name: "Withdraw" }));
-    await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("Withdrawn: Ion Hariton's index entry (no longer in the Archives index). Restore… here brings it back."));
+    await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("Withdrawn: Ion Hariton's index entry (no longer in the Archives index). It is listed under Withdrawn index entries, with Restore…."));
     expect(screen.getByTestId("index-check-gone").textContent).toMatch(/is no longer in the index; withdrawn\.Restore…$/);
     const death = s.saved.find((x) => x.entry.event === "deces");
     expect(await recordsOfPage(s.library, death.pageId)).toEqual([]);

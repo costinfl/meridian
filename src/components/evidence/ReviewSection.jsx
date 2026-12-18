@@ -103,7 +103,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
                 {!skipped.includes(r.id) && asking !== r.id && <button style={mini} onClick={() => skip(r.id)}>Skip for now</button>}
                 {withdrawing !== r.id && asking !== r.id && <button style={mini} onClick={() => setWithdrawing(r.id)} title="A record read by mistake or read twice: kept in the history, no longer shown">Withdraw…</button>}
               </div>
-              {withdrawing === r.id && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={r.id}
+              {withdrawing === r.id && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={r.id} listedUnder={isIndexCopy(r.copy) ? "Withdrawn index entries in Archives indexes" : undefined}
                 onDone={async (msg) => { setWithdrawing(null); await load(); setMessage(msg); }} onCancel={() => setWithdrawing(null)} />}
               {asking === r.id && (
                 // confirming here decides without the page: say what, and ask first

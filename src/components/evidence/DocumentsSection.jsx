@@ -263,7 +263,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); }}>
       <div style={{ font: "700 12.5px Archivo, sans-serif", color: C.ink, marginBottom: 4 }}>Documents</div>
       <div style={small}>
-        Register your scans and documents (PDF, DOCX, JPG, PNG), then read their text. Reading uses the text inside the file when
+        Register your scans and documents (PDF, DOCX, JPG, PNG, TIFF), then read their text. Reading uses the text inside the file when
         it is good, and OCR otherwise. Nothing is uploaded: it all happens in this browser.
       </div>
 

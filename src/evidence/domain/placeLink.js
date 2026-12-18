@@ -8,6 +8,7 @@ export const isPlaceProperty = (property) => PLACE_PROPERTIES.includes(property)
 export const linkedPlaceId = (a) => (a && isPlaceProperty(a.property) && typeof a.normalizedValue?.placeId === "string" ? a.normalizedValue.placeId : null);
 
 // words before a place name in registers and addresses, dropped when looking a name up ("com. Săhăteni", "Județul Dolj")
-const PLACE_WORDS = /^(com(una)?|jud(etul)?|judet|oras(ul)?|municipiul|mun|satul|sat|targul|targ|parohia|plasa|plaiul|catunul|catun|cartierul|mahalaua)\s+/;
+export const PLACE_KIND_WORDS = ["com", "comuna", "jud", "judetul", "judet", "oras", "orasul", "municipiul", "mun", "satul", "sat", "targul", "targ", "parohia", "plasa", "plaiul", "catunul", "catun", "cartierul", "mahalaua"];
+const PLACE_WORDS = new RegExp(`^(${PLACE_KIND_WORDS.join("|")})\\s+`);
 /** A folded place key without its leading kind words ("judetul dolj" → "dolj"); twice, for "com. sat X". */
 export const placeNameCore = (key) => { let k = String(key ?? ""); for (let i = 0; i < 2; i++) k = k.replace(PLACE_WORDS, ""); return k.trim(); };

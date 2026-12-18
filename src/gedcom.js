@@ -1,6 +1,6 @@
 import { createEvent, createPeriod, createGroup, createSource } from "./models/project.js";
 import { createFamily, derivePeopleFromFamilies } from "./models/families.js";
-import { factDateOf, checkFactDate, factDateFields, rangeEnd, rangeEndFields, formatRange } from "./models/factDate.js";
+import { factDateOf, checkFactDate, factDateFields, rangeEnd, rangeEndFields, formatRange, qualifierOf } from "./models/factDate.js";
 import { likelyCalendar } from "./evidence/domain/calendar.js";
 
 const GED_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -11,6 +11,14 @@ const GED_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP
  * guess Julian on import (before the 1919 switch), so Meridian's own files read back unchanged.
  */
 export function gedcomDate(fact) {
+  const q = qualifierOf(fact), body = exactGedcomDate(fact);
+  if (!q) return body;
+  return q.qualifier === "between" ? `BET ${body} AND ${q.yearTo}` : `${GED_QUALIFIER[q.qualifier]} ${body}`;
+}
+const GED_QUALIFIER = { about: "ABT", before: "BEF", after: "AFT", estimated: "EST", calculated: "CAL" };
+const QUALIFIER_OF = { ABT: "about", BEF: "before", AFT: "after", EST: "estimated", CAL: "calculated" };
+
+function exactGedcomDate(fact) {
   const d = factDateOf(fact);
   if (!d.month) return String(d.year);
   const body = `${d.day ? d.day + " " : ""}${GED_MONTHS[d.month - 1]} ${d.year}`;
@@ -20,12 +28,29 @@ export function gedcomDate(fact) {
 
 /**
  * Read a GEDCOM DATE value. A plain "[@#DJULIAN@|@#DGREGORIAN@] [day] [MON] year" keeps its day,
- * month and calendar; anything else (ranges, ABT, BEF…) keeps the year only, as before.
+ * month and calendar; ABT, BEF, AFT, EST, CAL and BET … AND … keep that first date with its qualifier (and yearTo);
+ * anything else (FROM … TO, phrases) keeps the year only, as before.
  * Without an escape the calendar is guessed as the editor does (PR #23 review, a): Julian before the 1919 switch,
  * Gregorian after, since other programs often leave Julian dates unmarked. An impossible day keeps the year only.
  */
 export function parseGedcomDate(val) {
-  const text = String(val ?? "").trim();
+  const text = String(val ?? "").trim().replace(/\s+/g, " ");
+  // ABT / BEF / AFT / EST / CAL and BET … AND … (small fixes round, F4): the first date as below, with its qualifier
+  const between = text.match(/^BET (.+) AND (.+)$/i);
+  if (between) {
+    const a = exactGedcomParse(between[1]), b = exactGedcomParse(between[2]);
+    if (a.year != null && b.year != null && b.year >= a.year) return { ...a, qualifier: "between", yearTo: b.year };
+    return a.year != null ? a : yearOnly(text);
+  }
+  const q = text.match(/^(ABT|BEF|AFT|EST|CAL)\.? (.+)$/i);
+  if (q) {
+    const a = exactGedcomParse(q[2]);
+    return a.year != null ? { ...a, qualifier: QUALIFIER_OF[q[1].toUpperCase()] } : yearOnly(text);
+  }
+  return exactGedcomParse(text);
+}
+
+function exactGedcomParse(text) {
   const m = text.match(/^(?:@#D(JULIAN|GREGORIAN)@\s*)?(?:(\d{1,2})\s+)?(?:([A-Za-z]{3})\s+)?(\d{3,4})$/);
   if (m) {
     const month = m[3] ? GED_MONTHS.indexOf(m[3].toUpperCase()) + 1 : 0;

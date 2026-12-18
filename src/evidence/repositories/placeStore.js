@@ -2,6 +2,7 @@ import { newId, nowIso } from "../ids.js";
 import { EvidenceError, invalid, notFound, pick, requireOneOf, requireString } from "../domain/errors.js";
 import { dayRangeOf, intervalOf, intervalsOverlap, validDuring } from "../domain/validity.js";
 import { searchKey } from "../domain/normalize.js";
+import { PLACE_KIND_WORDS } from "../domain/placeLink.js";
 import { hasOldScript } from "../domain/transliterate.js";
 
 export const PLACE_KINDS = ["settlement", "parish", "commune", "district", "county", "region", "country", "other"];
@@ -105,8 +106,14 @@ export function createPlaceStore(storage) {
       return (await this.namesAt(placeId, when, opts))[0] ?? null;
     },
     /** Places that carried this name (accent- and case-insensitive) at any time, or at `when` if given. */
+    // also the names written with a kind word before it ("Județul Dolj" for "Dolj"; small fixes, 2026-12-18), after
+    // the exact ones
     async findByName(text, when) {
-      const hits = await storage.dbGetAllByIndex(NAMES, "byNameKey", searchKey(text));
+      const key = searchKey(text);
+      const hits = await storage.dbGetAllByIndex(NAMES, "byNameKey", key);
+      if (key && !PLACE_KIND_WORDS.some((w) => key.startsWith(`${w} `))) {
+        for (const w of PLACE_KIND_WORDS) hits.push(...await storage.dbGetAllByIndex(NAMES, "byNameKey", `${w} ${key}`));
+      }
       const range = when == null ? null : dayRangeOf(when);
       const ids = [...new Set(hits.filter((n) => !range || validDuring(n, range)).map((n) => n.placeId))];
       return (await Promise.all(ids.map((id) => storage.dbGet(PLACES, id)))).filter(Boolean);

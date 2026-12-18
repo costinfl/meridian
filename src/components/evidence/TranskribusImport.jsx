@@ -54,7 +54,7 @@ export default function TranskribusImport({ library, copies, disabled, onDone })
   };
 
   const nTicked = state ? Object.values(state.ticked).filter(Boolean).length : 0;
-  const multiPage = (copies ?? []).filter((c) => !/\.(png|jpe?g|tiff?|webp|gif|bmp)$/i.test(c.fileName));
+  const multiPage = (copies ?? []).filter((c) => !/\.(png|jpe?g|tiff?|webp|gif|bmp)$/i.test(c.fileName) || (c.pageCount ?? 1) > 1);   // a multi-page TIFF too
 
   return (
     <>

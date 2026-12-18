@@ -28,7 +28,8 @@ export function effectLines(fx) {
 /**
  * @param {{ library, project?, onProjectChange?, recordId, onDone: (message) => void, onCancel: () => void }} props
  */
-export default function WithdrawAsk({ library, project = null, onProjectChange = null, recordId, onDone, onCancel, defaultReason = "" }) {
+// listedUnder: where it can be restored (an Archives index entry: "Withdrawn index entries in Archives indexes")
+export default function WithdrawAsk({ library, project = null, onProjectChange = null, recordId, onDone, onCancel, defaultReason = "", listedUnder = "Withdrawn on its page" }) {
   const [fx, setFx] = useState(null);
   const preset = WITHDRAWAL_REASONS.includes(defaultReason) ? defaultReason : defaultReason ? "other" : "";
   const [choice, setChoice] = useState(preset);       // "", one of WITHDRAWAL_REASONS, or "other"
@@ -46,7 +47,7 @@ export default function WithdrawAsk({ library, project = null, onProjectChange =
       const reason = choice === "other" ? typed.trim() : choice;
       const { project: next } = await withdrawRecord({ library, project, recordId, reason });
       if (next && next !== project) await onProjectChange?.(() => next);   // the app's updateProject takes a function
-      onDone(`Withdrawn: ${fx.label}. It is listed under Withdrawn on its page, where it can be restored.`);
+      onDone(`Withdrawn: ${fx.label}. It is listed under ${listedUnder}, where it can be restored.`);
     } catch (e) { setError(`Not withdrawn: ${e.message}`); setBusy(false); }
   };
   return (

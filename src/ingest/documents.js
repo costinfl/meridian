@@ -9,6 +9,8 @@ import { readFolderFile } from "./folder.js";
  *   engines.renderPdfPage(page, scale) -> { bytes, mimeType, width, height }   (browser only)
  *   engines.docxText(bytes)           -> string
  *   engines.imageSize(bytes, mime)    -> { width, height }
+ *   engines.tiffInfo(bytes)           -> [{ width, height }] per page of a TIFF
+ *   engines.tiffPage(bytes, i, max)   -> { bytes, mimeType, width, height } (a TIFF page rendered; browser only)
  *
  * openDocument(...) returns:
  *   { kind, pageCount, pageInfo(i), pageText(i), pageImage(i, maxSide), close() }
@@ -108,11 +110,25 @@ async function openImage(bytes, mimeType, engines) {
   };
 }
 
+// a TIFF (small fixes, 2026-12-18): one page per image in the file; each rendered, since browsers cannot show TIFF
+async function openTiff(bytes, engines) {
+  let pages;
+  try { pages = await engines.tiffInfo(bytes); } catch (e) { throw new Error(`The TIFF file could not be read (${e.message}); convert it to PNG, JPEG or PDF`); }
+  return {
+    kind: "image", pageCount: pages.length,
+    async pageInfo(i) { return { width: pages[i].width, height: pages[i].height, rotation: 0 }; },
+    async pageText() { return null; },
+    async pageImage(i, maxSide = 2000) { return engines.tiffPage ? engines.tiffPage(bytes, i, maxSide) : null; },
+    async close() {},
+  };
+}
+
 export async function openDocument({ fileName, bytes, engines }) {
   const type = classifyFile(fileName);
   if (!type.supported) throw new Error(type.reason);
   if (type.kind === "pdf") return openPdf(bytes, engines);
   if (type.kind === "docx") return openDocx(bytes, engines);
+  if (type.mimeType === "image/tiff" && engines.tiffInfo) return openTiff(bytes, engines);
   return openImage(bytes, type.mimeType, engines);
 }
 
