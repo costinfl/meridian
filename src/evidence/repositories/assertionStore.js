@@ -10,6 +10,7 @@ export const VALUE_PROPERTIES = [
   "birth.date", "birth.place", "death.date", "death.place", "event.date", "event.place",
   "withdrawn",                 // a record withdrawn ({ withdrawn, reason }) or restored; see src/evidence/withdrawal.js
   "noteOn", "noteSubjectOf",   // a stamp or margin note: its entry ({ recordId }) and who it is about ({ personaId }); see src/evidence/notes.js
+  "indexEntryOf",              // an Archives index record's scan: the record read from the register page ({ recordId }); see src/evidence/indexScans.js
 ];
 export const RELATION_PROPERTIES = ["childOf", "parentOf", "spouseOf", "godparentOf", "witnessFor", "informantFor"];
 const DATE_PROPERTIES = new Set(["birth.date", "death.date", "event.date"]);

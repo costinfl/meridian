@@ -54,6 +54,8 @@ export function personaProfiles(snapshot) {
     if (!part) continue;
     const e0 = part.record.earliestDay, e1 = part.record.latestDay;
     const recAssertions = ctx.assertionsBySubject.get(rec.id) ?? [];
+    // an Archives index record linked to its scan (indexEntryOf, Archives indexes part B): read with the scan's record
+    const scanA = recAssertions.find((a) => a.property === "indexEntryOf" && a.status === "confirmed" && a.normalizedValue?.recordId);
     const recProposed = recAssertions.some((a) => a.status === "proposed" && (a.property === "event.date" || a.property === "event.place"));
     const personas = ctx.personasByRecord.get(rec.id) ?? [];
     const base = new Map();
@@ -93,7 +95,7 @@ export function personaProfiles(snapshot) {
         id: p.id, recordId: rec.id, kind: rec.kind, role: p.role, nameAsWritten: p.nameAsWritten, name, occupations: occupation ? [occupation] : [],
         given: n.given, surnames: n.surnames, tokens: n.tokens, sex, birth, death, alive,
         placeId: part.record.placeId ?? null, placeIds: [...new Set([part.record.placeId, linkedPlaceId(pick("residence")), linkedPlaceId(pick("birth.place"))].filter(Boolean))], places, usesProposed: proposed, relatives: [], others: personas.filter((x) => x.id !== p.id).map((x) => x.id),
-        _as: as,
+        _as: as, _scan: scanA?.normalizedValue.recordId ?? null,
       });
     }
     // relatives inside the record: relation assertions first, then the usual roles
@@ -136,7 +138,8 @@ export function personaProfiles(snapshot) {
     }
   }
   borrowFromEntries(out);
-  for (const prof of out.values()) delete prof._as;
+  borrowFromScans(out);
+  for (const prof of out.values()) { delete prof._as; delete prof._scan; }
   return out;
 }
 
@@ -151,23 +154,46 @@ function borrowFromEntries(out) {
     const entry = link ? out.get(link.normalizedValue.personaId) : null;
     if (!entry || entry.recordId === prof.recordId) continue;
     prof.noteOf = entry.id;
-    if (entry.birth) {
-      if (!prof.birth) prof.birth = entry.birth;
-      else {
-        const lo = Math.max(prof.birth[0], entry.birth[0]), hi = Math.min(prof.birth[1], entry.birth[1]);
-        prof.birth = lo <= hi ? [lo, hi] : (entry.birth[1] - entry.birth[0] < prof.birth[1] - prof.birth[0] ? entry.birth : prof.birth);
-      }
-    }
-    for (const r of entry.relatives) {
-      if (!["father", "mother", "parent", "spouse"].includes(r.relation)) continue;
-      if (!prof.relatives.some((x) => x.personaId === r.personaId || (x.relation === r.relation && r.relation !== "spouse"))) prof.relatives.push({ ...r, fromEntry: true });
-    }
-    if (!prof.sex && entry.sex) prof.sex = entry.sex;
-    if (!prof.surnames.length && entry.surnames.length) { prof.surnames = [...entry.surnames]; prof.surnameFrom = "entry"; prof.surnameDm = entry.surnameDm; }
-    prof.places = [...new Set([...prof.places, ...entry.places])];
-    prof.placeIds = [...new Set([...prof.placeIds, ...entry.placeIds])];
-    if (entry.usesProposed) prof.usesProposed = true;
+    borrow(prof, entry);
   }
+}
+
+const SCAN_ROLES = { child: ["child"], deceased: ["deceased"], subject: ["groom", "bride", "subject", "head"] };
+/**
+ * An Archives index record linked to its scan (Archives indexes, part B): the index's person is compared with what
+ * the record read from the scan says too, as a note with its entry: the person of that record in the same role (the
+ * child of a birth, the deceased of a death; for a marriage, the groom or bride whose name is closest).
+ */
+function borrowFromScans(out) {
+  for (const prof of out.values()) {
+    if (!prof._scan || prof._scan === prof.recordId) continue;
+    const roles = SCAN_ROLES[prof.role] ?? [];
+    const shared = (x) => x.tokens.filter((t) => prof.tokens.includes(t)).length;
+    const options = [...out.values()].filter((x) => x.recordId === prof._scan && roles.includes(x.role)).sort((a, b) => shared(b) - shared(a));
+    const scan = options[0];
+    if (!scan) continue;
+    prof.scanOf = scan.id;
+    borrow(prof, scan);
+  }
+}
+
+function borrow(prof, entry) {
+  if (entry.birth) {
+    if (!prof.birth) prof.birth = entry.birth;
+    else {
+      const lo = Math.max(prof.birth[0], entry.birth[0]), hi = Math.min(prof.birth[1], entry.birth[1]);
+      prof.birth = lo <= hi ? [lo, hi] : (entry.birth[1] - entry.birth[0] < prof.birth[1] - prof.birth[0] ? entry.birth : prof.birth);
+    }
+  }
+  for (const r of entry.relatives) {
+    if (!["father", "mother", "parent", "spouse"].includes(r.relation)) continue;
+    if (!prof.relatives.some((x) => x.personaId === r.personaId || (x.relation === r.relation && r.relation !== "spouse"))) prof.relatives.push({ ...r, fromEntry: true });
+  }
+  if (!prof.sex && entry.sex) prof.sex = entry.sex;
+  if (!prof.surnames.length && entry.surnames.length) { prof.surnames = [...entry.surnames]; prof.surnameFrom = "entry"; prof.surnameDm = entry.surnameDm; }
+  prof.places = [...new Set([...prof.places, ...entry.places])];
+  prof.placeIds = [...new Set([...prof.placeIds, ...entry.placeIds])];
+  if (entry.usesProposed) prof.usesProposed = true;
 }
 
 /**

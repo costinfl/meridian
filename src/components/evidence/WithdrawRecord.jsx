@@ -19,6 +19,7 @@ export function effectLines(fx) {
   }
   for (const f of fx.facts) lines.push(`Detaches it from ${f.label} (the fact stays).`);
   for (const n of fx.notes) lines.push(n.role === "note" ? `Ends the link of the note ${n.label} to this entry.` : `Ends its link, as a note, to the entry ${n.label}.`);
+  for (const x of fx.scans ?? []) lines.push(x.role === "scan" ? `Ends its link, as an Archives index entry, to its scan ${x.label}.` : `Ends the link of the Archives index entry ${x.label} to this record.`);
   const kept = [fx.confirmed && plural(fx.confirmed, "confirmed value", "confirmed values"), fx.proposed && plural(fx.proposed, "proposed value", "proposed values")].filter(Boolean);
   lines.push(kept.length ? `Its ${kept.join(" and ")} are kept in the history, not shown.` : "It is kept in the history, not shown.");
   return lines;
@@ -88,7 +89,7 @@ export function RestoreAsk({ library, project = null, onProjectChange = null, re
     try {
       const { project: next, brought } = await restoreRecord({ library, project, recordId, bringBack: [...keys] });
       if (next && next !== project) await onProjectChange?.(() => next);   // the app's updateProject takes a function
-      const parts = [brought.links && plural(brought.links, "link", "links"), brought.facts && plural(brought.facts, "attachment", "attachments"), brought.notes && plural(brought.notes, "note link", "note links")].filter(Boolean);
+      const parts = [brought.links && plural(brought.links, "link", "links"), brought.facts && plural(brought.facts, "attachment", "attachments"), brought.notes && plural(brought.notes, "note link", "note links"), brought.scans && plural(brought.scans, "scan link", "scan links")].filter(Boolean);
       onDone(parts.length ? `Restored: the ${name}, with ${parts.join(", ")} brought back.` : `Restored: the ${name}. Links and attachments it had are not restored; link or attach them again where needed.`);
     } catch (e) { setError(`Not restored: ${e.message}`); setBusy(false); }
   };
@@ -96,7 +97,7 @@ export function RestoreAsk({ library, project = null, onProjectChange = null, re
     let live = true;
     restorable({ library, project, recordId }).then((o) => {
       if (!live) return;
-      const items = [...o.links, ...o.facts, ...o.notes];
+      const items = [...o.links, ...o.facts, ...o.notes, ...(o.scans ?? [])];
       if (!items.length) { go(new Set()); return; }
       setTicked(new Set(items.map((x) => x.key)));
       setOffer({ ...o, items });

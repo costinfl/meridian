@@ -141,7 +141,7 @@ describe("withdrawRecord: what it ends, shown first", () => {
     expect((await restorable({ library, project: null, recordId: item.record.id })).notes).toHaveLength(1);
     // the waiting match left ended (unticked)
     const { project: back, brought } = await restoreRecord({ library, project: next, recordId: item.record.id, bringBack: [offer.links[0].key, offer.facts[0].key, offer.notes[0].key] });
-    expect(brought).toEqual({ links: 1, facts: 1, notes: 1 });
+    expect(brought).toEqual({ links: 1, facts: 1, notes: 1, scans: 0 });
     const personaIds = new Set(item.personas.map((p) => p.persona.id));
     expect(currentLinks(back).filter((l) => personaIds.has(l.personaId)).map((l) => [l.personId, l.status, l.rationale]).sort()).toEqual([["p1", "accepted", "Record restored"], ["p2", "rejected", "Record withdrawn"]]);
     const death = back.people.find((p) => p.id === p1.id).death;

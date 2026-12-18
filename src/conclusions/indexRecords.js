@@ -151,7 +151,7 @@ export async function saveIndexEntries({ library, storage, project = null, entri
       });
       copies.set(fileName, copy);
       const { page, wholePageRegion } = await library.pages.addPage({ copyId: copy.id, pageIndex: 0, label: entry.page ? `register page ${entry.page}` : "index entry", width: 1, height: 1 });
-      const run = await library.runs.startRun({ processor: "import", processorVersion: "idx-finder-1", parameters: { registerId: entry.registerId, entry: entryKey(entry), generatedAt } });
+      const run = await library.runs.startRun({ processor: "import", processorVersion: "idx-finder-1", parameters: { registerId: entry.registerId, entry: entryKey(entry), act: entry.act ?? "", image: entry.image ?? "", generatedAt } });
       try {
         const { kind, role } = recordKindOf(entry);
         const date = dateOf(entry);
@@ -172,9 +172,9 @@ export async function saveIndexEntries({ library, storage, project = null, entri
         throw e;
       }
     }
-    if (linkTo && next && result.personaId && !currentLinkFor(next, linkTo, result.personaId)) {
-      next = addLink(next, { personId: linkTo, personaId: result.personaId, method: INDEX_LINK_METHOD, rationale: "Saved from the Archives index for this person" }).project;
-      linked += 1;
+    if (linkTo && next && result.personaId) {
+      const after = proposeIndexLink(next, linkTo, result.personaId);
+      if (after !== next) { next = after; linked += 1; }
     }
     saved.push(result);
   }
@@ -182,3 +182,24 @@ export async function saveIndexEntries({ library, storage, project = null, entri
 }
 
 const fuzzyOf = (d) => fuzzyDate({ asWritten: d.asWritten, year: d.year, month: d.month, day: d.day, calendar: d.calendar });
+
+/** The candidate link of a saved entry's persona to a tree person (unchanged project when there is a link already). */
+export function proposeIndexLink(project, personId, personaId) {
+  if (currentLinkFor(project, personId, personaId)) return project;
+  return addLink(project, { personId, personaId, method: INDEX_LINK_METHOD, rationale: "Saved from the Archives index for this person" }).project;
+}
+
+/**
+ * Matches → Search the Archives indexes: who was searched, as they were then (PR #45 review, a). Kept on the project:
+ * project.archivesSearch = { at, searched: { personId: searchPrint } }. Not a decision about evidence: it only says
+ * which people the next run can skip.
+ */
+export function indexSearchState(project) {
+  return { at: project?.archivesSearch?.at ?? null, searched: project?.archivesSearch?.searched ?? {} };
+}
+export function recordIndexSearch(project, prints, at = new Date().toISOString()) {
+  return { ...project, archivesSearch: { at, searched: { ...indexSearchState(project).searched, ...prints } } };
+}
+export function forgetIndexSearch(project) {
+  return { ...project, archivesSearch: { at: indexSearchState(project).at, searched: {} } };
+}

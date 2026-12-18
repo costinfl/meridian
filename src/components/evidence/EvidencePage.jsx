@@ -153,8 +153,8 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
       <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "14px 18px" }}>
         {section === "search" && library && <SearchSection library={library} project={project} onOpen={openHit} />}
         {section === "archives" && library && <ArchivesSection key={archivesAt.nonce ?? "a"} library={library} storage={storage} project={project} onProjectChange={onProjectChange}
-          personId={archivesAt.personId} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} />}
-        {section === "matches" && library && <MatchesSection library={library} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
+          personId={archivesAt.personId} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
+        {section === "matches" && library && <MatchesSection library={library} storage={storage} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
         {section === "people" && library && <PeopleSection library={library} project={project} onOpen={openRecord} />}
         {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} onBack={placesFocus ? onClose : null} />}
         {section === "review" && library && <ReviewSection library={library} onOpen={openRecord} onCount={setToReview} project={project} onProjectChange={onProjectChange} />}

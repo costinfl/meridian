@@ -13,6 +13,7 @@ import { DEFAULT_WEIGHTS, DEFAULT_THRESHOLD } from "../../resolve/score.js";
 import { displayName } from "../../models/project.js";
 import { HitCrop } from "./SearchSection.jsx";
 import LatinHint from "./LatinHint.jsx";
+import IndexMatches from "./IndexMatches.jsx";
 import { noteFactOffers, addNoteFact, skipNoteFact } from "../../conclusions/noteFacts.js";
 import { personRecordsFor } from "../../conclusions/personRecords.js";
 import { addRecordFact, applyRecordFact, undoRecordFact } from "../../conclusions/recordFacts.js";
@@ -121,7 +122,7 @@ function PersonPicker({ people, label, onPick, exclude }) {
 }
 
 /** @param {{ library, project, onProjectChange: (updater) => void, onOpen?: (record) => void }} props */
-export default function MatchesSection({ library, project, onProjectChange, onOpen }) {
+export default function MatchesSection({ library, storage = null, project, onProjectChange, onOpen, idx = null }) {
   const [snapshot, setSnapshot] = useState(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -283,6 +284,7 @@ export default function MatchesSection({ library, project, onProjectChange, onOp
         <span role="status" data-testid="matches-status" style={small}>{busy || message || (last ? `Last run ${when(last.at)}: ${last.counts.proposed} proposed, ${last.counts.groups} groups (${last.scope === "all" ? "everything" : "changes only"}).` : "Not run yet.")}</span>
       </div>
       {error && <div role="alert" style={{ ...small, color: C.focus }}>{error}</div>}
+      {storage && <IndexMatches library={library} storage={storage} project={project} onProjectChange={onProjectChange} snapshot={snapshot} profiles={profiles} idx={idx} onSaved={() => reload().catch(() => {})} />}
       <Calibration project={project} onProjectChange={onProjectChange} />
 
       {suggest.length > 0 && (
