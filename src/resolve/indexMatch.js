@@ -8,7 +8,7 @@ import { variantKeys } from "./blocking.js";
 import { scorePair, DEFAULT_WEIGHTS, DEFAULT_THRESHOLD, MAX_CANDIDATES_PER_PERSONA } from "./score.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
 import { dmCodesOfName, nameTokens } from "../evidence/domain/normalize.js";
-import { withoutTitles, isGivenName, sexOfGivenNames } from "./givenNames.js";
+import { withoutTitles, givenNameBook } from "./givenNames.js";
 
 /** The most tree people one search covers (each is one name search on the index). */
 export const MAX_PEOPLE = 50;
@@ -31,7 +31,8 @@ export function entryDays(entry) {
  * death row the death (within days); a marriage row says they were alive and of age. The sex from the given names
  * when they are known (src/resolve/givenNames.js); no relatives (the indexes name one person per row).
  */
-export function entryProfile(entry, id = "idx") {
+export function entryProfile(entry, id = "idx", book = givenNameBook()) {
+  const isGivenName = book.isGivenName;
   // titles are not names ("Locotenent Anastase Ionescu"); a name printed surname first ("Hariton Gheorghe") is read
   // given names first when its last word is a known given name and its first is not (polish, 2026-12-18)
   let words = withoutTitles(nameTokens(String(entry.name ?? "").replace(/\([^)]*\)/g, " ")));
@@ -51,7 +52,7 @@ export function entryProfile(entry, id = "idx") {
   return {
     id, recordId: id, kind: entry.kind, role, name: entry.name, nameAsWritten: entry.name, occupations: [],
     given: n.given, surnames: n.surnames, tokens: n.tokens, dm: dmOf(n.tokens), surnameDm: dmOf(n.surnames),
-    sex: sexOfGivenNames(n.tokens), birth, death, alive, placeId: null, placeIds: [], places: [entry.place].filter(Boolean),
+    sex: book.sexOf(n.tokens), birth, death, alive, placeId: null, placeIds: [], places: [entry.place].filter(Boolean),
     relatives: [], others: [], usesProposed: true,
   };
 }
@@ -113,14 +114,16 @@ export function marriageYears(person, families = []) {
  * Score index rows found for tree people.
  * @param {object} input
  *   found: [{ personId, entries }], people, families, links, personaProfiles (Map, for the persons' known names),
- *   displayName, placeLinks, nameVariants, skip: Set of "personId|entryKey" (saved or "Not this one"), keyOf(entry)
+ *   displayName, placeLinks, nameVariants, skip: Set of "personId|entryKey" (saved or "Not this one"), keyOf(entry),
+ *   givenNames: your own [{ name, sex }] (Settings & tools)
  * @returns {[{ personId, entry, score, signals }]} best first, at most 3 per person, at or above the threshold
  */
 export function indexMatches({ found = [], people = [], families = [], links = [], personaProfiles = new Map(), displayName, placeLinks = {}, nameVariants = [],
-  skip = new Set(), keyOf = (e) => JSON.stringify(e), weights = DEFAULT_WEIGHTS, threshold = DEFAULT_THRESHOLD }) {
+  skip = new Set(), keyOf = (e) => JSON.stringify(e), givenNames = [], weights = DEFAULT_WEIGHTS, threshold = DEFAULT_THRESHOLD }) {
   const persons = personProfiles({ people, families, links, personaProfiles, displayName, placeLinks });
   const ctx = { persons, personas: new Map(), acceptedPersonOf: new Map(), variants: variantKeys(nameVariants) };
   const byId = new Map(people.map((p) => [p.id, p]));
+  const book = givenNameBook(givenNames);
   const out = [];
   for (const { personId, entries } of found) {
     const q = persons.get(personId);
@@ -129,7 +132,7 @@ export function indexMatches({ found = [], people = [], families = [], links = [
     const hits = [];
     for (const entry of entries ?? []) {
       if (skip.has(`${personId}|${keyOf(entry)}`)) continue;
-      const c = comparePair(entryProfile(entry), q, ctx);
+      const c = comparePair(entryProfile(entry, "idx", book), q, ctx);
       if (c.veto) continue;
       // a death before the person's birth year
       if (entry.kind === "d" && q.birthFrom === "stated" && q.birth && entryDays(entry)?.[1] < q.birth[0] - YEAR_DAYS) continue;

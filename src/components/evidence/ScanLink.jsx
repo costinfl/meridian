@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { linkIndexEntry, unlinkIndexEntry } from "../../evidence/index.js";
-import { scanAgreement, confirmFromScan } from "../../conclusions/indexScans.js";
+import { scanAgreement, confirmFromScan, correctFromScan } from "../../conclusions/indexScans.js";
 
 // An Archives index entry and its scan (Archives indexes, part B): on a page that is the scan an index record cites,
 // "Index entry: …: link it to a record on this page?"; once linked, the record says it is in the Archives index.
@@ -84,6 +84,15 @@ export function ScanAgreement({ library, indexRecordId, onDone, version = 0 }) {
     } catch (e) { await onDone(`Not confirmed: ${e.message}`); }
     setBusy(false);
   };
+  const correct = async (x) => {
+    setBusy(true);
+    try {
+      await correctFromScan({ library, indexRecordId, assertionId: x.assertion.id });
+      setState(await scanAgreement(library, indexRecordId));
+      await onDone(`The index entry's ${x.label} is now the scan's: ${x.scanValue} (the index's value is kept, superseded).`);
+    } catch (e) { await onDone(`Not changed: ${e.message}`); }
+    setBusy(false);
+  };
   return (
     <div data-testid="scan-agreement" style={{ ...small, color: C.ink, margin: "2px 0 4px" }}>
       {state.agree.length > 0 && (
@@ -93,7 +102,10 @@ export function ScanAgreement({ library, indexRecordId, onDone, version = 0 }) {
         </div>
       )}
       {state.differ.map((x) => (
-        <div key={x.assertion.id} data-testid="scan-differs">The scan says {x.label} <strong>{x.scanValue}</strong>; the index, <strong>{x.assertion.originalValue}</strong>: decide it on the entry.</div>
+        <div key={x.assertion.id} data-testid="scan-differs" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <span>The scan says {x.label} <strong>{x.scanValue}</strong>; the index, <strong>{x.assertion.originalValue}</strong>.</span>
+          <button style={mini} disabled={busy} aria-label={`Use the scan's ${x.label}`} onClick={() => correct(x)}>Use the scan's {x.label}</button>
+        </div>
       ))}
     </div>
   );

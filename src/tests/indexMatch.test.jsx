@@ -9,7 +9,9 @@ import { entryProfile, entryDays, indexMatches, peopleToSearch, searchYears, sea
 import { currentLinks } from "../conclusions/personaLinks.js";
 import { createProject, displayName } from "../models/project.js";
 import IndexMatches, { resetNotThis } from "../components/evidence/IndexMatches.jsx";
-import { sexOfGivenNames, withoutTitles, isGivenName } from "../resolve/givenNames.js";
+import { sexOfGivenNames, withoutTitles, isGivenName, givenNameBook } from "../resolve/givenNames.js";
+import { getOwnGivenNames, addOwnGivenName, removeOwnGivenName } from "../conclusions/givenNames.js";
+import GivenNames from "../components/evidence/GivenNames.jsx";
 import { idxFetch } from "./idxFixture.js";
 
 // Archives indexes, part B: Matches searches the index on demand for tree people (reviewer's choice, 2026-12-17)
@@ -178,5 +180,43 @@ describe("Matches → Search the Archives indexes", () => {
     show(s, idx);
     fireEvent.click(screen.getByRole("button", { name: /^Search the Archives indexes for/ }));
     await waitFor(() => expect(screen.getByTestId("index-matches-status").textContent).toMatch(/^The Archives index could not be reached/));
+  });
+});
+
+describe("your own given names (PR #46 review, a)", () => {
+  it("a name you add gives the row its sex, and yours wins over the lists", () => {
+    const book = givenNameBook([{ name: "Anadora", sex: "F" }, { name: "Stoica", sex: "M" }, { name: "Gheorghița", sex: "F" }]);
+    expect(book.sexOf(["anadora", "ionescu"])).toBe("F");
+    expect(book.sexOf(["gheorghita"])).toBe("F");
+    expect(book.isGivenName("stoica")).toBe(true);
+    expect(givenNameBook().known("Gheorghița").sex).toBe("both");
+    expect(givenNameBook().known("Ana").sex).toBe("F");
+    expect(entryProfile({ name: "Ionescu Anadora", kind: "b", sortDate: "1890" }, "idx", book)).toMatchObject({ given: ["anadora"], sex: "F" });
+    const row = { registerId: 9, name: "Anadora Ionescu", place: "Ploiești", event: "căsătorie", kind: "m", sortDate: "1908-01-31", date: "1908-01-31", act: "69", image: "x_0001" };
+    const ion = { ...person("a", "Anadora Ionescu", { year: 1880, place: "Ploiești" }), sex: "M", events: [{ year: 1907, type: "marriage" }] };   // a man of the tree, by your tree
+    const run = (givenNames) => indexMatches({ found: [{ personId: "a", entries: [row] }], people: [ion], displayName: (x) => x.name, keyOf: (e) => e.name, givenNames }).length;
+    expect(run([])).toBe(1);                                // unknown name: no sex, proposed
+    expect(run([{ name: "Anadora", sex: "F" }])).toBe(0);   // yours says a woman's name: vetoed for a man
+  });
+
+  it("kept as a setting; Settings & tools adds and removes them", async () => {
+    const storage = memoryDeviceStorage(freshStorage());
+    expect(await getOwnGivenNames(storage)).toEqual([]);
+    await addOwnGivenName(storage, { name: "Tănase", sex: "M" });
+    await addOwnGivenName(storage, { name: "tanase", sex: "F" });   // the same name: replaced
+    expect(await getOwnGivenNames(storage)).toEqual([{ name: "tanase", sex: "F" }]);
+    await expect(addOwnGivenName(storage, { name: "Ana Maria", sex: "F" })).rejects.toThrow(/one word/);
+    await removeOwnGivenName(storage, "Tanase");
+    expect(await getOwnGivenNames(storage)).toEqual([]);
+    render(<GivenNames storage={storage} />);
+    fireEvent.change(await screen.findByLabelText("Given name"), { target: { value: "Ana" } });
+    expect(screen.getByText("Known already as a woman's name.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Given name"), { target: { value: "Pârvu" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add name" }));
+    await waitFor(() => expect(screen.getByRole("status").textContent).toBe("Added: Pârvu, a man's name."));
+    expect(screen.getAllByTestId("given-name").map((li) => li.textContent)).toEqual(["PârvumanRemove"]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove Pârvu" }));
+    await waitFor(() => expect(screen.queryAllByTestId("given-name")).toHaveLength(0));
+    expect(await getOwnGivenNames(storage)).toEqual([]);
   });
 });

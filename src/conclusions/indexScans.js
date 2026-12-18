@@ -124,6 +124,7 @@ const narrow = (d) => Number.isInteger(d?.earliestDay) && Number.isInteger(d?.la
 const sameDate = (a, b) => narrow(a) && narrow(b) && a.earliestDay <= b.latestDay && b.earliestDay <= a.latestDay;
 const samePlace = (a, b) => { const x = tokensOf(a).filter((w) => w.length >= 4); return tokensOf(b).some((w) => w.length >= 4 && x.includes(w)); };
 
+const dayText = (d) => [d?.year, d?.month, d?.day].filter((x) => x != null).map((x, i) => (i ? String(x).padStart(2, "0") : String(x))).join("-");
 const live = (list, prop) => list.filter((a) => a.property === prop && a.status !== "rejected");
 const valueOf = (list, prop) => { const l = live(list, prop); return l.find((a) => a.status === "confirmed") ?? l[l.length - 1] ?? null; };
 
@@ -143,23 +144,25 @@ export async function scanAgreement(library, indexRecordId) {
   const own = [...await library.assertions.listCurrentBySubject(index.id), ...(person ? await library.assertions.listCurrentBySubject(person.id) : [])];
   const scanOwn = await library.assertions.listCurrentBySubject(scan.id);
   // the scan's person: same role, the closest name
-  const nameOfP = async (p) => valueOf(await library.assertions.listCurrentBySubject(p.id), "name")?.originalValue || p.nameAsWritten;
   let other = null, best = -1;
   for (const p of scanPersonas.filter((x) => (SAME_ROLE[person?.role] ?? []).includes(x.role))) {
-    const n = await nameOfP(p);
+    const a = valueOf(await library.assertions.listCurrentBySubject(p.id), "name");
+    const n = a?.originalValue || p.nameAsWritten;
     const shared = tokensOf(n).filter((t) => tokensOf(person.nameAsWritten).includes(t)).length;
-    if (shared > best) { best = shared; other = { persona: p, name: n }; }
+    if (shared > best) { best = shared; other = { persona: p, name: n, from: a }; }
   }
-  const scanDate = valueOf(scanOwn, "event.date")?.normalizedValue ?? scan.event ?? null;
-  const scanPlace = valueOf(scanOwn, "event.place")?.originalValue ?? "";
+  const dateA = valueOf(scanOwn, "event.date"), placeA = valueOf(scanOwn, "event.place");
+  const scanDate = dateA?.normalizedValue ?? scan.event ?? null;
+  const scanPlace = placeA?.originalValue ?? "";
   const out = { scanRecordId: scan.id, scanLabel: recordLabel(scan, scanPersonas), agree: [], differ: [] };
   for (const a of own.filter((x) => x.status === "proposed" && LABEL[x.property])) {
-    let scanValue = null, same = false;
-    if (a.property === "name" && other) { scanValue = other.name; same = sameName(a.originalValue, other.name); }
-    if (a.property === "event.date" && scanDate) { scanValue = scanDate.asWritten || ""; same = sameDate(a.normalizedValue, scanDate); }
-    if (a.property === "event.place" && scanPlace) { scanValue = scanPlace; same = samePlace(a.originalValue, scanPlace); }
+    let scanValue = null, same = false, from = null, normalized;
+    if (a.property === "name" && other) { scanValue = other.name; same = sameName(a.originalValue, other.name); from = other.from; }
+    if (a.property === "event.date" && scanDate) { scanValue = scanDate.asWritten || dayText(scanDate); same = sameDate(a.normalizedValue, scanDate); from = dateA; normalized = scanDate; }
+    if (a.property === "event.place" && scanPlace) { scanValue = scanPlace; same = samePlace(a.originalValue, scanPlace); from = placeA; }
     if (scanValue == null) continue;
-    (same ? out.agree : out.differ).push({ assertion: a, label: LABEL[a.property], scanValue });
+    // scanFrom: the scan's own assertion of the value (its citation, for a correction from the scan)
+    (same ? out.agree : out.differ).push({ assertion: a, label: LABEL[a.property], scanValue, scanFrom: from ?? null, ...(normalized ? { scanNormalized: normalized } : {}) });
   }
   return out;
 }
@@ -179,4 +182,30 @@ export async function confirmFromScan({ library, indexRecordId, assertionIds, de
     n += 1;
   }
   return n;
+}
+
+/**
+ * USER ACTION (PR #46 review, b): take the scan's value for an index entry's value that differs from it. The index
+ * entry gets a confirmed correction that supersedes the index's value (kept, superseded), citing the scan's own
+ * value where the scan's record has one. Checks again that the value still differs.
+ */
+export async function correctFromScan({ library, indexRecordId, assertionId, decidedBy = "user" }) {
+  const now = await scanAgreement(library, indexRecordId);
+  if (!now) throw new Error("that index entry is not linked to a scan");
+  const d = now.differ.find((x) => x.assertion.id === assertionId);
+  if (!d) throw new Error("that value no longer differs from the scan");
+  const old = d.assertion;
+  const run = await library.runs.startRun({ processor: "manual", processorVersion: "index-scan-1", parameters: { action: "correct-from-scan", assertionId, scanRecordId: now.scanRecordId } });
+  try {
+    const a = await library.assertions.enterAsUser({
+      subjectType: old.subjectType, subjectId: old.subjectId, property: old.property, originalValue: d.scanValue,
+      ...(d.scanNormalized ? { normalizedValue: d.scanNormalized } : d.scanFrom?.normalizedValue !== undefined ? { normalizedValue: d.scanFrom.normalizedValue } : {}),
+      runId: run.id, citation: d.scanFrom?.citation ?? old.citation, supersedesId: old.id,
+    }, { decidedBy });
+    await library.runs.finishRun(run.id, "succeeded");
+    return a;
+  } catch (e) {
+    await library.runs.finishRun(run.id, "failed").catch(() => {});
+    throw e;
+  }
 }

@@ -10,6 +10,7 @@ import AiSettings from "./AiSettings.jsx";
 import DateConverter from "./DateConverter.jsx";
 import TranskribusSettings from "./TranskribusSettings.jsx";
 import NameVariants from "./NameVariants.jsx";
+import GivenNames from "./GivenNames.jsx";
 import SearchSection from "./SearchSection.jsx";
 import ReviewSection from "./ReviewSection.jsx";
 import PeopleSection from "./PeopleSection.jsx";
@@ -159,7 +160,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} onBack={placesFocus ? onClose : null} />}
         {section === "review" && library && <ReviewSection library={library} onOpen={openRecord} onCount={setToReview} project={project} onProjectChange={onProjectChange} />}
         {section === "documents" && library && <DocumentsSection storage={storage} library={library} project={project} onProjectChange={onProjectChange} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} onSeeByRecord={() => setSection("review")} onProposalsChanged={() => setReviewTick((t) => t + 1)} onOpenArchives={() => { setArchivesAt({ personId: null, copyId: null, nonce: Date.now() }); setSection("archives"); }} />}
-        {section === "ai" && library && storage?.getSetting && <><AiSettings storage={storage} /><TranskribusSettings storage={storage} /><GeoNamesSettings storage={storage} /><NameVariants library={library} /><DateConverter /></>}
+        {section === "ai" && library && storage?.getSetting && <><AiSettings storage={storage} /><TranskribusSettings storage={storage} /><GeoNamesSettings storage={storage} /><NameVariants library={library} /><GivenNames storage={storage} /><DateConverter /></>}
         {section === "legacy" && (
           <>
         {report && (

@@ -6,7 +6,7 @@ import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, recordsOfPage, scanLinks, linkIndexEntry, unlinkIndexEntry, fuzzyDate } from "../evidence/index.js";
 import { createIdxIndex } from "../archives/idxIndex.js";
 import { saveIndexEntries } from "../conclusions/indexRecords.js";
-import { pageFits, pageIndexScans, indexEntryRecords, scanCandidates, trailingNumber, scanOfIndexRecord, scanAgreement, confirmFromScan } from "../conclusions/indexScans.js";
+import { pageFits, pageIndexScans, indexEntryRecords, scanCandidates, trailingNumber, scanOfIndexRecord, scanAgreement, confirmFromScan, correctFromScan } from "../conclusions/indexScans.js";
 import { withdrawalEffects, withdrawRecord, restorable, restoreRecord } from "../conclusions/recordWithdrawal.js";
 import { personaProfiles } from "../resolve/profiles.js";
 import { ScanSuggestions, InIndex, ScanAgreement, resetScanNotNow } from "../components/evidence/ScanLink.jsx";
@@ -214,5 +214,35 @@ describe("values from the scan (polish, 2026-12-18)", () => {
     await waitFor(() => expect(screen.getByTestId("idx-entry-status").textContent).toBe("Confirmed 2 values of the index entry: the scan agrees."));
     await waitFor(() => expect(screen.queryByTestId("scan-agreement")).toBeNull());   // nothing left to decide from the scan
     expect(await values(library, index)).toEqual({ name: "confirmed", "event.date": "confirmed", "event.place": "proposed" });
+  });
+});
+
+describe("the scan's value where they differ (PR #46 review, b)", () => {
+  it("Use the scan's place: a confirmed correction citing the scan, the index's value kept superseded; checked again", async () => {
+    const { library, index, read, box } = await setup();
+    await linkIndexEntry({ library, indexRecordId: index.recordId, recordId: read.record.id });
+    const run = await library.runs.startRun({ processor: "manual" });
+    await library.assertions.propose({ subjectType: "record", subjectId: read.record.id, property: "event.place", originalValue: "Mizil", runId: run.id, citation: { regionId: box.id } });
+    const { differ: [d] } = await scanAgreement(library, index.recordId);
+    const a = await correctFromScan({ library, indexRecordId: index.recordId, assertionId: d.assertion.id });
+    expect(a).toMatchObject({ property: "event.place", originalValue: "Mizil", supersedesId: d.assertion.id, status: "confirmed", subjectId: d.assertion.subjectId });
+    expect(a.citation.regionId).toBe(box.id);
+    const now = await scanAgreement(library, index.recordId);
+    expect(now.differ).toEqual([]);
+    expect(now.agree.map((x) => x.label).sort()).toEqual(["date", "name"]);   // the correction is not proposed: nothing more to confirm about the place
+    await expect(correctFromScan({ library, indexRecordId: index.recordId, assertionId: d.assertion.id })).rejects.toThrow(/no longer differs/);
+  });
+
+  it("the button on the entry", async () => {
+    const { storage, library, idx, index, read, box } = await setup();
+    await linkIndexEntry({ library, indexRecordId: index.recordId, recordId: read.record.id });
+    const run = await library.runs.startRun({ processor: "manual" });
+    await library.assertions.propose({ subjectType: "record", subjectId: read.record.id, property: "event.place", originalValue: "Mizil", runId: run.id, citation: { regionId: box.id } });
+    render(<ArchivesSection library={library} storage={storage} idx={idx} openCopyId={index.copyId} />);
+    const line = await screen.findByTestId("scan-differs");
+    expect(line.textContent).toBe("The scan says place Mizil; the index, Ploiești.Use the scan's place");
+    fireEvent.click(within(line).getByRole("button", { name: "Use the scan's place" }));
+    await waitFor(() => expect(screen.getByTestId("idx-entry-status").textContent).toBe("The index entry's place is now the scan's: Mizil (the index's value is kept, superseded)."));
+    await waitFor(() => expect(screen.queryByTestId("scan-differs")).toBeNull());
   });
 });

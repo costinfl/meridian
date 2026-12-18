@@ -36,14 +36,40 @@ const GIVEN = new Set([...MALE_NAMES, ...FEMALE_NAMES]);
 // in both lists (Gheorghița is both a man's and a woman's diminutive): known as a name, no sex
 for (const n of MALE_NAMES) if (FEMALE_NAMES.has(n)) { MALE_NAMES.delete(n); FEMALE_NAMES.delete(n); }
 
-export const isGivenName = (t) => GIVEN.has(t);
+/**
+ * A book of given names: the lists above with your own names on top (PR #46 review, a). `own` is
+ * [{ name, sex: "M" | "F" }] as entered in Settings & tools; a name you entered takes your sex, also when the
+ * lists know it with the other one.
+ */
+export function givenNameBook(own = []) {
+  const male = new Set(MALE_NAMES), female = new Set(FEMALE_NAMES), given = new Set(GIVEN);
+  for (const { name, sex } of own ?? []) {
+    for (const t of foldName(name)) {
+      given.add(t); male.delete(t); female.delete(t);
+      if (sex === "M") male.add(t); else if (sex === "F") female.add(t);
+    }
+  }
+  return {
+    isGivenName: (t) => given.has(t),
+    sexOf(tokens) {
+      let m = 0, f = 0;
+      for (const t of tokens ?? []) { if (male.has(t)) m++; else if (female.has(t)) f++; }
+      return m && !f ? "M" : f && !m ? "F" : null;
+    },
+    /** The sex the lists give one name, and whether it is yours. */
+    known(name) {
+      const [t] = foldName(name);
+      return t ? { sex: male.has(t) ? "M" : female.has(t) ? "F" : given.has(t) ? "both" : null } : { sex: null };
+    },
+  };
+}
+const foldName = (name) => String(name ?? "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().split(/[^a-z]+/).filter(Boolean);
+const BUILT_IN = givenNameBook();
+
+export const isGivenName = (t) => BUILT_IN.isGivenName(t);
 
 /** "M" or "F" when the known given names among the tokens agree, else null (none known, or they disagree). */
-export function sexOfGivenNames(tokens) {
-  let m = 0, f = 0;
-  for (const t of tokens ?? []) { if (MALE_NAMES.has(t)) m++; else if (FEMALE_NAMES.has(t)) f++; }
-  return m && !f ? "M" : f && !m ? "F" : null;
-}
+export const sexOfGivenNames = (tokens) => BUILT_IN.sexOf(tokens);
 
 /** The tokens without titles ("locotenent anastase ionescu" → "anastase ionescu"). */
 export const withoutTitles = (tokens) => (tokens ?? []).filter((t) => !TITLES.has(t));
