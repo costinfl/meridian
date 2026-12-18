@@ -24,7 +24,7 @@ import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/ma
 
 // The Evidence page (its own page beside the timeline; loaded lazily from App.jsx; on unless the project turns it off).
 // Sections: Search, Documents (with the page workspace and the review queue), To review (records with proposed values), People (FAN and kinship, Phase 8), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
-export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null }) {
+export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote }) {
   // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
   const placesFocus = initialOpen?.places ? initialOpen : null;
@@ -45,6 +45,14 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
     const copy = r.copyId && library ? await library.copies.get(r.copyId).catch(() => null) : null;
     if (isIndexCopy(copy)) { setArchivesAt({ personId: null, copyId: copy.id, nonce: Date.now() }); setSection("archives"); return; }
     setOpenAt({ copyId: r.copyId, pageId: r.pageId, regionId: r.regionId, tab: "records", nonce: Date.now() }); setSection("documents");
+  };
+  // a library source found by meaning opens its first document (semantic search, 2026-12-18)
+  const openSource = async (sourceId) => {
+    const copies = library ? await library.copies.listBySource(sourceId).catch(() => []) : [];
+    const copy = copies.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))[0];
+    if (copy && isIndexCopy(copy)) { setArchivesAt({ personId: null, copyId: copy.id, nonce: Date.now() }); setSection("archives"); return; }
+    if (copy) setOpenAt({ copyId: copy.id, pageId: null, regionId: null, tab: "reading", nonce: Date.now() });
+    setSection("documents");
   };
   const [line, setLine] = useState("Checking storage…");
   const [busy, setBusy] = useState(false);
@@ -153,7 +161,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {onClose && <button onClick={onClose} style={{ ...btnStyle(false), marginTop: 10 }}>← Timeline</button>}
       </nav>
       <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "14px 18px" }}>
-        {section === "search" && library && <SearchSection library={library} project={project} onOpen={openHit} />}
+        {section === "search" && library && <SearchSection library={library} project={project} storage={storage} onOpen={openHit} onOpenSource={openSource} onOpenNote={onOpenNote} />}
         {section === "archives" && library && <ArchivesSection key={archivesAt.nonce ?? "a"} library={library} storage={storage} project={project} onProjectChange={onProjectChange}
           personId={archivesAt.personId} around={archivesAt.around} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
         {section === "matches" && library && <MatchesSection library={library} storage={storage} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}

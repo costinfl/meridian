@@ -15,7 +15,7 @@ const DATE_BOUNDS = (v) => (v && Number.isInteger(v.earliestDay) && Number.isInt
 const kindOf = (l) => l.kind ?? "transcription";
 
 /** Newest layer of a kind that no other layer of that kind supersedes. */
-function currentLayer(layers, kind) {
+export function currentLayer(layers, kind) {
   const own = layers.filter((l) => kindOf(l) === kind);
   const superseded = new Set(own.map((l) => l.supersedesId).filter(Boolean));
   return own.filter((l) => !superseded.has(l.id)).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0] ?? null;

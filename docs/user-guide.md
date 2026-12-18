@@ -406,6 +406,17 @@ In Documents, **See them by record** next to *N proposed values waiting for revi
 
 The search index lives in this browser. It is brought up to date each time you open Search (only what changed is re-read); **Rebuild index** builds it again from everything. Searching works offline.
 
+#### Search by meaning
+
+Words and names find what is written; **search by meaning** also finds what is *meant*, in other words or another language: **died of cholera** finds *a murit de holeră*, **twins** finds *doi gemeni*, **innkeeper** finds *cârciumar*.
+
+- It is off until you ask. **Search by meaning…** says what it needs: a language model (Snowflake arctic-embed, about 330 MB), downloaded once from huggingface.co and kept in this browser. **Download and turn on** downloads it (with progress), then reads by meaning everything read so far: page text (in passages of about 60 words), one sentence per record (its kind, date, people and values), your library sources, and the notes of your project (on facts, roles, groups, brackets and eras, proof notes, and the project's sources). This is done here, in this browser, and can take a while the first time; search works meanwhile with what is ready. Your documents and searches never leave this browser; only the model is downloaded.
+- Results by meaning come **after** the word matches, under **Similar in meaning**, best first, marked *similar in meaning* with a bar for how close they are. A page already found by its words is not repeated. A page or record opens the page, a library source opens its document, a note opens its item on the timeline.
+- They are a hint where to look, not a reading: about 3 are shown per search, and on our Romanian test set the passage looked for came first in 15 searches of 22 and among the first three in 18. Check the page.
+- The filters apply: years, place, source kind and *only this project's sources* to pages and records; a note is shown only without a place, source or *confirmed only* filter (and within the years, when its year is known).
+- Untick **by meaning** next to the search box to search by words only. **Turn off** stops it in this browser (the model stays downloaded, and turning it on again is quick); **Forget the model** also deletes the model and what was read by meaning. It is a setting of this browser, not of the project.
+- What was read by meaning is kept in this browser and updated as you go: only new or changed text is read again. In a private window the browser may not keep the model, and it is then downloaded each time.
+
 ### People: family, associates, neighbours
 
 **People** (on the Evidence page, when the project has people) shows everyone a person stood beside in the records: godparents, witnesses, informants, neighbours from the same house.

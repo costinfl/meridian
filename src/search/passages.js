@@ -1,0 +1,142 @@
+import { fromJdn } from "../evidence/domain/fuzzyDate.js";
+import { prepare, currentLayer } from "./documents.js";
+
+// Passages for search by meaning (semantic search, 2026-12-18): the short pieces of text that are embedded.
+// Built from the same library snapshot as the word index, so they see exactly the live text (rejected and superseded
+// values and withdrawn records left out), plus the project's own notes and sources, which the page sends along
+// (search does not import the project model). A passage is { id, kind, text, hash, ... what to open }.
+//
+// Vectors are stored by the hash of the text alone (content-addressed): a passage that did not change keeps its
+// vector, and any run embeds only texts it has never seen, so an update gives the same vectors as a full rebuild (I7).
+
+export const CHUNK_WORDS = 60;
+export const OVERLAP_WORDS = 10;
+const MAX_TEXT = 20000;   // a very long pasted text is read up to here
+
+/** A short stable hash of a text (FNV-1a, two lanes): 16 hex characters. */
+export function hashText(text) {
+  let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
+  const s = String(text);
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
+  }
+  return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * A text cut into passages of about `words` words, on line boundaries where it can (a long line is cut by words),
+ * each starting with the last `overlap` words of the one before. Whitespace inside a passage is one space.
+ */
+export function chunkText(text, { words = CHUNK_WORDS, overlap = OVERLAP_WORDS } = {}) {
+  const pieces = [];
+  for (const line of String(text ?? "").slice(0, MAX_TEXT).split(/\n+/)) {
+    const ws = line.trim().split(/\s+/).filter(Boolean);
+    for (let i = 0; i < ws.length; i += words) pieces.push(ws.slice(i, i + words));
+  }
+  const out = [];
+  let cur = [], fresh = 0;
+  for (const piece of pieces) {
+    if (fresh && cur.length + piece.length > words) { out.push(cur.join(" ")); cur = cur.slice(-overlap); fresh = 0; }
+    cur.push(...piece);
+    fresh += piece.length;
+  }
+  if (fresh) out.push(cur.join(" "));
+  return out;
+}
+
+const yearOfDay = (d) => (Number.isInteger(d) ? fromJdn(d, "gregorian").year : null);
+const dateWords = (event) => {
+  if (!event) return "";
+  if (event.asWritten) return event.asWritten;
+  const a = yearOfDay(event.earliestDay), b = yearOfDay(event.latestDay);
+  return a == null ? "" : a === b ? String(a) : `${a}–${b}`;
+};
+const HIDDEN_IN_SENTENCE = new Set(["name", "role", "sex"]);
+const words = (s) => String(s ?? "").replace(/_/g, " ");
+const add = (out, p) => { const text = p.text.trim(); if (text) out.push({ ...p, text, hash: hashText(text) }); };
+
+/** The passages of a library snapshot (library.searchIndex.snapshot()): page text, records, sources. */
+export function libraryPassages(snapshot) {
+  const ctx = prepare(snapshot);
+  const out = [];
+  // page text: the current transcription and the current modern reading of each live region
+  for (const region of [...snapshot.regions].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    if (ctx.supersededRegions.has(region.id)) continue;   // a corrected box is read through its newest version
+    const layers = ctx.layersByRegion.get(region.id) ?? [];
+    for (const kind of ["transcription", "reading"]) {
+      const layer = currentLayer(layers, kind);
+      chunkText(layer?.originalText).forEach((text, i) => add(out, { id: `t:${region.id}:${kind[0]}${i}`, kind: "text", regionId: region.id, text }));
+    }
+  }
+  // records: one sentence each, from the record's kind, date, people and the values read about them
+  const live = new Map();
+  for (const list of ctx.assertionsByRegion.values()) for (const a of list) live.set(a.id, a);
+  const bySubject = new Map();
+  for (const a of live.values()) { if (!bySubject.has(a.subjectId)) bySubject.set(a.subjectId, []); bySubject.get(a.subjectId).push(a); }
+  const valuesOf = (id) => (bySubject.get(id) ?? []).filter((a) => !HIDDEN_IN_SENTENCE.has(a.property) && a.originalValue).map((a) => `${words(a.property)}: ${a.originalValue}`);
+  for (const rec of [...snapshot.records].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const people = (ctx.personasByRecord.get(rec.id) ?? []).slice().sort((a, b) => (a.id < b.id ? -1 : 1))
+      .map((p) => [`${words(p.role)}: ${p.nameAsWritten}`, ...valuesOf(p.id)].join(", "));
+    const head = [rec.kind === "other" ? "Record" : rec.kind[0].toUpperCase() + rec.kind.slice(1), dateWords(rec.event)].filter(Boolean).join(", ");
+    const text = [head, ...people, ...valuesOf(rec.id)].join("; ");
+    add(out, { id: `r:${rec.id}`, kind: "record", recordId: rec.id, regionId: rec.regionIds[0], text: text.slice(0, 2000) });
+  }
+  // library sources: what they are and where they come from
+  for (const s of [...snapshot.sources].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+    const call = s.callNumber ? Object.values(s.callNumber).filter(Boolean).join(" / ") : "";
+    const text = [s.title, words(s.kind), s.issuingAuthority, s.placeText, s.dateText, call, s.citation].filter(Boolean).join(". ");
+    add(out, { id: `s:${s.id}`, kind: "source", sourceId: s.id, sourceTitle: s.title, sourceKind: s.kind, text });
+  }
+  return out;
+}
+
+const KIND_WORDS = { event: "event", period: "role", group: "group", annotation: "note", era: "era", birth: "birth", death: "death", source: "source", proof: "proof note" };
+
+/**
+ * The passages of a project (plain data, sent by the page): notes on people's facts, events, roles and groups,
+ * accolades and eras, proof notes, and the project's sources. Only items with a note (or a source's text) are taken:
+ * a bare label is already on the timeline. Each passage carries `open` (what Search opens) and `year` when known.
+ */
+export function projectPassages(project) {
+  const out = [];
+  const factOwner = new Map();
+  for (const p of project?.people ?? []) {
+    const facts = [
+      ...["birth", "death"].map((k) => (p[k] ? { kind: k, item: p[k], label: `${k === "birth" ? "Birth" : "Death"} of ${p.name}` } : null)).filter(Boolean),
+      ...(p.events ?? []).map((item) => ({ kind: "event", item, label: item.label })),
+      ...(p.periods ?? []).map((item) => ({ kind: "period", item, label: item.label })),
+      ...(p.groups ?? []).map((item) => ({ kind: "group", item, label: item.label })),
+    ];
+    for (const f of facts) {
+      if (f.item.id) factOwner.set(f.item.id, { person: p, fact: f });
+      if (!String(f.item.note ?? "").trim()) continue;
+      const year = f.item.year ?? f.item.start ?? null;
+      chunkText([`${p.name}: ${f.label ?? ""}`, f.item.place, f.item.note].filter(Boolean).join(". ")).forEach((text, i) => add(out, {
+        id: `n:${f.kind}:${p.id}:${f.item.id ?? f.kind}:${i}`, kind: "note", noteKind: f.kind, label: `${p.name} · ${f.label || KIND_WORDS[f.kind]}`, year, text,
+        open: { kind: f.kind, personId: p.id, itemId: f.item.id ?? null },
+      }));
+    }
+  }
+  for (const a of project?.annotations ?? []) if (String(a.note ?? "").trim()) chunkText([a.title, a.note].filter(Boolean).join(". ")).forEach((text, i) => add(out, {
+    id: `n:annotation:${a.id}:${i}`, kind: "note", noteKind: "annotation", label: a.title || "Note", year: a.start ?? null, text, open: { kind: "annotation", itemId: a.id, laneKey: a.laneKey },
+  }));
+  for (const e of project?.eras ?? []) if (String(e.note ?? "").trim()) chunkText([e.label, e.note].filter(Boolean).join(". ")).forEach((text, i) => add(out, {
+    id: `n:era:${e.id}:${i}`, kind: "note", noteKind: "era", label: e.label || "Era", year: e.start ?? null, text, open: { kind: "era", itemId: e.id },
+  }));
+  for (const n of project?.proofNotes ?? []) {
+    const subject = (n.subjects ?? []).map((s) => factOwner.get(s.id)).find(Boolean);
+    chunkText(n.text).forEach((text, i) => add(out, {
+      id: `n:proof:${n.id}:${i}`, kind: "note", noteKind: "proof", label: subject ? `Proof note · ${subject.person.name}` : "Proof note", year: null, text,
+      open: subject ? { kind: subject.fact.kind, personId: subject.person.id, itemId: subject.fact.item.id } : null,
+    }));
+  }
+  for (const s of project?.sources ?? []) {
+    const head = [s.title, s.date, s.repository, s.description, s.citation].filter((x) => String(x ?? "").trim()).join(". ");
+    chunkText([head, typeof s.text === "string" ? s.text : ""].filter(Boolean).join("\n")).forEach((text, i) => add(out, {
+      id: `n:source:${s.id}:${i}`, kind: "note", noteKind: "source", label: s.title || "Source", year: null, text, open: { kind: "source", sourceId: s.id },
+    }));
+  }
+  return out;
+}

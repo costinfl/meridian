@@ -14,7 +14,7 @@ import { wordsAsTyped, oldSpellings } from "./spelling.js";
 const MAX_RESULTS = 200;
 
 /** Year range [from, to] as Julian Day Numbers (Gregorian calendar, whole years). */
-function yearDays(from, to) {
+export function yearDays(from, to) {
   const a = Number.isInteger(from) ? toJdn(from, 1, 1, "gregorian") : -Infinity;
   const b = Number.isInteger(to) ? toJdn(to, 12, 31, "gregorian") : Infinity;
   return [a, b];
@@ -90,8 +90,8 @@ export function snippetOf(source, terms, { radius = 9 } = {}) {
  * `onlyDated` (reviewer decision); text dated outside the range is excluded.
  * Returns [{ regionId, score, reasons, snippet, undated?, ...stored fields }], best first.
  */
-export function runQuery(index, q, { filters = {}, nameVariants = [], limit = 50 } = {}) {
-  const { expansions, expr } = expandQuery(q, variantMap(nameVariants));
+/** The filter of a search: { keep(storedFields), dated, d0, d1 } (shared by word and meaning hits). */
+export function filterOf(filters = {}) {
   const [d0, d1] = yearDays(filters.fromYear, filters.toYear);
   const dated = Number.isFinite(d0) || Number.isFinite(d1);
   const places = filters.placeIds ? new Set(filters.placeIds) : null;
@@ -106,6 +106,12 @@ export function runQuery(index, q, { filters = {}, nameVariants = [], limit = 50
     if (places && !(r.placeIds ?? []).some((id) => places.has(id))) return false;
     return true;
   };
+  return { keep, dated, d0, d1 };
+}
+
+export function runQuery(index, q, { filters = {}, nameVariants = [], limit = 50 } = {}) {
+  const { expansions, expr } = expandQuery(q, variantMap(nameVariants));
+  const { keep, dated } = filterOf(filters);
   if (!expr) return [];
   const terms = expansions.flatMap((e) => [e.word, ...e.variants, ...e.spellings]);
   let found = index.search(expr, { filter: keep });
