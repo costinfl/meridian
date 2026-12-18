@@ -76,6 +76,8 @@ function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDe
         </span>
         {onOpenPage && <button style={mini} onClick={() => onOpenPage({ section: "archives", archives: { personId: person.id } })}
           title="Search the National Archives' name indexes (through Stare Civilă IDX Finder) for this person">Find in Archives indexes</button>}
+        {onOpenPage && <button style={mini} onClick={() => onOpenPage({ section: "archives", archives: { personId: person.id, around: true } })}
+          title="Their surname in the Archives indexes, in the counties of their places, from 30 years before their birth to 10 after their death: parents, brothers and sisters, children">Search around them</button>}
         {list.length > 0 && (
           <span role="group" aria-label="Show" style={{ display: "inline-flex", gap: 4 }}>
             <button style={{ ...mini, fontWeight: onlyUnused ? 500 : 700 }} aria-pressed={!onlyUnused} onClick={() => setOnlyUnused(false)}>all</button>

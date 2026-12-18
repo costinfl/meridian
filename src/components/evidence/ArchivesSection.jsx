@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { idxIndex, entryKey, recordUrl, ATTRIBUTION, IDX_SITE } from "../../archives/idxIndex.js";
-import { saveIndexEntries, savedEntries, savedRecordOf, readEntryFile, isIndexCopy } from "../../conclusions/indexRecords.js";
+import { saveIndexEntries, savedEntries, savedRecordOf, readEntryFile, isIndexCopy, checkSavedEntries, savedIndexFiles, indexCheckState, recordIndexCheck } from "../../conclusions/indexRecords.js";
 import { recordsOfPage, unlinkIndexEntry } from "../../evidence/index.js";
+import WithdrawAsk, { RestoreAsk } from "./WithdrawRecord.jsx";
 import { scanOfIndexRecord } from "../../conclusions/indexScans.js";
 import { displayName } from "../../models/project.js";
-import { searchName } from "../../resolve/indexMatch.js";
+import { searchName, aroundEntry, aroundPerson } from "../../resolve/indexMatch.js";
+import { givenNameBook } from "../../resolve/givenNames.js";
+import { getOwnGivenNames } from "../../conclusions/givenNames.js";
 import RecordsTab from "./RecordsTab.jsx";
 import { ScanAgreement } from "./ScanLink.jsx";
 import { ReviewActions, ConfirmAll } from "./AssertionReview.jsx";
@@ -34,7 +37,8 @@ export function Attribution({ generatedAt = null, cutoff = null }) {
 }
 
 /** A saved index entry: the entry as printed, and its record's values to confirm, reject or correct. */
-export function IndexEntryView({ library, storage, copyId, idx, onBack, onChanged = null, onOpenRecord = null }) {
+// onAround(file): "Search around it" (part C): the entry's family in the same place and years
+export function IndexEntryView({ library, storage, copyId, idx, onBack, onChanged = null, onOpenRecord = null, onAround = null }) {
   const [state, setState] = useState(null);
   const [message, setMessage] = useState("");
   const load = useCallback(async () => {
@@ -62,6 +66,8 @@ export function IndexEntryView({ library, storage, copyId, idx, onBack, onChange
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 8 }}>
         <button style={mini} onClick={() => open(state.file?.recordUrl ?? recordUrl(e.registerId))}>Open on the Archives site</button>
         <button style={mini} onClick={async () => { const u = await idx.imageLink(e).catch(() => null); if (u) open(u); else setMessage("Where this image is in the Archives' scans is not known; open it on the Archives site instead."); }}>Open the image</button>
+        {onAround && state.file?.entry && <button style={mini} title="The same surname in the same place, from 25 years before to 60 after: brothers and sisters, the parents' deaths, marriages"
+          onClick={() => onAround(state.file)}>Search around it</button>}
       </div>
       {state.scan ? (
         <div data-testid="idx-scan" style={{ ...small, color: C.ink, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 }}>
@@ -86,7 +92,7 @@ export function IndexEntryView({ library, storage, copyId, idx, onBack, onChange
  * @param {{ library, storage, project?, onProjectChange?, personId?: string, openCopyId?: string, idx?, onSaved?: () => void }} props
  *   personId: opened from a person (prefilled; Save and link); openCopyId: open that saved entry; idx: the index (tests)
  */
-export default function ArchivesSection({ library, storage, project = null, onProjectChange = null, personId = null, openCopyId = null, idx: injected = null, onSaved = null, onOpenRecord = null }) {
+export default function ArchivesSection({ library, storage, project = null, onProjectChange = null, personId = null, around: aroundThem = false, openCopyId = null, idx: injected = null, onSaved = null, onOpenRecord = null }) {
   const idx = useMemo(() => injected ?? idxIndex(), [injected]);
   const person = personId ? (project?.people ?? []).find((p) => p.id === personId) ?? null : null;
   const [form, setForm] = useState({ name: "", place: "", county: "", event: "", yearFrom: "", yearTo: "" });
@@ -98,6 +104,11 @@ export default function ArchivesSection({ library, storage, project = null, onPr
   const [message, setMessage] = useState("");
   const [viewing, setViewing] = useState(openCopyId);
   const [savedCopies, setSavedCopies] = useState([]);
+  const [indexCopies, setIndexCopies] = useState(0);
+  const [around, setAround] = useState(null);
+  // saved entries against the index (part C): null, { asking: registers }, { busy }, or the result of checkSavedEntries
+  const [check, setCheck] = useState(null);
+  const [indexDate, setIndexDate] = useState(null);   // the index's generated_at, for "updated since your last check"       // { key, lead }: searching around a saved entry (part C)
   useEffect(() => { setViewing(openCopyId); }, [openCopyId]);
 
   const loadSaved = useCallback(async () => {
@@ -105,17 +116,19 @@ export default function ArchivesSection({ library, storage, project = null, onPr
     const out = [];
     for (const c of copies) { const s = await savedRecordOf(library, c); if (s?.record) out.push({ copy: c, record: s.record, name: s.item?.personas?.[0]?.persona.nameAsWritten ?? "" }); }
     setSavedCopies(out.sort((a, b) => a.name.localeCompare(b.name)));
+    setIndexCopies(copies.length);   // withdrawn ones too: Check against the index can restore them (PR #47 review, b)
   }, [library]);
   useEffect(() => { loadSaved().catch(() => {}); }, [loadSaved, viewing]);
+  useEffect(() => { idx.manifest().then((m) => setIndexDate(m.generated_at ?? null)).catch(() => {}); }, [idx]);
   useEffect(() => { idx.catalogue().then((c) => setCounties(c.counties.map((x) => x.name).sort((a, b) => a.localeCompare(b)))).catch(() => {}); }, [idx]);
 
-  const search = useCallback(async (q) => {
+  const search = useCallback(async (q, lead = "") => {
     setBusy("Searching the Archives index…"); setMessage(""); setPicked(new Set());
     try {
       const r = await idx.search({ ...q, yearFrom: Number(q.yearFrom) || null, yearTo: Number(q.yearTo) || null });
       setResult(r);
       setSaved(await savedEntries(library, r.entries));
-      setMessage(r.total ? `${plural(r.total, "entry", "entries")}${r.total > r.entries.length ? `, the first ${r.entries.length} shown` : ""}${r.more ? `; ${r.more} more registers have this place: add a name or years to narrow` : ""}.` : "No entries found.");
+      setMessage(lead + (r.total ? `${plural(r.total, "entry", "entries")}${r.total > r.entries.length ? `, the first ${r.entries.length} shown` : ""}${r.more ? `; ${r.more} more registers have this place: add a name or years to narrow` : ""}.` : "No entries found."));
     } catch (e) { setResult(null); setMessage(e.message); }
     setBusy("");
   }, [idx, library]);
@@ -131,10 +144,12 @@ export default function ArchivesSection({ library, storage, project = null, onPr
       const found = new Set((await Promise.all(places.map((pl) => idx.countyOfPlace(pl).catch(() => "")))).filter(Boolean));
       const county = [...found].sort((a, b) => a.localeCompare(b)).join("|");
       const from = b ?? (d != null ? d - 80 : null), to = d ?? (b != null ? b + 80 : null);   // ±5 years around the life
-      const q = { name: searchName(displayName(person)), place: "", county, event: "", yearFrom: from != null ? String(from - 5) : "", yearTo: to != null ? String(to + 5) : "" };
+      // Search around them (PR #47 review, a): their surname, around their life
+      const fam = aroundThem ? aroundPerson(person, displayName, county, givenNameBook(await getOwnGivenNames(storage))) : null;
+      const q = fam ?? { name: searchName(displayName(person)), place: "", county, event: "", yearFrom: from != null ? String(from - 5) : "", yearTo: to != null ? String(to + 5) : "" };
       if (!live) return;
       setForm(q);
-      search(q);
+      search(q, fam ? `Around ${displayName(person)}: ${fam.name}${county ? ` in ${county.split("|").join(" or ")}` : ""}, ${fam.yearFrom}–${fam.yearTo}. ` : "");
     })();
     return () => { live = false; };
   }, [personId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -158,7 +173,38 @@ export default function ArchivesSection({ library, storage, project = null, onPr
     setBusy("");
   };
 
-  if (viewing) return <IndexEntryView library={library} storage={storage} copyId={viewing} idx={idx} onBack={() => setViewing(null)} onChanged={onSaved} onOpenRecord={onOpenRecord} />;
+  // the entry's family: its surname in its place, its register's county, the years around it
+  const searchAround = async (file) => {
+    const e = file.entry;
+    const q = aroundEntry(e, file.register?.county ?? "", givenNameBook(await getOwnGivenNames(storage)));
+    const { year, ...fields } = q;
+    const lead = `Around ${e.name}${year ? ` (${year})` : ""}: ${q.name}${q.place ? ` in ${q.place}` : ""}${q.yearFrom ? `, ${q.yearFrom}–${q.yearTo}` : ""}. `;
+    setAround({ key: entryKey(e) });
+    setViewing(null);
+    setForm(fields);
+    search(fields, lead);
+  };
+
+  const askCheck = async () => {
+    const files = await savedIndexFiles({ library, storage });   // withdrawn ones too: they can be restored
+    setCheck({ asking: new Set(files.map((f) => f.entry.registerId)).size, entries: files.length });
+  };
+  const runCheck = async () => {
+    setCheck({ busy: "Reading the index…" });
+    try {
+      const r = await checkSavedEntries({ library, storage, idx, onProgress: (i, n) => setCheck({ busy: `Reading register ${i} of ${n}…` }) });
+      setCheck(r);
+      if (project && onProjectChange) await onProjectChange((latest) => recordIndexCheck(latest, r.generatedAt));
+    } catch (e) { setCheck({ error: `Not checked: ${e.message}` }); }
+  };
+  const saveNewRow = async (c) => {
+    await save([c.now], false);
+    setCheck((x) => ({ ...x, changed: x.changed.map((y) => (y === c ? { ...y, savedNew: true } : y)) }));
+  };
+  const markGone = (c, patch) => setCheck((x) => ({ ...x, gone: x.gone.map((y) => (y.copy.id === c.copy.id ? { ...y, ...patch } : y)) }));
+  const last = indexCheckState(project);
+
+  if (viewing) return <IndexEntryView library={library} storage={storage} copyId={viewing} idx={idx} onBack={() => setViewing(null)} onChanged={onSaved} onOpenRecord={onOpenRecord} onAround={searchAround} />;
 
   const set = (k) => (ev) => setForm((f) => ({ ...f, [k]: ev.target.value }));
   const entries = result?.entries ?? [];
@@ -171,7 +217,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
         The name indexes (IDX) the National Archives of Romania publish for civil and parish registers, searched through Stare Civilă IDX Finder. Save an entry as a lead: its values are proposed until you confirm them, and it can be matched to people in your tree.
         {person && <> Searching for <b style={{ color: C.ink }}>{displayName(person)}</b>: <b>Save and link</b> also proposes the entry for them in Matches.</>}
       </div>
-      <form onSubmit={(ev) => { ev.preventDefault(); search(form); }} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
+      <form onSubmit={(ev) => { ev.preventDefault(); setAround(null); search(form); }} style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
         <input aria-label="Name" placeholder="Name" value={form.name} onChange={set("name")} style={{ ...field, minWidth: 180 }} />
         <input aria-label="Place" placeholder="Place" value={form.place} onChange={set("place")} style={{ ...field, width: 130 }} />
         <select aria-label="County" value={form.county} onChange={set("county")} style={field}>
@@ -199,7 +245,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
               return (
                 <tr key={k} data-testid="archives-entry">
                   <td style={cell}>{!s && <input type="checkbox" aria-label={`Select ${e.name} ${shownDate(e)}`} checked={picked.has(k)} onChange={() => flip(k)} />}</td>
-                  <td style={cell}>{e.name}</td><td style={cell}>{e.place}</td><td style={cell}>{e.event}</td><td style={cell}>{shownDate(e)}</td>
+                  <td style={cell}>{e.name}{around?.key === k && <div data-testid="this-entry" style={{ ...small, fontStyle: "italic" }}>this entry</div>}</td><td style={cell}>{e.place}</td><td style={cell}>{e.event}</td><td style={cell}>{shownDate(e)}</td>
                   <td style={cell}>{e.act}</td><td style={cell}>{e.page}</td>
                   <td style={cell}><button style={{ ...mini, border: "none", textDecoration: "underline", padding: 0 }} title="Open the image in the Archives' viewer" onClick={async () => { const u = await idx.imageLink(e).catch(() => null); if (u) open(u); else setMessage("Where this image is in the Archives' scans is not known; open the register instead."); }}>{e.image}</button></td>
                   <td style={cell}><a href={recordUrl(e.registerId)} target="_blank" rel="noopener noreferrer" title={e.register?.title ?? ""}>{e.register ? `${e.register.call}` : e.registerId}</a><div style={small}>{e.register ? `${e.register.county} · ${e.register.years}` : ""}</div></td>
@@ -223,6 +269,50 @@ export default function ArchivesSection({ library, storage, project = null, onPr
             </div>
           ))}
         </details>
+      )}
+      {(indexCopies > 0 || check) && (
+        <div data-testid="index-check" style={{ ...small, marginTop: 6 }}>
+          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+            <button style={mini} disabled={!!check?.busy || !!check?.asking} onClick={() => askCheck().catch((e) => setCheck({ error: e.message }))}
+              title="Compare your saved entries with the index as it is now: rows corrected or taken out since you saved them">Check against the index…</button>
+            <span data-testid="index-check-hint">{last ? `Last checked ${String(last.at).slice(0, 10)}${indexDate && last.generatedAt && indexDate > last.generatedAt ? `; the index was updated on ${String(indexDate).slice(0, 10)} since your last check.` : "."}` : ""}</span>
+          </div>
+          {check?.asking != null && (
+            <div data-testid="index-check-ask" style={{ color: C.ink, marginTop: 4 }}>
+              Check your {plural(check.entries, "saved entry", "saved entries")} against the index? It reads {plural(check.asking, "register file", "register files")} of the index (one per register); nothing is changed.
+              <span style={{ display: "inline-flex", gap: 6, marginLeft: 6 }}><button style={{ ...mini, ...btnStyle(true) }} onClick={runCheck}>Check</button><button style={mini} onClick={() => setCheck(null)}>Cancel</button></span>
+            </div>
+          )}
+          {(check?.busy || check?.error) && <div role="status" style={{ color: C.ink }}>{check.busy || check.error}</div>}
+          {check?.checked != null && (
+            <div data-testid="index-check-result" style={{ color: C.ink, marginTop: 4 }}>
+              <div>Checked {plural(check.checked, "saved entry", "saved entries")}: {check.unchanged} unchanged{check.changed.length ? `, ${check.changed.length} changed` : ""}{check.gone.length ? `, ${check.gone.length} no longer in the index` : ""}{check.failed ? `, ${check.failed} could not be read` : ""}.</div>
+              {check.changed.map((c) => (
+                <div key={c.copy.id} data-testid="index-check-changed" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "3px 0" }}>
+                  <span><b>{c.entry.name}</b> changed in the index: {c.fields.map((f) => `${f.label} ${f.was || "(none)"} → ${f.is || "(none)"}`).join("; ")}.</span>
+                  <button style={mini} onClick={() => setViewing(c.copy.id)}>Open</button>
+                  {c.savedNew ? <span>Saved the new row.</span> : <button style={mini} disabled={!!busy} onClick={() => saveNewRow(c)}>Save the new row</button>}
+                </div>
+              ))}
+              {check.gone.map((c) => (
+                <div key={c.copy.id} data-testid="index-check-gone" style={{ margin: "3px 0" }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <span><b>{c.entry.name}</b> ({c.entry.date || c.entry.year}, act {c.entry.act || "—"}) is no longer in the index{c.withdrawn ? "; withdrawn." : "; your saved copy stays as it was."}</span>
+                    {!c.withdrawn && <button style={mini} onClick={() => setViewing(c.copy.id)}>Open</button>}
+                    {/* (PR #47 review, b) withdraw it, with what that ends shown first; Restore brings it back */}
+                    {c.recordId && !c.withdrawn && !c.asking && <button style={mini} onClick={() => markGone(c, { asking: "withdraw" })}>Withdraw it…</button>}
+                    {c.withdrawn && !c.asking && <button style={mini} onClick={() => markGone(c, { asking: "restore" })}>Restore…</button>}
+                  </div>
+                  {c.asking === "withdraw" && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={c.recordId} defaultReason="no longer in the Archives index"
+                    onDone={async () => { markGone(c, { asking: null, withdrawn: true }); setMessage(`Withdrawn: ${c.entry.name}'s index entry (no longer in the Archives index). Restore… here brings it back.`); await loadSaved(); onSaved?.(); }} onCancel={() => markGone(c, { asking: null })} />}
+                  {c.asking === "restore" && <RestoreAsk library={library} project={project} onProjectChange={onProjectChange} recordId={c.recordId} name={`index entry of ${c.entry.name}`}
+                    onDone={async (m) => { markGone(c, { asking: null, withdrawn: false }); setMessage(m); await loadSaved(); onSaved?.(); }} onCancel={() => markGone(c, { asking: null })} />}
+                </div>
+              ))}
+              {(check.changed.length > 0 || check.gone.length > 0) && <div>Your saved entries are not changed unless you choose: save a new row as a new lead; withdraw an entry no longer in the index if you no longer trust it.</div>}
+            </div>
+          )}
+        </div>
       )}
       <Attribution generatedAt={result?.generatedAt} cutoff={result?.privacyCutoffYear} />
     </div>

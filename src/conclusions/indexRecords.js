@@ -203,3 +203,61 @@ export function recordIndexSearch(project, prints, at = new Date().toISOString()
 export function forgetIndexSearch(project) {
   return { ...project, archivesSearch: { at: indexSearchState(project).at, searched: {} } };
 }
+
+// Saved entries against the index (part C): IDX Finder's data is rebuilt as the Archives publish or correct their
+// files, so a saved row may have changed or gone. Read-only: nothing saved is changed; a changed row can be saved as a
+// new lead (saveIndexEntries), the old one stays.
+const SAME_FIELDS = [["name", "name"], ["date", "date"], ["place", "place"], ["act", "act"], ["page", "register page"], ["image", "image"]];
+const norm = (v) => String(v ?? "").trim();
+
+/**
+ * The saved index entries: [{ copy, entry, register, recordId, withdrawn }] (their files as saved); `withdrawn` when
+ * its record is withdrawn.
+ */
+export async function savedIndexFiles({ library, storage }) {
+  const out = [];
+  for (const copy of (await library.copies.listCurrent()).filter(isIndexCopy)) {
+    const file = await readEntryFile({ storage, copy }).catch(() => null);
+    if (!file?.entry) continue;
+    const s = await savedRecordOf(library, copy).catch(() => null);
+    let recordId = s?.record?.id ?? null, withdrawn = false;
+    if (!recordId && s?.pageId) {   // withdrawn (PR #47 review, b): still checked, and can be restored
+      const [w] = await recordsOfPage(library, s.pageId, { withdrawn: true });
+      if (w?.record) { recordId = w.record.id; withdrawn = true; }
+    }
+    out.push({ copy, entry: file.entry, register: file.register ?? null, recordId, withdrawn });
+  }
+  return out;
+}
+
+/**
+ * Compare the saved entries with the index as it is now, one register file per register.
+ * @returns {Promise<{ checked, unchanged, changed: [{ copy, entry, now, fields: [{ label, was, is }] }], gone: [{ copy, entry }], failed, generatedAt }>}
+ */
+export async function checkSavedEntries({ library, storage, idx, onProgress = null }) {
+  const files = await savedIndexFiles({ library, storage });
+  const byRegister = new Map();
+  for (const f of files) { const r = f.entry.registerId; if (!byRegister.has(r)) byRegister.set(r, []); byRegister.get(r).push(f); }
+  const out = { checked: files.length, unchanged: 0, changed: [], gone: [], failed: 0, generatedAt: (await idx.manifest()).generated_at ?? null };
+  let n = 0;
+  for (const [registerId, list] of byRegister) {
+    onProgress?.(++n, byRegister.size);
+    let rows;
+    try { rows = await idx.registerRows(registerId); } catch { out.failed += list.length; continue; }
+    const keys = new Set(rows.map(entryKey));
+    for (const f of list) {
+      if (keys.has(entryKey(f.entry))) { out.unchanged += 1; continue; }
+      const e = f.entry;
+      const now = rows.find((r) => norm(r.act) && norm(r.act) === norm(e.act) && norm(r.image) === norm(e.image))
+        ?? rows.find((r) => fold(norm(r.name)) === fold(norm(e.name)) && norm(r.date) === norm(e.date));
+      if (!now) { out.gone.push(f); continue; }
+      const fields = SAME_FIELDS.filter(([k]) => norm(now[k]) !== norm(e[k])).map(([k, label]) => ({ label, was: norm(e[k]), is: norm(now[k]) }));
+      out.changed.push({ ...f, now, fields });
+    }
+  }
+  return out;
+}
+
+/** The last check (kept on the project; not a decision): { at, generatedAt } or null. */
+export const indexCheckState = (project) => project?.archivesCheck ?? null;
+export const recordIndexCheck = (project, generatedAt, at = new Date().toISOString()) => ({ ...project, archivesCheck: { at, generatedAt } });

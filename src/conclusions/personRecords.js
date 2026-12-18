@@ -9,6 +9,10 @@ import { fromJdn } from "../evidence/domain/fuzzyDate.js";
 import { regionResolver } from "../evidence/domain/regionVersions.js";
 import { relativesIndex, relativesFor } from "./recordRelatives.js";
 
+// Archives index entries (part C): a record saved from the index is on a page of an index copy (its mime type); its
+// scan, when linked, is the index record's current `indexEntryOf` (src/evidence/indexScans.js)
+const IDX_MIME = "application/vnd.meridian.idx-entry+json";   // = IDX_MIME in ./indexRecords.js
+
 /** Every fact of a person with a label and how to open it: [{ label, kind, item, assertionIds }]. */
 export function allFactsOf(person) {
   if (!person) return [];
@@ -100,6 +104,18 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     r[a.property === "event.date" ? "date" : "place"] = { ...a, status };
     readings.set(a.subjectId, r);
   }
+  // index entries and their scans (part C)
+  const copies = new Map((snapshot.copies ?? []).map((c) => [c.id, c]));
+  const indexRecords = new Set();
+  for (const rec of records.values()) {
+    const { region } = latest(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;
+    if (copies.get(page?.copyId)?.mimeType === IDX_MIME) indexRecords.add(rec.id);
+  }
+  const scanOf = new Map();   // index record id → the scan record's label
+  for (const a of snapshot.assertions ?? []) {
+    if (a.property !== "indexEntryOf" || superseded.has(a.id) || !indexRecords.has(a.subjectId)) continue;
+    if (a.normalizedValue?.recordId && records.has(a.normalizedValue.recordId)) scanOf.set(a.subjectId, a.originalValue || "the record read from it"); else scanOf.delete(a.subjectId);
+  }
   // the personas of each record, for "also in it" (PR #35 review, b)
   const personasOf = new Map();
   for (const p of snapshot.personas ?? []) { if (!personasOf.has(p.recordId)) personasOf.set(p.recordId, []); personasOf.get(p.recordId).push(p); }
@@ -128,7 +144,8 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
       role: [...new Set(ps.map((p) => p.role).filter(Boolean))].join(", "), names: [...new Set(ps.map((p) => p.nameAsWritten).filter(Boolean))],
       others: othersOf(recordId, ps),
-      used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null, boxCorrected: history.length > 0 };
+      used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null, boxCorrected: history.length > 0,
+      ...(indexRecords.has(recordId) ? { fromIndex: true, scan: scanOf.get(recordId) ?? null } : {}) };
   };
   for (const personId of new Set([...roles.keys(), ...pending.keys()])) {
     const byRecord = roles.get(personId) ?? new Map();
@@ -144,6 +161,12 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
         if (!onceBy.has(rid)) onceBy.set(rid, []);
         if (!onceBy.get(rid).includes(f.label)) onceBy.get(rid).push(f.label);
       }
+    }
+    // facts whose evidence records are all Archives index entries (part C): "birth", "death", or the fact's id
+    const indexOnly = [];
+    for (const f of factsOf(people.get(personId))) {
+      const rids = f.assertionIds.map((id) => recordOfAssertion(assertions.get(id))).filter(Boolean);
+      if (rids.length && rids.every((rid) => indexRecords.has(rid))) indexOnly.push({ key: f.kind === "birth" || f.kind === "death" ? f.kind : f.item.id, label: f.label });
     }
     for (const f of factsOf(people.get(personId))) {
       const factId = f.kind === "birth" || f.kind === "death" ? null : f.item.id;
@@ -181,7 +204,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     };
     const marks = toMarks(list, "prec", (recs) => ({ used: recs.every((r) => r.used.length) }));
     const waitingMarks = toMarks(waitingList, "pwait", () => ({ used: false, waiting: true }));
-    out[personId] = { marks, waitingMarks, list, waitingList, undated: list.filter((e) => e.year == null).length, count: byRecord.size };
+    out[personId] = { marks, waitingMarks, list, waitingList, undated: list.filter((e) => e.year == null).length, count: byRecord.size, indexOnly };
   }
   return out;
 }

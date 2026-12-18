@@ -58,6 +58,7 @@ export default function RecordRow({ r, person = null, year = null, research = fa
         </>}
         {r.residents?.length > 0 && <div style={{ color: C.inkSoft }}>lived here: {r.residents.join(", ")}</div>}
         {r.confirmed === false && <div style={{ ...note, color: C.focus }}>place not yet confirmed</div>}
+        {r.fromIndex && <div data-testid="records-index" style={{ ...note, color: C.inkSoft }}>from the Archives index · {r.scan ? `scan: ${r.scan}` : "no scan yet: its values are the index's, not the register's"}</div>}
         {r.boxCorrected && (
           <div data-testid="records-box-corrected" style={{ ...note, color: C.inkSoft, display: "flex", gap: 6, alignItems: "center" }}>
             <span>box corrected on the page since it was read</span>

@@ -316,7 +316,17 @@ export function createIdxIndex({ base = IDX_SITE, fetchFn = (...a) => globalThis
     return counties.size === 1 ? [...counties][0] : "";
   }
 
-  return { manifest, catalogue, search, estimate, imageLink, countyOfPlace, placeNames };
+  /**
+   * Every row of one register, as entries (part C: saved entries checked against the index); [] when the index has no
+   * rows for it now. One file per register (names/r/<id>.gz).
+   */
+  async function registerRows(registerId) {
+    const m = await manifest();
+    if (m.registers?.[registerId] == null) return [];
+    return complete(await get(`names/r/${registerId}.gz`, "gz"));
+  }
+
+  return { manifest, catalogue, search, estimate, imageLink, countyOfPlace, placeNames, registerRows };
 }
 
 /** One entry's identity (IDX Finder's de-duplication key). */
