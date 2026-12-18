@@ -12,7 +12,7 @@ import PlaceRecords from "./components/PlaceRecords.jsx";
 import { currentLinks } from "./conclusions/personaLinks.js";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
-import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange } from "./models/factDate.js";
+import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange, boardQualifiedSpan } from "./models/factDate.js";
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
 import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
@@ -96,6 +96,27 @@ function PeriodBar({ p, x, ppy, color, top, onOpen }) {
   );
 }
 
+/*
+ * A qualified date's span behind its marker (PR #48 review, a): about / estimated / calculated, a whisker of ±5 years
+ * with end ticks; between, a faint bar over its years; before and after, a tail fading away from the date.
+ */
+function DateSpan({ fact, x, cy, color }) {
+  const span = boardQualifiedSpan(fact);
+  if (!span) return null;
+  const left = x(span.from), width = Math.max(2, x(span.to) - left);
+  const base = { position: "absolute", left, width, zIndex: 2, pointerEvents: "none" };
+  if (span.kind === "about") {
+    return (
+      <div data-testid="date-span" data-kind="about" style={{ ...base, top: cy - 4, height: 8, borderLeft: `1.5px solid ${hexA(color, 0.7)}`, borderRight: `1.5px solid ${hexA(color, 0.7)}` }}>
+        <div style={{ position: "absolute", left: 0, right: 0, top: 3.25, height: 1.5, background: hexA(color, 0.7) }} />
+      </div>
+    );
+  }
+  const fill = span.kind === "between" ? hexA(color, 0.3)
+    : `linear-gradient(${span.kind === "before" ? 270 : 90}deg, ${hexA(color, 0.55)}, ${hexA(color, 0)})`;
+  return <div data-testid="date-span" data-kind={span.kind} style={{ ...base, top: cy - 4, height: 8, borderRadius: 4, background: fill }} />;
+}
+
 // an evidence line for the hover of a fact resting on Archives index entries only (part C)
 const INDEX_ONLY_LINE = "Evidence: an Archives index entry only (not the register itself)";
 function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOpen, indexOnly = false }) {
@@ -104,6 +125,7 @@ function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOp
   const c = e.color || et.color || color;
   return (
     <React.Fragment>
+      <DateSpan fact={e} x={x} cy={cy - 10} color={c} />
       <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : [])])} onMouseLeave={onLeave}
         style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }) }} />
       {showLabel && (
@@ -198,6 +220,8 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
           background: `linear-gradient(90deg, ${hexA(color, 0.75)}, ${hexA(color, 0)})`,
         }} />
       )}
+      {person.birth?.year && <DateSpan fact={person.birth} x={x} cy={lifeY + 13} color={color} />}
+      {person.death?.year && <DateSpan fact={person.death} x={x} cy={lifeY + 13} color={color} />}
       {person.birth?.year && (
         <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth")])} onMouseLeave={onLeave}
           style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }) }} />

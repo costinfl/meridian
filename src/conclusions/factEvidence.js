@@ -1,6 +1,6 @@
 import { addConclusionEvidence } from "./conclusions.js";
 import { HIDDEN_PROPERTIES, fromJdn } from "../evidence/index.js";
-import { factDateOf, formatFactDate, qualifierOf, rangeEnd, rangeEndFields, checkRange } from "../models/factDate.js";
+import { factDateOf, formatFactDate, qualifiedYears, rangeEnd, rangeEndFields, checkRange } from "../models/factDate.js";
 
 // Evidence on the timeline (P6.T5): which assertions back a timeline fact, where they were read, and attaching a
 // confirmed assertion to a fact. A fact is identified like the legacy conversion does: "<personId>#birth",
@@ -90,14 +90,17 @@ export async function attachAssertionToFact({ library, project, personId, kind, 
 export function dateOfferFor({ fact, assertions }) {
   const own = factDateOf(fact);
   if (own.year == null) return null;
-  if (qualifierOf(fact)) return null;   // an about / before / between… date: a record's day is not offered onto it (F4)
+  // an about / before / between… date (PR #48 review, b): a record's full date inside its years is offered, and using
+  // it makes the fact exact (its year may then change)
+  const within = qualifiedYears(fact);
   const dated = (assertions ?? []).filter((a) => a?.status === "confirmed")
     .map((a) => ({ a, d: preciseDateOf(a.normalizedValue) }))
-    .filter(({ d }) => d && d.year === own.year)
+    .filter(({ d }) => d && (within ? d.day != null && d.year >= within[0] && d.year <= within[1] : d.year === own.year))
     .sort((x, y) => (x.a.createdAt < y.a.createdAt ? 1 : x.a.createdAt > y.a.createdAt ? -1 : 0));
   const best = dated[0];
   if (!best) return null;
   const { d } = best;
+  if (within) return { ...d, text: formatFactDate(d), assertionId: best.a.id, makesExact: true, factText: formatFactDate(fact, { both: false }) };
   if (own.month === d.month && (own.day ?? null) === (d.day ?? null) && own.calendar === d.calendar) return null;   // already the fact's date
   if (own.day != null && d.day == null && own.month === d.month) return null;                                       // the fact is more precise
   return { ...d, text: formatFactDate(d), assertionId: best.a.id };

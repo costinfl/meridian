@@ -23,6 +23,34 @@ export function qualifierOf(fact) {
   return { qualifier: q, yearTo: null };
 }
 
+/**
+ * The years a qualified date covers, [first, last] (PR #48 review, b): about / estimated / calculated ±5 years;
+ * before: the 50 years up to it; after: the 50 from it; between: its two years. Null for an exact date. The same
+ * windows as Matches (resolve/profiles.js factWindow).
+ */
+export function qualifiedYears(fact) {
+  const q = qualifierOf(fact), y = fact?.year;
+  if (!q) return null;
+  if (q.qualifier === "between") return [y, q.yearTo];
+  if (q.qualifier === "before") return [y - 50, y];
+  if (q.qualifier === "after") return [y, y + 50];
+  return [y - 5, y + 5];
+}
+
+/**
+ * What the board draws behind a qualified date's marker (PR #48 review, a), in board years [from, to] (the end of
+ * the last year): about / estimated / calculated, a whisker of ±5 years; between, a bar over its years; before and
+ * after, a tail of 10 years fading away from the date (their window is open). Null for an exact date.
+ */
+export function boardQualifiedSpan(fact) {
+  const q = qualifierOf(fact), y = fact?.year;
+  if (!q) return null;
+  if (q.qualifier === "between") return { kind: "between", from: y, to: q.yearTo + 1 };
+  if (q.qualifier === "before") return { kind: "before", from: y - 10, to: y + 1 };
+  if (q.qualifier === "after") return { kind: "after", from: y, to: y + 11 };
+  return { kind: "about", from: y - 5, to: y + 6 };
+}
+
 const int = (v) => (v === "" || v == null ? null : Number.isInteger(Number(v)) ? Number(v) : NaN);
 
 /** The date parts of a fact: { year, month, day, calendar } (null where unknown; calendar only with a month). */

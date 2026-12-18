@@ -148,8 +148,11 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
       )}
       {offer && (
         <div data-testid="date-offer" style={{ ...small, color: C.ink, marginTop: 6, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-          <span>The record gives the date <strong>{offer.text}</strong>.</span>
-          <button style={mini} onClick={() => onUseDate({ year: offer.year, month: offer.month, day: offer.day, calendar: offer.calendar })}>Use the record's date</button>
+          {offer.makesExact
+            ? <span>The record gives the date <strong>{offer.text}</strong>, within <strong>{offer.factText}</strong>.</span>
+            : <span>The record gives the date <strong>{offer.text}</strong>.</span>}
+          <button style={mini} onClick={() => onUseDate({ year: offer.year, month: offer.month, day: offer.day, calendar: offer.calendar })}>
+            {offer.makesExact ? "Use it: make the date exact" : "Use the record's date"}</button>
         </div>
       )}
       {byText.map((group) => (

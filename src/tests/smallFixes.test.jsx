@@ -11,7 +11,7 @@ import { saveIndexEntries } from "../conclusions/indexRecords.js";
 import { withdrawRecord } from "../conclusions/recordWithdrawal.js";
 import { dateOfferFor } from "../conclusions/factEvidence.js";
 import { putRecordFact } from "../conclusions/recordFacts.js";
-import { checkFactDate, factDateFields, formatFactDate, qualifierOf } from "../models/factDate.js";
+import { checkFactDate, factDateFields, formatFactDate, qualifierOf, qualifiedYears, boardQualifiedSpan } from "../models/factDate.js";
 import { parseGedcom, exportGedcom, parseGedcomDate, gedcomDate } from "../gedcom.js";
 import { personProfiles, factWindow } from "../resolve/profiles.js";
 import { toJdn } from "../evidence/domain/fuzzyDate.js";
@@ -146,15 +146,35 @@ describe("F4: about / before / after / between dates", () => {
     expect(profiles.get("b").death).toEqual(y(1850, 1900));
   });
 
-  it("a record's day is not offered onto a qualified date; adding a fact from a record makes it exact", () => {
-    const date = { id: "d1", status: "confirmed", createdAt: "2026-01-01", normalizedValue: fuzzyDate({ asWritten: "12 March 1850", year: 1850, month: 3, day: 12, calendar: "gregorian" }) };
+  it("a record's full date inside a qualified date's years is offered to make it exact (PR #48 review, b)", () => {
+    const at = (id, year, month, day, createdAt = "2026-01-01") => ({ id, status: "confirmed", createdAt, normalizedValue: fuzzyDate({ asWritten: "x", year, month, day, calendar: "gregorian" }) });
+    const date = at("d1", 1850, 3, 12);
     expect(dateOfferFor({ fact: { year: 1850 }, assertions: [date] })).toMatchObject({ month: 3, day: 12 });
-    expect(dateOfferFor({ fact: { year: 1850, qualifier: "about" }, assertions: [date] })).toBeNull();
+    expect(dateOfferFor({ fact: { year: 1850 }, assertions: [date] }).makesExact).toBeUndefined();
+    expect(dateOfferFor({ fact: { year: 1848, qualifier: "about" }, assertions: [date] }))
+      .toMatchObject({ year: 1850, month: 3, day: 12, makesExact: true, text: "12 March 1850", factText: "about 1848", assertionId: "d1" });
+    expect(dateOfferFor({ fact: { year: 1844, qualifier: "about" }, assertions: [date] })).toBeNull();                  // outside ±5
+    expect(dateOfferFor({ fact: { year: 1849, qualifier: "between", yearTo: 1851 }, assertions: [date] })).toMatchObject({ makesExact: true });
+    expect(dateOfferFor({ fact: { year: 1849, qualifier: "after" }, assertions: [date] })).toMatchObject({ makesExact: true });
+    expect(dateOfferFor({ fact: { year: 1849, qualifier: "before" }, assertions: [date] })).toBeNull();
+    expect(dateOfferFor({ fact: { year: 1850, qualifier: "about" }, assertions: [at("m", 1850, 3, null)] })).toBeNull();   // a month alone is not a full date
+    expect(dateOfferFor({ fact: { year: 1850, qualifier: "about" }, assertions: [{ ...date, status: "proposed" }] })).toBeNull();
+    expect(qualifiedYears({ year: 1850, qualifier: "before" })).toEqual([1800, 1850]);
+    expect(qualifiedYears({ year: 1850 })).toBeNull();
     const project = createProject("P", { people: [{ id: "a", name: "Ana", birth: { year: 1850, qualifier: "between", yearTo: 1852 }, events: [], periods: [], groups: [] }] });
     const { project: next } = putRecordFact(project, { personId: "a", recordId: "r1", factKind: "birth", year: 1851, date: { month: 3, day: 2, calendar: "gregorian" } });
     const birth = next.people[0].birth;
     expect(birth).toMatchObject({ year: 1851, month: 3, day: 2 });
     expect(birth).not.toHaveProperty("qualifier");
     expect(birth).not.toHaveProperty("yearTo");
+  });
+
+  it("the board's span of a qualified date (PR #48 review, a)", () => {
+    expect(boardQualifiedSpan({ year: 1850 })).toBeNull();
+    expect(boardQualifiedSpan({ year: 1850, qualifier: "about" })).toEqual({ kind: "about", from: 1845, to: 1856 });
+    expect(boardQualifiedSpan({ year: 1850, qualifier: "calculated" })).toEqual({ kind: "about", from: 1845, to: 1856 });
+    expect(boardQualifiedSpan({ year: 1850, qualifier: "between", yearTo: 1855 })).toEqual({ kind: "between", from: 1850, to: 1856 });
+    expect(boardQualifiedSpan({ year: 1850, qualifier: "before" })).toEqual({ kind: "before", from: 1840, to: 1851 });
+    expect(boardQualifiedSpan({ year: 1850, qualifier: "after" })).toEqual({ kind: "after", from: 1850, to: 1861 });
   });
 });
