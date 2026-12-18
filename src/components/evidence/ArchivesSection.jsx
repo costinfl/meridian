@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { idxIndex, entryKey, recordUrl, ATTRIBUTION, IDX_SITE } from "../../archives/idxIndex.js";
-import { saveIndexEntries, savedEntries, savedRecordOf, readEntryFile, isIndexCopy, checkSavedEntries, indexCheckState, recordIndexCheck } from "../../conclusions/indexRecords.js";
+import { saveIndexEntries, savedEntries, savedRecordOf, readEntryFile, isIndexCopy, checkSavedEntries, savedIndexFiles, indexCheckState, recordIndexCheck } from "../../conclusions/indexRecords.js";
 import { recordsOfPage, unlinkIndexEntry } from "../../evidence/index.js";
+import WithdrawAsk, { RestoreAsk } from "./WithdrawRecord.jsx";
 import { scanOfIndexRecord } from "../../conclusions/indexScans.js";
 import { displayName } from "../../models/project.js";
-import { searchName, aroundEntry } from "../../resolve/indexMatch.js";
+import { searchName, aroundEntry, aroundPerson } from "../../resolve/indexMatch.js";
 import { givenNameBook } from "../../resolve/givenNames.js";
 import { getOwnGivenNames } from "../../conclusions/givenNames.js";
 import RecordsTab from "./RecordsTab.jsx";
@@ -91,7 +92,7 @@ export function IndexEntryView({ library, storage, copyId, idx, onBack, onChange
  * @param {{ library, storage, project?, onProjectChange?, personId?: string, openCopyId?: string, idx?, onSaved?: () => void }} props
  *   personId: opened from a person (prefilled; Save and link); openCopyId: open that saved entry; idx: the index (tests)
  */
-export default function ArchivesSection({ library, storage, project = null, onProjectChange = null, personId = null, openCopyId = null, idx: injected = null, onSaved = null, onOpenRecord = null }) {
+export default function ArchivesSection({ library, storage, project = null, onProjectChange = null, personId = null, around: aroundThem = false, openCopyId = null, idx: injected = null, onSaved = null, onOpenRecord = null }) {
   const idx = useMemo(() => injected ?? idxIndex(), [injected]);
   const person = personId ? (project?.people ?? []).find((p) => p.id === personId) ?? null : null;
   const [form, setForm] = useState({ name: "", place: "", county: "", event: "", yearFrom: "", yearTo: "" });
@@ -103,6 +104,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
   const [message, setMessage] = useState("");
   const [viewing, setViewing] = useState(openCopyId);
   const [savedCopies, setSavedCopies] = useState([]);
+  const [indexCopies, setIndexCopies] = useState(0);
   const [around, setAround] = useState(null);
   // saved entries against the index (part C): null, { asking: registers }, { busy }, or the result of checkSavedEntries
   const [check, setCheck] = useState(null);
@@ -114,6 +116,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
     const out = [];
     for (const c of copies) { const s = await savedRecordOf(library, c); if (s?.record) out.push({ copy: c, record: s.record, name: s.item?.personas?.[0]?.persona.nameAsWritten ?? "" }); }
     setSavedCopies(out.sort((a, b) => a.name.localeCompare(b.name)));
+    setIndexCopies(copies.length);   // withdrawn ones too: Check against the index can restore them (PR #47 review, b)
   }, [library]);
   useEffect(() => { loadSaved().catch(() => {}); }, [loadSaved, viewing]);
   useEffect(() => { idx.manifest().then((m) => setIndexDate(m.generated_at ?? null)).catch(() => {}); }, [idx]);
@@ -141,10 +144,12 @@ export default function ArchivesSection({ library, storage, project = null, onPr
       const found = new Set((await Promise.all(places.map((pl) => idx.countyOfPlace(pl).catch(() => "")))).filter(Boolean));
       const county = [...found].sort((a, b) => a.localeCompare(b)).join("|");
       const from = b ?? (d != null ? d - 80 : null), to = d ?? (b != null ? b + 80 : null);   // ±5 years around the life
-      const q = { name: searchName(displayName(person)), place: "", county, event: "", yearFrom: from != null ? String(from - 5) : "", yearTo: to != null ? String(to + 5) : "" };
+      // Search around them (PR #47 review, a): their surname, around their life
+      const fam = aroundThem ? aroundPerson(person, displayName, county, givenNameBook(await getOwnGivenNames(storage))) : null;
+      const q = fam ?? { name: searchName(displayName(person)), place: "", county, event: "", yearFrom: from != null ? String(from - 5) : "", yearTo: to != null ? String(to + 5) : "" };
       if (!live) return;
       setForm(q);
-      search(q);
+      search(q, fam ? `Around ${displayName(person)}: ${fam.name}${county ? ` in ${county.split("|").join(" or ")}` : ""}, ${fam.yearFrom}–${fam.yearTo}. ` : "");
     })();
     return () => { live = false; };
   }, [personId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -181,9 +186,8 @@ export default function ArchivesSection({ library, storage, project = null, onPr
   };
 
   const askCheck = async () => {
-    const regs = new Set();
-    for (const c of savedCopies) { const f = await readEntryFile({ storage, copy: c.copy }).catch(() => null); if (f?.entry) regs.add(f.entry.registerId); }
-    setCheck({ asking: regs.size });
+    const files = await savedIndexFiles({ library, storage });   // withdrawn ones too: they can be restored
+    setCheck({ asking: new Set(files.map((f) => f.entry.registerId)).size, entries: files.length });
   };
   const runCheck = async () => {
     setCheck({ busy: "Reading the index…" });
@@ -197,6 +201,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
     await save([c.now], false);
     setCheck((x) => ({ ...x, changed: x.changed.map((y) => (y === c ? { ...y, savedNew: true } : y)) }));
   };
+  const markGone = (c, patch) => setCheck((x) => ({ ...x, gone: x.gone.map((y) => (y.copy.id === c.copy.id ? { ...y, ...patch } : y)) }));
   const last = indexCheckState(project);
 
   if (viewing) return <IndexEntryView library={library} storage={storage} copyId={viewing} idx={idx} onBack={() => setViewing(null)} onChanged={onSaved} onOpenRecord={onOpenRecord} onAround={searchAround} />;
@@ -265,7 +270,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
           ))}
         </details>
       )}
-      {savedCopies.length > 0 && (
+      {(indexCopies > 0 || check) && (
         <div data-testid="index-check" style={{ ...small, marginTop: 6 }}>
           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
             <button style={mini} disabled={!!check?.busy || !!check?.asking} onClick={() => askCheck().catch((e) => setCheck({ error: e.message }))}
@@ -274,7 +279,7 @@ export default function ArchivesSection({ library, storage, project = null, onPr
           </div>
           {check?.asking != null && (
             <div data-testid="index-check-ask" style={{ color: C.ink, marginTop: 4 }}>
-              Check your {plural(savedCopies.length, "saved entry", "saved entries")} against the index? It reads {plural(check.asking, "register file", "register files")} of the index (one per register); nothing is changed.
+              Check your {plural(check.entries, "saved entry", "saved entries")} against the index? It reads {plural(check.asking, "register file", "register files")} of the index (one per register); nothing is changed.
               <span style={{ display: "inline-flex", gap: 6, marginLeft: 6 }}><button style={{ ...mini, ...btnStyle(true) }} onClick={runCheck}>Check</button><button style={mini} onClick={() => setCheck(null)}>Cancel</button></span>
             </div>
           )}
@@ -290,12 +295,21 @@ export default function ArchivesSection({ library, storage, project = null, onPr
                 </div>
               ))}
               {check.gone.map((c) => (
-                <div key={c.copy.id} data-testid="index-check-gone" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", margin: "3px 0" }}>
-                  <span><b>{c.entry.name}</b> ({c.entry.date || c.entry.year}, act {c.entry.act || "—"}) is no longer in the index; your saved copy stays as it was.</span>
-                  <button style={mini} onClick={() => setViewing(c.copy.id)}>Open</button>
+                <div key={c.copy.id} data-testid="index-check-gone" style={{ margin: "3px 0" }}>
+                  <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                    <span><b>{c.entry.name}</b> ({c.entry.date || c.entry.year}, act {c.entry.act || "—"}) is no longer in the index{c.withdrawn ? "; withdrawn." : "; your saved copy stays as it was."}</span>
+                    {!c.withdrawn && <button style={mini} onClick={() => setViewing(c.copy.id)}>Open</button>}
+                    {/* (PR #47 review, b) withdraw it, with what that ends shown first; Restore brings it back */}
+                    {c.recordId && !c.withdrawn && !c.asking && <button style={mini} onClick={() => markGone(c, { asking: "withdraw" })}>Withdraw it…</button>}
+                    {c.withdrawn && !c.asking && <button style={mini} onClick={() => markGone(c, { asking: "restore" })}>Restore…</button>}
+                  </div>
+                  {c.asking === "withdraw" && <WithdrawAsk library={library} project={project} onProjectChange={onProjectChange} recordId={c.recordId} defaultReason="no longer in the Archives index"
+                    onDone={async () => { markGone(c, { asking: null, withdrawn: true }); setMessage(`Withdrawn: ${c.entry.name}'s index entry (no longer in the Archives index). Restore… here brings it back.`); await loadSaved(); onSaved?.(); }} onCancel={() => markGone(c, { asking: null })} />}
+                  {c.asking === "restore" && <RestoreAsk library={library} project={project} onProjectChange={onProjectChange} recordId={c.recordId} name={`index entry of ${c.entry.name}`}
+                    onDone={async (m) => { markGone(c, { asking: null, withdrawn: false }); setMessage(m); await loadSaved(); onSaved?.(); }} onCancel={() => markGone(c, { asking: null })} />}
                 </div>
               ))}
-              {(check.changed.length > 0 || check.gone.length > 0) && <div>Your saved entries are not changed: save a new row as a new lead, and withdraw the old one yourself if it is wrong.</div>}
+              {(check.changed.length > 0 || check.gone.length > 0) && <div>Your saved entries are not changed unless you choose: save a new row as a new lead; withdraw an entry no longer in the index if you no longer trust it.</div>}
             </div>
           )}
         </div>

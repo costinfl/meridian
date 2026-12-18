@@ -210,12 +210,22 @@ export function forgetIndexSearch(project) {
 const SAME_FIELDS = [["name", "name"], ["date", "date"], ["place", "place"], ["act", "act"], ["page", "register page"], ["image", "image"]];
 const norm = (v) => String(v ?? "").trim();
 
-/** The saved index entries: [{ copy, entry, register, recordId }] (their files as saved). */
+/**
+ * The saved index entries: [{ copy, entry, register, recordId, withdrawn }] (their files as saved); `withdrawn` when
+ * its record is withdrawn.
+ */
 export async function savedIndexFiles({ library, storage }) {
   const out = [];
   for (const copy of (await library.copies.listCurrent()).filter(isIndexCopy)) {
     const file = await readEntryFile({ storage, copy }).catch(() => null);
-    if (file?.entry) out.push({ copy, entry: file.entry, register: file.register ?? null });
+    if (!file?.entry) continue;
+    const s = await savedRecordOf(library, copy).catch(() => null);
+    let recordId = s?.record?.id ?? null, withdrawn = false;
+    if (!recordId && s?.pageId) {   // withdrawn (PR #47 review, b): still checked, and can be restored
+      const [w] = await recordsOfPage(library, s.pageId, { withdrawn: true });
+      if (w?.record) { recordId = w.record.id; withdrawn = true; }
+    }
+    out.push({ copy, entry: file.entry, register: file.register ?? null, recordId, withdrawn });
   }
   return out;
 }

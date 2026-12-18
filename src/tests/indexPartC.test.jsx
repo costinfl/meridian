@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import React from "react";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { memoryDeviceStorage } from "./ingestHelpers.js";
@@ -6,7 +6,7 @@ import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, linkIndexEntry, fuzzyDate } from "../evidence/index.js";
 import { createIdxIndex, entryKey } from "../archives/idxIndex.js";
 import { saveIndexEntries, checkSavedEntries, recordIndexCheck } from "../conclusions/indexRecords.js";
-import { aroundEntry } from "../resolve/indexMatch.js";
+import { aroundEntry, aroundPerson } from "../resolve/indexMatch.js";
 import { givenNameBook } from "../resolve/givenNames.js";
 import { addLink, decideLink, currentLinks } from "../conclusions/personaLinks.js";
 import { personRecordsFor } from "../conclusions/personRecords.js";
@@ -14,6 +14,9 @@ import { createProject } from "../models/project.js";
 import ArchivesSection from "../components/evidence/ArchivesSection.jsx";
 import IndexMatches, { resetNotThis } from "../components/evidence/IndexMatches.jsx";
 import RecordRow from "../components/RecordRow.jsx";
+import PersonPanel from "../components/PersonPanel.jsx";
+import { displayName } from "../models/project.js";
+import { recordsOfPage } from "../evidence/index.js";
 import { idxFetch, R101, R102, MANIFEST } from "./idxFixture.js";
 
 // Archives indexes part C (reviewer's choices, 2026-12-18): family around an entry, save all of a person's hits,
@@ -171,4 +174,60 @@ describe("C4: index entries on the timeline person", () => {
     render(<RecordRow r={{ recordId: "r", kind: "birth", when: "1866-03-26", role: "child", names: ["Ion Hariton"], used: [], fromIndex: true, scan: "birth · 1866 · Ion" }} />);
     expect(screen.getByTestId("records-index").textContent).toBe("from the Archives index · scan: birth · 1866 · Ion");
   });
+});
+
+describe("search around a person (PR #47 review, a)", () => {
+  it("their surname, the counties of their places, 30 years before birth to 10 after death", () => {
+    const p = { ...person("p1", "Ion Hariton", { year: 1866, place: "Ploiești" }, { year: 1920 }) };
+    expect(aroundPerson(p, displayName, "Prahova")).toEqual({ name: "Hariton", place: "", county: "Prahova", event: "", yearFrom: "1836", yearTo: "1930" });
+    expect(aroundPerson({ ...p, death: null }, displayName)).toMatchObject({ yearFrom: "1836", yearTo: "1956" });
+    expect(aroundPerson({ ...p, name: "Maria Hariton (b. Văleanu)", birth: null }, displayName)).toMatchObject({ name: "Hariton", yearFrom: "1810", yearTo: "1930" });
+    expect(aroundPerson({ ...p, birth: null, death: null }, displayName)).toBeNull();
+  });
+
+  it("Search around them in the Family panel; the Archives section searches the family", async () => {
+    const project = createProject("P", { people: [person("p1", "Ion Hariton", { year: 1866, place: "Ploiești" }, { year: 1867 })] });
+    const onOpenPage = vi.fn();
+    render(<PersonPanel project={project} personId="p1" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} records={{ list: [], waitingList: [], undated: 0 }} onOpenPage={onOpenPage} />);
+    fireEvent.click(within(screen.getByTestId("panel-records")).getByRole("button", { name: "Search around them" }));
+    expect(onOpenPage).toHaveBeenCalledWith({ section: "archives", archives: { personId: "p1", around: true } });
+    cleanup();
+    const storage = memoryDeviceStorage(freshStorage()), library = createEvidenceLibrary(storage);
+    render(<ArchivesSection library={library} storage={storage} project={project} personId="p1" around idx={idxOf()} />);
+    await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("Around Ion Hariton: Hariton in Prahova, 1836–1877. 3 entries."));
+    expect([screen.getByLabelText("Name").value, screen.getByLabelText("Place").value]).toEqual(["Hariton", ""]);
+  });
+});
+
+describe("withdraw an entry no longer in the index (PR #47 review, b)", () => {
+  const later = { "names/r/102.gz": [R102[1]] };   // Ion Hariton's death row taken out
+  it("Withdraw it… asks (reason preset), withdraws; a check afterwards still lists it, with Restore…", async () => {
+    const s = await saved(["Ion Hariton"], "");
+    let project = createProject("P", { people: [] });
+    const onProjectChange = (fn) => { project = fn(project); };
+    const show = () => render(<ArchivesSection library={s.library} storage={s.storage} project={project} onProjectChange={onProjectChange} idx={idxOf({ files: later })} />);
+    const check = async () => {
+      fireEvent.click(await screen.findByRole("button", { name: "Check against the index…" }));
+      fireEvent.click(within(await screen.findByTestId("index-check-ask")).getByRole("button", { name: "Check" }));
+      return screen.findByTestId("index-check-gone");
+    };
+    show();
+    let gone = await check();
+    fireEvent.click(within(gone).getByRole("button", { name: "Withdraw it…" }));
+    fireEvent.click(await within(gone).findByRole("button", { name: "Withdraw" }));
+    await waitFor(() => expect(screen.getByTestId("archives-status").textContent).toBe("Withdrawn: Ion Hariton's index entry (no longer in the Archives index). Restore… here brings it back."));
+    expect(screen.getByTestId("index-check-gone").textContent).toMatch(/is no longer in the index; withdrawn\.Restore…$/);
+    const death = s.saved.find((x) => x.entry.event === "deces");
+    expect(await recordsOfPage(s.library, death.pageId)).toEqual([]);
+    expect((await recordsOfPage(s.library, death.pageId, { withdrawn: true }))[0].record.id).toBe(death.recordId);
+    cleanup();
+    show();
+    gone = await check();   // withdrawn entries are checked too, and can be restored from here
+    expect(gone.textContent).toMatch(/withdrawn\.Restore…$/);
+    fireEvent.click(within(gone).getByRole("button", { name: "Restore…" }));
+    // nothing it ended to bring back: restored at once
+    await waitFor(() => expect(screen.getByTestId("index-check-gone").textContent).toMatch(/your saved copy stays as it was\./));
+    expect(screen.getByTestId("archives-status").textContent).toMatch(/^Restored: the index entry of Ion Hariton\./);
+    expect((await recordsOfPage(s.library, death.pageId))[0].record.id).toBe(death.recordId);
+  }, 20000);
 });

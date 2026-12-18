@@ -29,7 +29,8 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
   const placesFocus = initialOpen?.places ? initialOpen : null;
   // { section } opens that section (the timeline's "N to review" opens To review); { section: "archives", archives:
-  // { personId } } opens Archives indexes for a person (Find in Archives indexes)
+  // { personId, around? } } opens Archives indexes for a person (Find in Archives indexes; Search around them: their
+  // family, PR #47 review, a)
   const [section, setSection] = useState(initialOpen?.section ?? (placesFocus ? "places" : initialOpen ? "documents" : initialSection));
   const [openAt, setOpenAt] = useState(() => (initialOpen?.copyId && !placesFocus ? { ...initialOpen, tab: "records", nonce: Date.now() } : null));   // a search hit to open in the page workspace
   // a hit with records opens the Records tab (on its box); a text-only hit opens the page's text
@@ -39,7 +40,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
     setSection("documents");
   };
   // a saved Archives index entry has no page image: it opens in Archives indexes, as the entry and its values
-  const [archivesAt, setArchivesAt] = useState(() => ({ personId: initialOpen?.archives?.personId ?? null, copyId: null }));
+  const [archivesAt, setArchivesAt] = useState(() => ({ personId: initialOpen?.archives?.personId ?? null, around: !!initialOpen?.archives?.around, copyId: null }));
   const openRecord = async (r) => {
     const copy = r.copyId && library ? await library.copies.get(r.copyId).catch(() => null) : null;
     if (isIndexCopy(copy)) { setArchivesAt({ personId: null, copyId: copy.id, nonce: Date.now() }); setSection("archives"); return; }
@@ -154,7 +155,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
       <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "14px 18px" }}>
         {section === "search" && library && <SearchSection library={library} project={project} onOpen={openHit} />}
         {section === "archives" && library && <ArchivesSection key={archivesAt.nonce ?? "a"} library={library} storage={storage} project={project} onProjectChange={onProjectChange}
-          personId={archivesAt.personId} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
+          personId={archivesAt.personId} around={archivesAt.around} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
         {section === "matches" && library && <MatchesSection library={library} storage={storage} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
         {section === "people" && library && <PeopleSection library={library} project={project} onOpen={openRecord} />}
         {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} onBack={placesFocus ? onClose : null} />}

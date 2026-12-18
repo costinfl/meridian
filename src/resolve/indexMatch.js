@@ -164,3 +164,17 @@ export function aroundEntry(entry, county = "", book = givenNameBook()) {
   const y = Number(/\b(1[5-9]\d\d|20\d\d)\b/.exec(`${entry?.date ?? ""} ${entry?.year ?? ""}`)?.[1]) || null;
   return { name, place: String(entry?.place ?? "").trim(), county: county || "", event: "", yearFrom: y ? String(y - 25) : "", yearTo: y ? String(y + 60) : "", year: y };
 }
+
+/**
+ * The search around a tree person (PR #47 review, a): their surname, in the counties of their places, from 30 years
+ * before their birth (the parents' marriage, older brothers and sisters) to 10 years after their death (their
+ * children, their widow or widower). No place: a family moves within a county.
+ * @returns {{ name, place, county, event, yearFrom, yearTo } | null} null without a surname or a year
+ */
+export function aroundPerson(person, displayName, county = "", book = givenNameBook()) {
+  const q = aroundEntry({ name: searchName(displayName(person) || person?.name || "") }, county, book);
+  const b = person?.birth?.year ?? null, d = person?.death?.year ?? null;
+  if (!q.name || (b == null && d == null)) return null;
+  const from = (b ?? d - 80) - 30, to = (d ?? b + 80) + 10;
+  return { name: q.name, place: "", county, event: "", yearFrom: String(from), yearTo: String(to) };
+}
