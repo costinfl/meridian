@@ -6,9 +6,11 @@
 //   persona <-> persona: two such personas from different records (to group records of one unknown person).
 import { dmCodesOfName, searchKey } from "../evidence/domain/normalize.js";
 import { YEAR_DAYS } from "./profiles.js";
-import { placeIdsRelate } from "./compare.js";
+import { placeIdsRelate, placesFarApart } from "./compare.js";
 
-export const DEFAULT_BLOCKING = { marginYears: 10, place: false };
+// place: the old strict rule (off). farPlaces (Phase 9 close-out, on): a pair is dropped only when both sides have
+// linked places, no place above them is shared, and every two of them are more than 60 km apart
+export const DEFAULT_BLOCKING = { marginYears: 10, place: false, farPlaces: true };
 
 /** Folded name -> folded names paired with it (one step only, as in search). */
 export function variantKeys(nameVariants = []) {
@@ -43,6 +45,10 @@ export function datesCompatible(a, b, marginYears = DEFAULT_BLOCKING.marginYears
   return a[0] <= b[1] + m && b[0] <= a[1] + m;
 }
 
+// a profile's linked places for distance blocking: a persona's own places only (residence, birth place), never the
+// record's parish (a groom marries in the bride's parish, a mother has her child baptised in her husband's); a tree
+// person's linked places
+const linkedIds = (x) => (x.recordId ? x.ownPlaceIds ?? [] : x.placeIds ?? []);
 const tokensOf = (places) => new Set(places.flatMap((p) => searchKey(p).split(" ").filter((t) => t.length >= 3)));
 /** Places: unknown on either side = compatible; same place id, a parent of the other, or a shared word = compatible. */
 export function placesCompatible(a, b, placeAncestors = new Map()) {
@@ -63,10 +69,10 @@ export function placesCompatible(a, b, placeAncestors = new Map()) {
  * @returns {{ personPairs: [personaId, personId][], personaPairs: [personaId, personaId][], counts }}
  */
 export function blockPairs(personas, persons, opts = {}) {
-  const { acceptedPersonaIds = new Set(), onlyPersonaIds = null, onlyPersonIds = null, nameVariants = [], marginYears = DEFAULT_BLOCKING.marginYears, place = DEFAULT_BLOCKING.place, placeAncestors } = opts;
+  const { acceptedPersonaIds = new Set(), onlyPersonaIds = null, onlyPersonIds = null, nameVariants = [], marginYears = DEFAULT_BLOCKING.marginYears, place = DEFAULT_BLOCKING.place, farPlaces = DEFAULT_BLOCKING.farPlaces, placeAncestors, placeInfo } = opts;
   const variants = variantKeys(nameVariants);
   const pool = [...personas.values()].filter((p) => !acceptedPersonaIds.has(p.id));
-  const counts = { personas: personas.size, pooled: pool.length, persons: persons.size, noSurname: 0, buckets: 0, comparedBlocks: 0, rawPairs: 0, personPairs: 0, personaPairs: 0, droppedByDate: 0, droppedByPlace: 0 };
+  const counts = { personas: personas.size, pooled: pool.length, persons: persons.size, noSurname: 0, buckets: 0, comparedBlocks: 0, rawPairs: 0, personPairs: 0, personaPairs: 0, droppedByDate: 0, droppedByPlace: 0, droppedByDistance: 0 };
   const buckets = new Map();   // code -> { personas: [], persons: [] }
   const put = (code, kind, id) => { if (!buckets.has(code)) buckets.set(code, { personas: [], persons: [] }); buckets.get(code)[kind].push(id); };
   for (const p of pool) {
@@ -86,6 +92,7 @@ export function blockPairs(personas, persons, opts = {}) {
     counts.rawPairs++;
     if (!datesCompatible(a.birth, b.birth, marginYears)) { counts.droppedByDate++; return false; }
     if (place && !placesCompatible(a, b, placeAncestors)) { counts.droppedByPlace++; return false; }
+    if (farPlaces && placeInfo && placesFarApart(linkedIds(a), linkedIds(b), placeAncestors, placeInfo)) { counts.droppedByDistance++; return false; }
     return true;
   };
   for (const { personas: ps, persons: qs } of buckets.values()) {
@@ -113,5 +120,25 @@ export function blockPairs(personas, persons, opts = {}) {
   }
   counts.personPairs = personPairs.length;
   counts.personaPairs = personaPairs.length;
-  return { personPairs, personaPairs, counts };
+  return { personPairs, personaPairs, counts, buckets, variants };
+}
+
+/**
+ * How many record people share a name with this one and could be of its age (PR #49 review, b): the personas of its
+ * name blocks, from other records, whose birth windows can meet its own. The same in full and incremental runs.
+ */
+export function namesakeCounter(personas, buckets, variants, marginYears = DEFAULT_BLOCKING.marginYears) {
+  const cache = new Map();
+  return (id) => {
+    if (cache.has(id)) return cache.get(id);
+    const p = personas.get(id);
+    const seen = new Set();
+    if (p) for (const k of blockKeys(p, variants)) for (const o of buckets.get(k)?.personas ?? []) {
+      if (o === id || seen.has(o)) continue;
+      const q = personas.get(o);
+      if (q && q.recordId !== p.recordId && datesCompatible(p.birth, q.birth, marginYears)) seen.add(o);
+    }
+    cache.set(id, seen.size);
+    return seen.size;
+  };
 }

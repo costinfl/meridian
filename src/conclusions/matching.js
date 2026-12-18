@@ -5,7 +5,7 @@
  * review decisions further down are USER ACTIONS (decidedBy required; automated modules may not call them).
  * Pure functions on the project object.
  *
- *   project.matchGroups:    [{ id, personaIds, score, usesProposed, pairs, runId, createdAt, status: "open" }]
+ *   project.matchGroups:    [{ id, personaIds, score, usesProposed, pairs, reasons, runId, createdAt, status: "open" }]
  *   project.matchDismissed: ["personaA|personaB"]   pairs you said are not the same person
  *   project.settings.matching: { mark, prints, lastRun: { runId, at, scope, counts } , weights?, threshold? }
  */
@@ -28,7 +28,7 @@ export function applyMatches(project, result, run) {
   let added = 0, skipped = 0;
   for (const p of result.proposals) {
     if (currentLinkFor(next, p.personId, p.personaId)) { skipped++; continue; }    // decided or proposed meanwhile (rejected stays rejected)
-    const signals = { ...p.signals, usesProposed: !!p.usesProposed, runId: run.id, relativesMatched: p.detail?.relatives ?? [], fanShared: p.detail?.fanShared ?? [] };
+    const signals = { ...p.signals, usesProposed: !!p.usesProposed, runId: run.id, relativesMatched: p.detail?.relatives ?? [], fanShared: p.detail?.fanShared ?? [], ...(p.tieBrokenByPlace ? { tieBrokenByPlace: true } : {}), ...(p.namesakes ? { namesakes: p.namesakes } : {}) };
     const r = addLink(next, { personId: p.personId, personaId: p.personaId, method: MATCH_METHOD, score: p.score, signals, rationale: `Matching run ${run.id.slice(0, 8)}` });
     next = r.project; added++;
   }
@@ -38,7 +38,7 @@ export function applyMatches(project, result, run) {
   const fresh = result.groups
     .map((g) => ({ ...g, personaIds: g.personaIds.filter((id) => !linkedNow.has(id)) }))
     .filter((g) => g.personaIds.length >= 2 && !g.pairs.every((e) => dismissed.has(pairKey(e.a, e.b))))
-    .map((g) => ({ id: crypto.randomUUID(), personaIds: g.personaIds, score: g.score, usesProposed: !!g.usesProposed, pairs: g.pairs, runId: run.id, createdAt: isoNow(), status: "open" }));
+    .map((g) => ({ id: crypto.randomUUID(), personaIds: g.personaIds, score: g.score, usesProposed: !!g.usesProposed, pairs: g.pairs, reasons: g.reasons ?? [], runId: run.id, createdAt: isoNow(), status: "open" }));
   const touched = new Set(fresh.flatMap((g) => g.personaIds));
   const kept = (next.matchGroups ?? []).filter((g) => g.status !== "open" || !g.personaIds.some((id) => touched.has(id)));
   const settings = { ...(next.settings ?? {}) };

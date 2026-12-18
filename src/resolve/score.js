@@ -26,7 +26,9 @@ export function scorePair({ signals, veto }, weights = DEFAULT_WEIGHTS) {
   const relativesAgree = (signals.relativesStrong ?? 0) >= 2 || (signals.relativesLinked ?? 0) >= 1 || (signals.relativesDated ?? 0) >= 1;
   // godparents, witnesses and informants are rarely named with relatives: one detail of their own is enough (a stated
   // age is already a close date; else the same place, or the same work) - reviewer decision
-  const detailAgrees = !!signals.detailRole && ((signals.place ?? 0) >= 1 || (signals.occupation ?? 0) >= 0.85);
+  // (their own place, not the record's parish, since the Phase 9 close-out; older stored signals have only `place`)
+  const ownPlace = "placeOwn" in signals ? signals.placeOwn : signals.place;
+  const detailAgrees = !!signals.detailRole && ((ownPlace ?? 0) >= 1 || (signals.occupation ?? 0) >= 0.85);
   const corroborated = (signals.date ?? 0) >= CLOSE_DATE || relativesAgree || (signals.fan ?? 0) >= 1 || detailAgrees;
   if (!corroborated) score = Math.min(score, UNCORROBORATED_CAP);
   return Math.round(score * 1000) / 1000;

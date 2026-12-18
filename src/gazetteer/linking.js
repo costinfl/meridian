@@ -167,6 +167,13 @@ export async function placeAncestorMap(library) {
   return out;
 }
 
+/** Every place's kind and coordinates (for matching, Phase 9 close-out): Map placeId → { kind, lat, lon }. */
+export async function placeInfoMap(library) {
+  const out = new Map();
+  for (const p of await library.places.listPlaces()) out.set(p.id, { kind: p.kind, lat: p.coordinates?.lat ?? null, lon: p.coordinates?.lon ?? null });
+  return out;
+}
+
 /** Gazetteer places whose names contain the text (any time), merged places left out; "" lists them all. */
 export async function searchGazetteer(library, text = "") {
   const q = searchKey(text);
