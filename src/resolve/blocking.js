@@ -120,5 +120,25 @@ export function blockPairs(personas, persons, opts = {}) {
   }
   counts.personPairs = personPairs.length;
   counts.personaPairs = personaPairs.length;
-  return { personPairs, personaPairs, counts };
+  return { personPairs, personaPairs, counts, buckets, variants };
+}
+
+/**
+ * How many record people share a name with this one and could be of its age (PR #49 review, b): the personas of its
+ * name blocks, from other records, whose birth windows can meet its own. The same in full and incremental runs.
+ */
+export function namesakeCounter(personas, buckets, variants, marginYears = DEFAULT_BLOCKING.marginYears) {
+  const cache = new Map();
+  return (id) => {
+    if (cache.has(id)) return cache.get(id);
+    const p = personas.get(id);
+    const seen = new Set();
+    if (p) for (const k of blockKeys(p, variants)) for (const o of buckets.get(k)?.personas ?? []) {
+      if (o === id || seen.has(o)) continue;
+      const q = personas.get(o);
+      if (q && q.recordId !== p.recordId && datesCompatible(p.birth, q.birth, marginYears)) seen.add(o);
+    }
+    cache.set(id, seen.size);
+    return seen.size;
+  };
 }

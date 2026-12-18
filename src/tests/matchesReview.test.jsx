@@ -296,3 +296,17 @@ describe("Matches is rechecked after Unlink and Back to waiting (reviewer decisi
     expect(screen.queryByTestId("by-hand")).toBeNull();
   });
 });
+
+describe("a common name says so (PR #49 review, b)", () => {
+  it("a proposal with many namesakes of that age carries the count and Matches shows it", async () => {
+    const { fx, project } = await setup();
+    let p = (await runMatching({ library: fx.library, project })).apply(project).project;
+    const first = waitingMatches(currentLinks(p))[0];
+    p = { ...p, personaLinks: p.personaLinks.map((l) => (l.id === first.id ? { ...l, signals: { ...l.signals, namesakes: 12 } } : l)) };
+    render(<Harness library={fx.library} initial={p} />);
+    const line = await screen.findByTestId("common-name");
+    expect(line.textContent).toBe(" · a common name: 12 namesakes of that age in your records; check with care");
+    expect(screen.getAllByTestId("common-name")).toHaveLength(1);
+  });
+});
+

@@ -28,7 +28,7 @@ export function applyMatches(project, result, run) {
   let added = 0, skipped = 0;
   for (const p of result.proposals) {
     if (currentLinkFor(next, p.personId, p.personaId)) { skipped++; continue; }    // decided or proposed meanwhile (rejected stays rejected)
-    const signals = { ...p.signals, usesProposed: !!p.usesProposed, runId: run.id, relativesMatched: p.detail?.relatives ?? [], fanShared: p.detail?.fanShared ?? [], ...(p.tieBrokenByPlace ? { tieBrokenByPlace: true } : {}) };
+    const signals = { ...p.signals, usesProposed: !!p.usesProposed, runId: run.id, relativesMatched: p.detail?.relatives ?? [], fanShared: p.detail?.fanShared ?? [], ...(p.tieBrokenByPlace ? { tieBrokenByPlace: true } : {}), ...(p.namesakes ? { namesakes: p.namesakes } : {}) };
     const r = addLink(next, { personId: p.personId, personaId: p.personaId, method: MATCH_METHOD, score: p.score, signals, rationale: `Matching run ${run.id.slice(0, 8)}` });
     next = r.project; added++;
   }

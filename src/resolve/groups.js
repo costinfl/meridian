@@ -43,14 +43,16 @@ export const reasonsLine = (reasons = []) => reasons.map((r) => (r.pairs > 1 ? `
 /**
  * @param {object} input
  *   compared: [{ a, b, score, veto, signals }] persona pairs compared (eligible for groups);
- *   personas: Map id -> profile; personaPairs: all blocked persona pairs (to count namesakes); threshold
+ *   personas: Map id -> profile; namesakesOf(personaId) (or personaPairs: blocked persona pairs to count them); threshold
  * @returns {{ groups: [{ personaIds, score, usesProposed, pairs, reasons }], counts: { strong, refused, commonName } }}
  */
-export function groupPersonas({ compared = [], personas = new Map(), personaPairs = [], threshold = 0.8 }) {
+export function groupPersonas({ compared = [], personas = new Map(), personaPairs = [], namesakesOf = null, threshold = 0.8 }) {
   const counts = { strong: 0, refused: 0, commonName: 0 };
-  // namesakes: personas sharing a name block whose birth windows can meet (the blocked pairs)
+  // namesakes: personas sharing a name block whose birth windows can meet (blocking.js namesakeCounter; else counted
+  // from the blocked pairs given)
   const namesakes = new Map();
-  for (const [a, b] of personaPairs) { namesakes.set(a, (namesakes.get(a) ?? 0) + 1); namesakes.set(b, (namesakes.get(b) ?? 0) + 1); }
+  if (!namesakesOf) for (const [a, b] of personaPairs) { namesakes.set(a, (namesakes.get(a) ?? 0) + 1); namesakes.set(b, (namesakes.get(b) ?? 0) + 1); }
+  const many = (id) => (namesakesOf ? namesakesOf(id) : namesakes.get(id) ?? 0);
   const key = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
   const byKey = new Map(compared.map((e) => [key(e.a, e.b), e]));
   const floor = Math.min(GROUP_FLOOR, threshold);
@@ -58,7 +60,7 @@ export function groupPersonas({ compared = [], personas = new Map(), personaPair
   const strong = [];
   for (const e of compared) {
     if (e.veto || e.score < threshold) continue;
-    const common = Math.min(namesakes.get(e.a) ?? 0, namesakes.get(e.b) ?? 0) > COMMON_NAMESAKES;
+    const common = Math.min(many(e.a), many(e.b)) > COMMON_NAMESAKES;
     if (common && !corroborationOf(e.signals).beyondDate) { counts.commonName++; continue; }
     strong.push(e);
   }

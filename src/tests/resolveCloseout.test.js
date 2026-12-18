@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { placeRelation, placesFarApart, placeDistanceKm, comparePlaces, comparePair } from "../resolve/compare.js";
-import { blockPairs } from "../resolve/blocking.js";
-import { breakTiesByPlace } from "../resolve/run.js";
+import { blockPairs, namesakeCounter } from "../resolve/blocking.js";
+import { breakTiesByPlace, leaveOutFarNamesakes, COMMON_NAME_SHOWN } from "../resolve/run.js";
 import { groupPersonas, groupReasons, reasonsLine, corroborationOf } from "../resolve/groups.js";
 import { personProfiles } from "../resolve/profiles.js";
 import { scorePair } from "../resolve/score.js";
@@ -130,3 +130,28 @@ describe("record groups without chaining", () => {
     expect(g).toMatchObject({ personaIds: ["a", "b"], score: 0.9, reasons: [{ key: "relatives", text: "the same relatives named", pairs: 1 }, { key: "date", text: "ages or dates agree", pairs: 1 }] });
   });
 });
+
+describe("PR #49 review", () => {
+  const cand = (personId, score, place) => ({ personId, score, signals: { place } });
+  it("(a) a namesake far apart is left out when one of the record's parish or near scores higher", () => {
+    const counts = {};
+    expect(leaveOutFarNamesakes([cand("far", 0.92, 0.15), cand("here", 0.99, 1)], counts).map((x) => x.personId)).toEqual(["here"]);
+    expect(counts.farNamesakesLeftOut).toBe(1);
+    expect(leaveOutFarNamesakes([cand("far", 0.99, 0.15), cand("here", 0.92, 1)]).map((x) => x.personId)).toEqual(["far", "here"]);   // the far one scores higher: kept
+    expect(leaveOutFarNamesakes([cand("far", 0.9, 0.15), cand("near", 0.95, 0.8)]).map((x) => x.personId)).toEqual(["near"]);
+    expect(leaveOutFarNamesakes([cand("far", 0.9, 0.15), cand("county", 0.95, 0.5)]).map((x) => x.personId)).toEqual(["far", "county"]);   // nobody of the parish
+    expect(leaveOutFarNamesakes([cand("apart", 0.9, 0.3), cand("here", 0.95, 1)]).map((x) => x.personId)).toEqual(["apart", "here"]);    // only far apart
+    expect(leaveOutFarNamesakes([cand("unknown", 0.9, null), cand("here", 0.95, 1)])).toHaveLength(2);
+  });
+
+  it("(b) namesakes of that age are counted from the name blocks, other records only, the same in full and incremental runs", () => {
+    const persona = (id, recordId, birth, given = "ion") => [id, { id, recordId, given: [given], surnames: ["popescu"], birth }];
+    const personas = new Map([persona("p", "r0", yr(1850)), persona("a", "r1", yr(1851)), persona("b", "r2", yr(1855, 1860)), persona("c", "r0", yr(1850)),
+      persona("old", "r3", yr(1790)), persona("ana", "r4", yr(1850), "ana")]);
+    const full = blockPairs(personas, new Map());
+    const inc = blockPairs(personas, new Map(), { onlyPersonaIds: new Set(["old"]) });
+    for (const r of [full, inc]) expect(namesakeCounter(personas, r.buckets, r.variants)("p")).toBe(2);   // a and b; not c (same record), old, ana
+    expect(COMMON_NAME_SHOWN).toBe(10);
+  });
+});
+

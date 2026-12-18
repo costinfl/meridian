@@ -3,7 +3,7 @@
 // src/conclusions/matching.js, which never accepts anything (I6). Pairs that already have a link of any status,
 // rejected pairs and dismissed groups are left out here as well, so nothing rejected is proposed again.
 import { personaProfiles, personProfiles } from "./profiles.js";
-import { blockPairs, variantKeys, DEFAULT_BLOCKING } from "./blocking.js";
+import { blockPairs, variantKeys, namesakeCounter, DEFAULT_BLOCKING } from "./blocking.js";
 import { comparePair } from "./compare.js";
 import { scorePair, DEFAULT_WEIGHTS, DEFAULT_THRESHOLD, MAX_CANDIDATES_PER_PERSONA } from "./score.js";
 import { groupPersonas } from "./groups.js";
@@ -53,7 +53,7 @@ export function findMatches(input) {
     onlyPersonIds = new Set(people.filter((p) => previous.prints?.[p.id] !== prints[p.id]).map((p) => p.id));
   }
   const variants = variantKeys(nameVariants);
-  const { personPairs, personaPairs, counts } = blockPairs(personas, persons, {
+  const { personPairs, personaPairs, counts, buckets, variants: blockVariants } = blockPairs(personas, persons, {
     acceptedPersonaIds: new Set(acceptedPersonOf.keys()), onlyPersonaIds, onlyPersonIds, nameVariants, placeAncestors, placeInfo, ...DEFAULT_BLOCKING, ...blocking,
   });
   const ctx = { persons, personas, acceptedPersonOf, variants, placeAncestors, placeInfo };
@@ -75,9 +75,14 @@ export function findMatches(input) {
     byPersona.get(pid).push({ personaId: pid, personId: qid, score, signals: c.signals, veto: null, detail: c.detail, usesProposed: personas.get(pid).usesProposed });
   }
   const proposals = [];
-  counts.placeTieBroken = 0;
-  for (const list of byPersona.values()) {
-    breakTiesByPlace(list, counts);
+  const namesakesOf = namesakeCounter(personas, buckets, blockVariants, { ...DEFAULT_BLOCKING, ...blocking }.marginYears);
+  counts.placeTieBroken = 0; counts.farNamesakesLeftOut = 0;
+  for (const [pid, list0] of byPersona) {
+    breakTiesByPlace(list0, counts);
+    const list = leaveOutFarNamesakes(list0, counts);
+    // a common name says so (PR #49 review, b): 10 or more namesakes of that age in the records
+    const n = namesakesOf(pid);
+    if (n >= COMMON_NAME_SHOWN) for (const x of list) x.namesakes = n;
     proposals.push(...list.filter((x) => x.score >= threshold).sort((a, b) => b.score - a.score || (a.personId < b.personId ? -1 : 1)).slice(0, MAX_CANDIDATES_PER_PERSONA));
   }
   proposals.sort((a, b) => b.score - a.score || (a.personaId < b.personaId ? -1 : 1));
@@ -93,7 +98,7 @@ export function findMatches(input) {
     const c = comparePair(personas.get(a), personas.get(b), ctx);
     compared.push({ a, b, score: scorePair(c, weights), veto: c.veto, signals: c.signals });
   }
-  const g = groupPersonas({ compared, personas, personaPairs, threshold });
+  const g = groupPersonas({ compared, personas, namesakesOf, threshold });
   const groups = g.groups;
   counts.groupPairs = g.counts.strong;
   counts.groupJoinsRefused = g.counts.refused;
@@ -110,6 +115,7 @@ export function findMatches(input) {
  * other and one of them is of its parish or near it (place 0.8 or more), those whose place is under 0.5 are lowered
  * by 0.1. Changes the list in place.
  */
+export const COMMON_NAME_SHOWN = 10;   // namesakes of that age from which a proposal says "a common name"
 export const TIE_MARGIN = 0.05, TIE_PENALTY = 0.1;
 export function breakTiesByPlace(list, counts = {}) {
   if (list.length < 2) return list;
@@ -124,4 +130,18 @@ export function breakTiesByPlace(list, counts = {}) {
     }
   }
   return list;
+}
+
+/**
+ * A namesake far apart (more than 40 km, another county: place 0.15) is left out whenever someone of the record's
+ * parish or near it (place 0.8 or more) scores higher for the same record person (PR #49 review, a). Returns the
+ * list kept.
+ */
+export function leaveOutFarNamesakes(list, counts = {}) {
+  const local = list.filter((x) => (x.signals.place ?? 0) >= 0.8);
+  if (!local.length) return list;
+  const bestLocal = Math.max(...local.map((x) => x.score));
+  const kept = list.filter((x) => !(x.signals.place != null && x.signals.place <= 0.15 && x.score < bestLocal));
+  counts.farNamesakesLeftOut = (counts.farNamesakesLeftOut ?? 0) + (list.length - kept.length);
+  return kept;
 }

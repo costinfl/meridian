@@ -49,6 +49,7 @@ function Signals({ signals, detail }) {
       {parts.join(" · ")}{rel.length ? ` · ${rel.join("; ")}` : ""}
       {signals?.usesProposed && <span style={{ color: C.rel[1] }}> · based on proposed values</span>}
       {signals?.tieBrokenByPlace && <span data-testid="tie-broken"> · lowered: a namesake of the record's parish scores about as high</span>}
+      {signals?.namesakes > 0 && <span data-testid="common-name" style={{ color: C.rel[1] }}> · a common name: {signals.namesakes} namesakes of that age in your records; check with care</span>}
     </div>
   );
 }
