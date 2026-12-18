@@ -6,6 +6,7 @@ import { personaProfiles, personProfiles } from "./profiles.js";
 import { blockPairs, variantKeys, DEFAULT_BLOCKING } from "./blocking.js";
 import { comparePair } from "./compare.js";
 import { scorePair, DEFAULT_WEIGHTS, DEFAULT_THRESHOLD, MAX_CANDIDATES_PER_PERSONA } from "./score.js";
+import { groupPersonas } from "./groups.js";
 import { changedRecords } from "../graph/update.js";
 import { markOf } from "../evidence/domain/snapshotMark.js";
 
@@ -31,7 +32,7 @@ export function personPrint(person, acceptedPersonaIds = []) {
  */
 export function findMatches(input) {
   const { snapshot, people = [], families = [], links = [], nameVariants = snapshot.nameVariants ?? [], displayName, previous = null, full = false,
-    dismissedPairs = [], weights = DEFAULT_WEIGHTS, threshold = DEFAULT_THRESHOLD, blocking = DEFAULT_BLOCKING, placeAncestors, placeLinks = {} } = input;
+    dismissedPairs = [], weights = DEFAULT_WEIGHTS, threshold = DEFAULT_THRESHOLD, blocking = DEFAULT_BLOCKING, placeAncestors, placeInfo, placeLinks = {} } = input;
   const t0 = Date.now();
   const personas = personaProfiles(snapshot);
   const persons = personProfiles({ people, families, links, personaProfiles: personas, displayName, placeLinks });
@@ -53,9 +54,9 @@ export function findMatches(input) {
   }
   const variants = variantKeys(nameVariants);
   const { personPairs, personaPairs, counts } = blockPairs(personas, persons, {
-    acceptedPersonaIds: new Set(acceptedPersonOf.keys()), onlyPersonaIds, onlyPersonIds, nameVariants, placeAncestors, ...blocking,
+    acceptedPersonaIds: new Set(acceptedPersonOf.keys()), onlyPersonaIds, onlyPersonIds, nameVariants, placeAncestors, placeInfo, ...DEFAULT_BLOCKING, ...blocking,
   });
-  const ctx = { persons, personas, acceptedPersonOf, variants, placeAncestors };
+  const ctx = { persons, personas, acceptedPersonOf, variants, placeAncestors, placeInfo };
 
   // persona -> person
   const linked = new Set(links.map((l) => `${l.personaId}>${l.personId}`));      // any current link: candidate, accepted or rejected
@@ -74,42 +75,53 @@ export function findMatches(input) {
     byPersona.get(pid).push({ personaId: pid, personId: qid, score, signals: c.signals, veto: null, detail: c.detail, usesProposed: personas.get(pid).usesProposed });
   }
   const proposals = [];
-  for (const list of byPersona.values()) proposals.push(...list.sort((a, b) => b.score - a.score || (a.personId < b.personId ? -1 : 1)).slice(0, MAX_CANDIDATES_PER_PERSONA));
+  counts.placeTieBroken = 0;
+  for (const list of byPersona.values()) {
+    breakTiesByPlace(list, counts);
+    proposals.push(...list.filter((x) => x.score >= threshold).sort((a, b) => b.score - a.score || (a.personId < b.personId ? -1 : 1)).slice(0, MAX_CANDIDATES_PER_PERSONA));
+  }
   proposals.sort((a, b) => b.score - a.score || (a.personaId < b.personaId ? -1 : 1));
 
-  // persona <-> persona: groups of unlinked personas with no tree candidate, that look like one person
+  // persona <-> persona: groups of unlinked personas with no tree candidate, that look like one person (groups.js:
+  // without chaining, common names need more than a date, each group says why)
   const hasCandidate = new Set([...proposals.map((p) => p.personaId), ...links.filter((l) => l.status === "candidate").map((l) => l.personaId)]);
   const dismissed = new Set(dismissedPairs);
-  const parent = new Map();
-  const find = (x) => { while (parent.get(x) !== x) { parent.set(x, parent.get(parent.get(x))); x = parent.get(x); } return x; };
-  const strong = [];
+  const compared = [];
   counts.groupPairs = 0;
   for (const [a, b] of personaPairs) {
     if (hasCandidate.has(a) || hasCandidate.has(b) || dismissed.has(`${a}|${b}`)) continue;
     const c = comparePair(personas.get(a), personas.get(b), ctx);
-    const score = scorePair(c, weights);
-    if (c.veto || score < threshold) continue;
-    strong.push({ a, b, score, signals: c.signals });
-    for (const x of [a, b]) if (!parent.has(x)) parent.set(x, x);
-    parent.set(find(a), find(b));
+    compared.push({ a, b, score: scorePair(c, weights), veto: c.veto, signals: c.signals });
   }
-  counts.groupPairs = strong.length;
-  const groupsByRoot = new Map();
-  for (const e of strong) {
-    const r = find(e.a);
-    if (!groupsByRoot.has(r)) groupsByRoot.set(r, { personaIds: new Set(), pairs: [] });
-    const g = groupsByRoot.get(r);
-    g.personaIds.add(e.a); g.personaIds.add(e.b); g.pairs.push(e);
-  }
-  const groups = [...groupsByRoot.values()].map((g) => ({
-    personaIds: [...g.personaIds].sort(),
-    score: Math.round((g.pairs.reduce((s, p) => s + p.score, 0) / g.pairs.length) * 1000) / 1000,
-    usesProposed: [...g.personaIds].some((id) => personas.get(id).usesProposed),
-    pairs: g.pairs,
-  })).sort((x, y) => y.score - x.score);
+  const g = groupPersonas({ compared, personas, personaPairs, threshold });
+  const groups = g.groups;
+  counts.groupPairs = g.counts.strong;
+  counts.groupJoinsRefused = g.counts.refused;
+  counts.groupCommonNames = g.counts.commonName;
 
   counts.proposed = proposals.length;
   counts.groups = groups.length;
   counts.ms = Date.now() - t0;
   return { proposals, groups, counts, mark: markOf(snapshot), prints, scope, parameters: { weights, threshold, blocking, version: RESOLVE_VERSION } };
+}
+
+/**
+ * Place as a tie-breaker between namesakes (Phase 9 close-out): when a persona has candidates within 0.05 of each
+ * other and one of them is of its parish or near it (place 0.8 or more), those whose place is under 0.5 are lowered
+ * by 0.1. Changes the list in place.
+ */
+export const TIE_MARGIN = 0.05, TIE_PENALTY = 0.1;
+export function breakTiesByPlace(list, counts = {}) {
+  if (list.length < 2) return list;
+  const top = Math.max(...list.map((x) => x.score));
+  const close = list.filter((x) => top - x.score <= TIE_MARGIN);
+  if (close.length < 2 || !close.some((x) => (x.signals.place ?? 0) >= 0.8)) return list;
+  for (const x of close) {
+    if (x.signals.place != null && x.signals.place < 0.5) {
+      x.score = Math.round((x.score - TIE_PENALTY) * 1000) / 1000;
+      x.tieBrokenByPlace = true;
+      counts.placeTieBroken = (counts.placeTieBroken ?? 0) + 1;
+    }
+  }
+  return list;
 }

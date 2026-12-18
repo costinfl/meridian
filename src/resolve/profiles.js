@@ -28,6 +28,7 @@ export function factWindow(fact) {
   return w ? [yearRange(y + w[0])[0], yearRange(y + w[1])[1]] : yearRange(y);
 }
 
+const OWN_ONLY_ROLES = new Set(["godparent", "witness", "informant"]);   // as compare.js DETAIL_ROLES
 const MALE_ROLES = new Set(["father", "groom", "priest"]);
 const FEMALE_ROLES = new Set(["mother", "bride"]);
 const SEX_OF = { male: "M", female: "F", m: "M", f: "F", M: "M", F: "F" };
@@ -103,12 +104,16 @@ export function personaProfiles(snapshot) {
       if (!death && p.role === "deceased" && e0 != null) death = rec.kind === "burial" ? [e0 - 30, e1] : [e0 - 3, e1];
       const alive = p.role !== "deceased" && e0 != null ? [e0, e1] : null;      // named as present: alive at the event
       const places = [part.record.placeText, pick("residence")?.originalValue, p.residence, pick("birth.place")?.originalValue].filter(Boolean);
+      // the person's own places (where they lived, where they were born), not the record's parish: a godparent or a
+      // witness often came from elsewhere (Phase 9 close-out)
+      const ownPlaces = [pick("residence")?.originalValue, p.residence, pick("birth.place")?.originalValue].filter(Boolean);
+      const ownPlaceIds = [...new Set([linkedPlaceId(pick("residence")), linkedPlaceId(pick("birth.place"))].filter(Boolean))];
       const occupation = pick("occupation")?.originalValue || p.occupation || "";
       const n = splitName(name);
       base.set(p.id, {
         id: p.id, recordId: rec.id, kind: rec.kind, role: p.role, nameAsWritten: p.nameAsWritten, name, occupations: occupation ? [occupation] : [],
         given: n.given, surnames: n.surnames, tokens: n.tokens, sex, birth, death, alive,
-        placeId: part.record.placeId ?? null, placeIds: [...new Set([part.record.placeId, linkedPlaceId(pick("residence")), linkedPlaceId(pick("birth.place"))].filter(Boolean))], places, usesProposed: proposed, relatives: [], others: personas.filter((x) => x.id !== p.id).map((x) => x.id),
+        placeId: part.record.placeId ?? null, placeIds: [...new Set([part.record.placeId, linkedPlaceId(pick("residence")), linkedPlaceId(pick("birth.place"))].filter(Boolean))], places, ownPlaces, ownPlaceIds, usesProposed: proposed, relatives: [], others: personas.filter((x) => x.id !== p.id).map((x) => x.id),
         _as: as, _scan: scanA?.normalizedValue.recordId ?? null,
       });
     }
@@ -261,6 +266,16 @@ export function personProfiles({ people = [], families = [], links = [], persona
       linkedPersonaIds: accepted.get(p.id) ?? [],
       dm: dmOf(tokens), surnameDm: dmOf(surnames),
     });
+  }
+  // the places of the records already accepted for a person are theirs too (the parish of their baptism, marriage or
+  // death; a godparent's or witness's own residence only): read from links that exist, nothing new is decided
+  for (const q of out.values()) {
+    for (const id of q.linkedPersonaIds) {
+      const x = pp.get(id);
+      if (!x) continue;
+      const ids = OWN_ONLY_ROLES.has(x.role) ? x.ownPlaceIds ?? [] : x.placeIds ?? [];
+      for (const pid of ids) if (!q.placeIds.includes(pid)) q.placeIds.push(pid);
+    }
   }
   // no birth year: a window from the relatives' years (a parent 15–50 years older, a child 15–50 younger, a spouse
   // within 15 years), so a person without dates can still be told from a namesake born a century apart

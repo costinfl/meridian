@@ -125,6 +125,7 @@ describe("Matches section (P9.T4)", () => {
     // the group: create a new person
     const group = screen.getByTestId("match-group");
     expect(group.textContent).toMatch(/2 records/);
+    expect(within(group).getByTestId("group-reasons").textContent).toBe("Grouped because: ages or dates agree");   // why it was formed (Phase 9 close-out)
     fireEvent.click(within(group).getByRole("button", { name: "Create new person from these" }));
     await waitFor(() => expect(screen.queryByTestId("match-group")).toBeNull());
     expect(screen.getByTestId("matches-status").textContent).toMatch(/New person created: Ana Popescu/);

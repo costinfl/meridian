@@ -101,7 +101,7 @@ describe("Gazetteer linking (G2)", () => {
   it("matching: linked places compare through the gazetteer (a town inside the county agrees; two towns differ)", () => {
     const up = new Map([["town", new Set(["county"])], ["town2", new Set(["county"])], ["county", new Set()]]);
     expect(comparePlaces({ placeIds: ["town"], places: ["Craiova"] }, { placeIds: ["county"], places: ["Dolj"] }, up)).toBe(1);
-    expect(comparePlaces({ placeIds: ["town"], places: ["Craiova"] }, { placeIds: ["town2"], places: ["Craiova"] }, up)).toBe(0.3);
+    expect(comparePlaces({ placeIds: ["town"], places: ["Craiova"] }, { placeIds: ["town2"], places: ["Craiova"] }, up)).toBe(0.5);   // two towns of one county (graded since the Phase 9 close-out)
     expect(comparePlaces({ places: ["Craiova"] }, { places: ["Craiova, Dolj"] }, up)).toBe(1);          // unlinked: words as before
     expect(placesCompatible({ placeIds: ["town"] }, { placeIds: ["town2"] }, up)).toBe(true);           // same county: kept as a pair
     expect(placesCompatible({ placeIds: ["town"] }, { placeIds: ["far"] }, up)).toBe(false);

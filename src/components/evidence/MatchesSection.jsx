@@ -10,6 +10,7 @@ import {
 } from "../../conclusions/matching.js";
 import { calibrationReport, MIN_DECISIONS } from "../../resolve/calibration.js";
 import { DEFAULT_WEIGHTS, DEFAULT_THRESHOLD } from "../../resolve/score.js";
+import { groupReasons, reasonsLine } from "../../resolve/groups.js";
 import { displayName } from "../../models/project.js";
 import { HitCrop } from "./SearchSection.jsx";
 import LatinHint from "./LatinHint.jsx";
@@ -36,14 +37,18 @@ const yearOf = (day) => Math.round(1 + (day - 1721426) / YEAR_DAYS);
 const range = (r) => (!r ? "" : yearOf(r[0]) === yearOf(r[1]) ? String(yearOf(r[0])) : `${yearOf(r[0])}–${yearOf(r[1])}`);
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : "");
 
+// the graded place signal in words (Phase 9 close-out)
+const PLACE_WORDS = { 1: "same place", 0.8: "same parish or near", 0.65: "same district", 0.5: "same county", 0.3: "elsewhere", 0.15: "far apart" };
 function Signals({ signals, detail }) {
-  const parts = Object.entries(SIGNAL_LABELS).filter(([k]) => signals?.[k] != null).map(([k, label]) => `${label} ${Number(signals[k]).toFixed(2)}`);
+  const parts = Object.entries(SIGNAL_LABELS).filter(([k]) => signals?.[k] != null)
+    .map(([k, label]) => `${label} ${Number(signals[k]).toFixed(2)}${k === "place" && PLACE_WORDS[signals[k]] ? ` (${PLACE_WORDS[signals[k]]})` : ""}`);
   const rel = (signals?.relativesMatched ?? detail?.relatives ?? []).map((m) => `${m.relation} ${m.a} ↔ ${m.b}`);
   return (
     <div data-testid="match-signals" style={mono}>
       {signals?.note && <span data-testid="note-reason" style={{ color: C.ink }}>note on the entry of {signals.entryName}<LatinHint text={signals.entryName} />{parts.length ? " · " : ""}</span>}
       {parts.join(" · ")}{rel.length ? ` · ${rel.join("; ")}` : ""}
       {signals?.usesProposed && <span style={{ color: C.rel[1] }}> · based on proposed values</span>}
+      {signals?.tieBrokenByPlace && <span data-testid="tie-broken"> · lowered: a namesake of the record's parish scores about as high</span>}
     </div>
   );
 }
@@ -438,6 +443,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
             <div style={{ ...small, marginBottom: 4 }}>
               {g.personaIds.length} records · score {g.score.toFixed(2)}{g.usesProposed && <span style={{ color: C.rel[1] }}> · based on proposed values</span>}
             </div>
+            {(() => { const why = reasonsLine(g.reasons ?? groupReasons(g.pairs ?? [])); return why ? <div data-testid="group-reasons" style={{ ...small, color: C.ink, marginBottom: 4 }}>Grouped because: {why}</div> : null; })()}
             {g.personaIds.map((id) => {
               const prof = profiles.get(id), rec = prof ? records.byId.get(prof.recordId) : null;
               return (

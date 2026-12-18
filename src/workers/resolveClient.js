@@ -7,7 +7,7 @@ import { currentLinks } from "../conclusions/personaLinks.js";
 import { applyMatches, matchingState, noteCandidates } from "../conclusions/matching.js";
 import { noteSubjects } from "../evidence/index.js";
 import { displayName } from "../models/project.js";
-import { placeAncestorMap } from "../gazetteer/linking.js";
+import { placeAncestorMap, placeInfoMap } from "../gazetteer/linking.js";
 
 /** Tree place links you confirmed (a place the context lanes found by themselves is only a suggestion). */
 const confirmedPlaceLinks = (settings = {}) => Object.fromEntries(Object.entries(settings.placeLinks ?? {}).filter(([k]) => !settings.placeLinkAuto?.[k]));
@@ -58,7 +58,7 @@ export function createResolveClient({ library, useWorker = typeof Worker !== "un
  */
 export async function runMatching({ library, project, client, full = false }) {
   // places linked to the gazetteer compare through it (a village matches its county); a Map of Sets crosses to the worker
-  const inputs = { ...matchInputs(project, { full }), placeAncestors: await placeAncestorMap(library).catch(() => new Map()) };
+  const inputs = { ...matchInputs(project, { full }), placeAncestors: await placeAncestorMap(library).catch(() => new Map()), placeInfo: await placeInfoMap(library).catch(() => new Map()) };
   const run = await library.runs.startRun({ processor: "entity-resolution", processorVersion: "1", parameters: { scope: inputs.previous && !full ? "changed" : "all", weights: inputs.weights ?? null, threshold: inputs.threshold ?? null } });
   try {
     const result = await (client ?? createResolveClient({ library, useWorker: false })).find(inputs);
