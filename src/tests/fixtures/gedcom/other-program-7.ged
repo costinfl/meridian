@@ -1,0 +1,76 @@
+0 HEAD
+1 GEDC
+2 VERS 7.0
+1 SCHMA
+2 TAG _UID https://example.org/uid
+1 SOUR OTHERPROGRAM
+2 VERS 3.1
+0 @I1@ INDI
+1 NAME Ion /Hariton/
+2 GIVN Ion
+2 SURN Hariton
+1 NAME Ioan /Haritonu/
+1 SEX M
+1 _UID 6C1F3A0E
+1 BIRT
+2 DATE JULIAN 2 MAY 1850
+2 PLAC Săhăteni, Buzău
+2 SOUR @S1@
+3 PAGE f. 12v
+3 DATA
+4 TEXT Ion: născut la 2 mai 1850
+4 TEXT second text
+2 SOUR @S2@
+3 PAGE p. 4
+1 BAPM
+2 DATE ABT 1850
+2 PLAC Săhăteni
+1 BURI
+2 PLAC Săhăteni
+1 CENS
+2 DATE FROM 1900 TO 1901
+1 OCCU Fierar
+2 DATE FROM GREGORIAN 1 MAR 1880 TO 1890
+1 NOTE Born on the
+2 CONT eve of @@Easter
+1 SNOTE @N1@
+1 FAMS @F1@
+1 OBJE @O1@
+0 @I2@ INDI
+1 NAME
+2 GIVN Elena
+2 SURN Hariton
+1 SEX F
+1 DEAT
+2 DATE BET 1900 AND 1905
+1 FAMS @F1@
+0 @I3@ INDI
+1 NAME Gheorghe /Hariton/
+1 BIRT
+2 DATE 12 OCT 1876
+1 FAMC @F1@
+0 @F1@ FAM
+1 HUSB @I1@
+1 WIFE @I2@
+1 CHIL @I3@
+1 CHIL @VOID@
+1 MARR
+2 DATE JULIAN 12 OCT 1875
+2 PLAC Săhăteni
+1 DIV
+0 @S1@ SOUR
+1 TITL Registre Săhăteni
+1 REPO @R1@
+2 CALN Fond 12, dosar 3
+0 @S2@ SOUR
+1 TITL Second register
+0 @R1@ REPO
+1 NAME Arhivele Naționale Buzău
+0 @N1@ SNOTE Village smith
+1 CONT (1880–1890)
+0 @O1@ OBJE
+1 FILE photo.jpg
+2 FORM image/jpeg
+0 @U1@ SUBM
+1 NAME Someone
+0 TRLR

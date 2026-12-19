@@ -11,7 +11,8 @@ import PlacesPanel from "./components/PlacesPanel.jsx";
 import PlaceRecords from "./components/PlaceRecords.jsx";
 import { currentLinks } from "./conclusions/personaLinks.js";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
-import { parseGedcom, mergeGedcomImport } from "./gedcom.js";
+import { mergeGedcomImport } from "./gedcom.js";
+import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip } from "./gedcomImport.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange, boardQualifiedSpan } from "./models/factDate.js";
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
@@ -816,7 +817,7 @@ export default function App() {
 
   const showTip = (e, lines) => setTooltip({ x: e.clientX, y: e.clientY, lines: lines.filter(Boolean) });
   const hideTip = () => setTooltip(null);
-  const flash = (msg) => { setToast(msg); setTimeout(() => setToast(null), 3500); };
+  const flash = (msg, ms = 3500) => { setToast(msg); setTimeout(() => setToast((t) => (t === msg ? null : t)), ms); };
 
   /* export / import */
   const downloadBlob = (blob, filename) => {
@@ -854,6 +855,7 @@ export default function App() {
     if (!f) return;
     try {
       if (f.name.toLowerCase().endsWith(".zip")) {
+        if (await isGedcomZip(f)) { flash("This is a GEDCOM zip: unzip it and import the .ged inside it."); e.target.value = ""; return; }
         const { project: proj, evidence } = await importProjectBundle(f, storage);
         await importProject(proj);
         initRef.current = false;
@@ -861,7 +863,8 @@ export default function App() {
         const ev = evidence && !evidence.skipped ? ` Evidence: ${sum(evidence.added)} entries added, ${sum(evidence.skipped)} already in your library.` : "";
         flash(`Imported project "${proj.name}".${ev}`);
       } else {
-        const parsed = parseGedcom(await f.text());
+        // 5.5.1 or 7.0, a .ged or a GEDZIP (GEDCOM 7.0 import, 2026-12-19); a source already in the project is reused
+        const { parsed } = dedupeSources(await readGedcomFile(f), project?.sources ?? []);
         const { people: imp, sources: impSrc } = parsed;
         if (!imp.length) { flash("No individuals found in that file."); }
         else {
@@ -871,7 +874,8 @@ export default function App() {
           impSrc.forEach((s) => addSource(s));
           const fams = counts.addedFamilies + counts.updatedFamilies;
           const known = imp.length - counts.addedPeople;
-          flash(`Imported ${counts.addedPeople} people${known ? ` (${known} already here)` : ""}, ${fams} famil${fams === 1 ? "y" : "ies"}${impSrc.length ? ` and ${impSrc.length} source${impSrc.length === 1 ? "" : "s"}` : ""} — add them from "+ relative".`);
+          const left = leftOutLine(parsed.skipped);
+          flash(`Imported ${counts.addedPeople} people${known ? ` (${known} already here)` : ""}, ${fams} famil${fams === 1 ? "y" : "ies"}${impSrc.length ? ` and ${impSrc.length} source${impSrc.length === 1 ? "" : "s"}` : ""} — add them from "+ relative".${left ? ` ${left}` : ""}`, left ? 10000 : undefined);
         }
       }
     } catch (err) {
@@ -988,8 +992,8 @@ export default function App() {
           <option value="builtin">Built-in only (offline)</option>
         </select>
 
-        <button style={btnStyle(false)} onClick={() => fileRef.current?.click()} title="Import a Meridian bundle (.zip) or a GEDCOM (.ged)">Import</button>
-        <input ref={fileRef} type="file" accept=".zip,.ged,.gedcom,.txt" onChange={doImportFile} style={{ display: "none" }} />
+        <button style={btnStyle(false)} onClick={() => fileRef.current?.click()} title="Import a Meridian bundle (.zip) or a GEDCOM 5.5.1 or 7.0 file (.ged, .gdz)">Import</button>
+        <input ref={fileRef} type="file" accept=".zip,.ged,.gedcom,.gdz,.txt" onChange={doImportFile} style={{ display: "none" }} />
 
         <div style={{ position: "relative" }}>
           <button style={btnStyle(exportMenuOpen)} onClick={() => setExportMenuOpen((o) => !o)} title="Export this project">Export ▾</button>

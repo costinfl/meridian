@@ -4,7 +4,8 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import GedcomExport from "../components/GedcomExport.jsx";
 import JSZip from "jszip";
 import { resolveFixture } from "./resolveHelpers.js";
-import { exportGedcom, fuzzyGedcomDate, parseGedcom } from "../gedcom.js";
+import { exportGedcom, fuzzyGedcomDate, parseGedcom, parseGedcomDate, legacyImportId } from "../gedcom.js";
+import { readGedcomFile } from "../gedcomImport.js";
 import { gedcomPackage } from "../gedcomZip.js";
 import { gedcomEvidence, pageText, readableDate } from "../conclusions/gedcomEvidence.js";
 import { addLink, decideLink } from "../conclusions/personaLinks.js";
@@ -228,5 +229,34 @@ describe("GEDCOM export with sources", () => {
     const plain = await gedcomPackage({ people: project.people, evidence: ev, withImages: false, loadImage, baseName: "tree" });
     expect(plain).toMatchObject({ fileName: "tree.ged", mimeType: "text/plain" });
     expect(plain.text).not.toMatch(/OBJE/);
+  });
+
+  it("Meridian's own export reads back: people, families, Julian dates, the record citations as citations (GEDCOM 7.0 import)", async () => {
+    const { fx, project } = await setup();
+    const ev = await gedcomEvidence(fx.library, project);
+    for (const version of ["5.5.1", "7.0"]) {
+      const back = parseGedcom(exportGedcom(project.people, { version, evidence: ev }));
+      expect(back.version).toBe(version);
+      const ion = back.people.find((p) => legacyImportId(p.id) === "imp_T3");
+      expect(ion.birth).toMatchObject({ year: 1850, month: 5, day: 2, calendar: "julian", citation: { page: "page 1", text: "Ion: născut la 2 mai 1850" } });
+      expect(back.sources.find((s) => s.id === ion.birth.sourceId).title).toBe("Registre Craiova");
+      const bapm = ion.events.find((e) => e.label === "Baptism");
+      expect(bapm).toMatchObject({ year: 1877, month: 2, day: 20, calendar: "julian" });
+      expect(bapm.citation.text).toMatch(/^Iohannes Hariton, father · baptism/);
+      expect(back.people.find((p) => legacyImportId(p.id) === "imp_T1").death.citation.text).toMatch(/^Dumitru Hariton, deceased · death/);
+      expect(back.families.some((f) => parseGedcomDate(f.marriage.date).year === 1875)).toBe(true);
+      expect(back.skipped.citations).toBe(0);
+    }
+  });
+
+  it("a GEDZIP from the export imports: its .ged read, its images counted (GEDCOM 7.0 import)", async () => {
+    const { fx, project } = await setup();
+    const ev = await gedcomEvidence(fx.library, project);
+    const z7 = await gedcomPackage({ people: project.people, version: "7.0", evidence: ev, withImages: true, loadImage: async () => ({ bytes: new Uint8Array([1]), mimeType: "image/jpeg" }), baseName: "tree" });
+    const f = new Blob([z7.bytes]); f.name = z7.fileName;
+    const back = await readGedcomFile(f);
+    expect(back.people).toHaveLength(project.people.length);
+    expect(back.skipped.media).toBe(z7.images);
+    expect(back.skipped.records.OBJE).toBe(z7.images);      // the image records: not imported
   });
 });
