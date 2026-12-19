@@ -11,7 +11,7 @@ import PlacesPanel from "./components/PlacesPanel.jsx";
 import PlaceRecords from "./components/PlaceRecords.jsx";
 import { currentLinks } from "./conclusions/personaLinks.js";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
-import { exportGedcom, parseGedcom, mergeGedcomImport } from "./gedcom.js";
+import { parseGedcom, mergeGedcomImport } from "./gedcom.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange, boardQualifiedSpan } from "./models/factDate.js";
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
@@ -22,6 +22,7 @@ import { storage } from "./storage/StorageService.js";
 import { useProject } from "./hooks/useProject.js";
 import { Modal } from "./components/Modal.jsx";
 import { ItemModal } from "./components/ItemModal.jsx";
+import GedcomExport, { exportPageImage } from "./components/GedcomExport.jsx";
 import { ProjectManager } from "./components/ProjectManager.jsx";
 import { SourcesPanel } from "./components/SourcesPanel.jsx";
 import { isEvidenceEnabled } from "./evidenceFlag.js";
@@ -416,6 +417,7 @@ export default function App() {
   const [evidenceOpen, setEvidenceOpen] = useState(null);   // a page to open when the Evidence page next shows
   const [legendOpen, setLegendOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [gedcomOpen, setGedcomOpen] = useState(false);   // Export GEDCOM with sources (2026-12-19)
   const [addRelOpen, setAddRelOpen] = useState(false);
   const [personPanelId, setPersonPanelId] = useState(null);
   const [panelFocus, setPanelFocus] = useState(null);   // "records": open the family panel on its Records section   // the family panel of a person (Phase 9 review)
@@ -826,17 +828,15 @@ export default function App() {
   };
   const safeProjectName = (project?.name ?? "family-atlas").replace(/[^a-zA-Z0-9._-]+/g, "-");
 
-  const verifiedFactCount = useMemo(() => people.reduce((n, p) =>
-    n + (p.birth?.verified ? 1 : 0) + (p.death?.verified ? 1 : 0)
-    + (p.events || []).filter((e) => e.verified).length
-    + (p.periods || []).filter((r) => r.verified).length
-    + (p.groups || []).filter((g) => g.verified).length, 0), [people]);
 
-  const doExportGedcom = () => {
-    downloadBlob(new Blob([exportGedcom(people, { sources })], { type: "text/plain" }), `${safeProjectName}.ged`);
-    flash(`Exported GEDCOM 5.5.1 — ${verifiedFactCount} verified fact${verifiedFactCount === 1 ? "" : "s"} across ${people.length} people`);
-    setExportMenuOpen(false);
-  };
+  // GEDCOM: a dialog for the version and the page images; with the evidence layer, facts and linked records cite
+  // their records (confirmed values and accepted links only)
+  const doExportGedcom = () => { setExportMenuOpen(false); setGedcomOpen(true); };
+  const evidenceLibrary = async () => (await import("./evidence/index.js")).createEvidenceLibrary(storage);
+  const loadGedcomEvidence = evidenceOn && storage?.dbTransact
+    ? async () => (await import("./conclusions/gedcomEvidence.js")).gedcomEvidence(await evidenceLibrary(), project)
+    : null;
+  const loadGedcomImage = async (page) => exportPageImage({ library: await evidenceLibrary(), storage, pageId: page.pageId });
   const doExportZip = async () => {
     try {
       const blob = await exportProjectZip(project, storage);
@@ -1005,7 +1005,7 @@ export default function App() {
                 </button>
                 <button onClick={doExportGedcom} style={{ ...btnStyle(false), border: "none", textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1, padding: "6px 8px" }}>
                   <span style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>GEDCOM (.ged)</span>
-                  <span style={{ font: "400 10.5px Archivo, sans-serif", color: C.inkSoft }}>Standard 5.5.1 — verified facts only</span>
+                  <span style={{ font: "400 10.5px Archivo, sans-serif", color: C.inkSoft }}>5.5.1 or 7.0 — verified facts, with their sources</span>
                 </button>
               </div>
             </>
@@ -1274,6 +1274,10 @@ export default function App() {
       )}
 
       {/* item modal — create / edit / view */}
+      {gedcomOpen && (
+        <GedcomExport people={people} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage}
+          onDownload={downloadBlob} onDone={(msg) => { setGedcomOpen(false); flash(msg); }} onClose={() => setGedcomOpen(false)} />
+      )}
       {itemModal && (
         <ItemModal
           descriptor={itemModal}

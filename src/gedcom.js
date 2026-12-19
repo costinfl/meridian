@@ -94,8 +94,13 @@ function pushText(L, level, tag, value) {
   });
 }
 
-export function exportGedcom(people, { sources = [] } = {}) {
-  const L = ["0 HEAD", "1 SOUR MERIDIAN", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"];
+export function exportGedcom(people, { sources = [], version = "5.5.1", evidence = null, media = null } = {}) {
+  const v7 = version === "7.0";
+  const L = v7 ? ["0 HEAD", "1 GEDC", "2 VERS 7.0", "1 SOUR MERIDIAN"] : ["0 HEAD", "1 SOUR MERIDIAN", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"];
+  const text = (level, tag, value) => (v7 ? pushText7(L, level, tag, value) : pushText(L, level, tag, value));
+  const date = (fact) => dateFor(gedcomDate(fact), v7);
+  // a cross-reference id: 7.0 allows letters, digits and _ only
+  const xref = (id) => (v7 ? String(id).toUpperCase().replace(/[^A-Z0-9_]/g, "_") : String(id).toUpperCase());
   const sourceById = Object.fromEntries(sources.map((s) => [s.id, s]));
 
   // xref for every verified source (records emitted only if actually cited)
@@ -103,6 +108,11 @@ export function exportGedcom(people, { sources = [] } = {}) {
   let sn = 0;
   sources.forEach((s) => { if (s.verified) srcXref.set(s.id, `S${++sn}`); });
   const usedSources = new Set();
+  // the evidence layer's sources, records and pages (GEDCOM export with sources, 2026-12-19): confirmed only
+  const libSources = new Map((evidence?.sources ?? []).map((s) => [s.id, s]));
+  const libXref = new Map();
+  const repoXref = new Map();
+  const objXref = new Map();   // 7.0: one OBJE record per page image
 
   const famKey = (f, m) => `${f || ""}|${m || ""}`;
   const fams = new Map();
@@ -127,39 +137,104 @@ export function exportGedcom(people, { sources = [] } = {}) {
       L.push(`2 SOUR @${srcXref.get(sourceId)}@`);
     }
   };
+  // cite a record of the library: where it is in the source, the words as written, the page image
+  const citeRecord = (level, c) => {
+    if (!libSources.has(c.sourceId)) return;
+    if (!libXref.has(c.sourceId)) libXref.set(c.sourceId, `S${sn + libXref.size + 1}`);
+    L.push(`${level} SOUR @${libXref.get(c.sourceId)}@`);
+    if (c.page) text(level + 1, "PAGE", c.page);
+    if (c.text) { L.push(`${level + 1} DATA`); text(level + 2, "TEXT", c.text); }
+    const file = c.pageId ? media?.get(c.pageId) : null;
+    if (file) {
+      if (v7) {
+        if (!objXref.has(c.pageId)) objXref.set(c.pageId, { id: `O${objXref.size + 1}`, ...file });
+        L.push(`${level + 1} OBJE @${objXref.get(c.pageId).id}@`);
+      } else {
+        L.push(`${level + 1} OBJE`, `${level + 2} FILE ${file.path}`, `${level + 3} FORM ${file.format}`);
+        if (file.title) text(level + 2, "TITL", file.title);
+      }
+    }
+  };
+  const factCitations = evidence?.factCitations ?? {};
+  const citedRecords = new Map();   // personId -> Set(recordId) already cited by a fact
+  const citeFact = (p, ref) => {
+    for (const c of factCitations[ref] ?? []) {
+      citeRecord(2, c);
+      if (c.recordId) { if (!citedRecords.has(p.id)) citedRecords.set(p.id, new Set()); citedRecords.get(p.id).add(c.recordId); }
+    }
+  };
+  // a linked record (an accepted Matches link) of the same event as a fact whose date agrees is cited on that fact
+  const linksOf = (p) => (evidence?.linkedRecords?.[p.id] ?? []);
+  const agrees = (fact, r) => fact?.year && r.years && fact.year >= r.years[0] - 1 && fact.year <= r.years[1] + 1;
+  const onFact = (p, kind) => linksOf(p).filter((r) => r.kind === kind && agrees(p[kind === "birth" ? "birth" : "death"], r) && !citedRecords.get(p.id)?.has(r.recordId));
+  const famMarriages = new Map();   // family key -> [linked marriage records of the couple]
 
   people.forEach((p) => {
     const parts = p.name.replace(/\s*\(b\..*\)$/, "").trim().split(" ");
     const surname = parts.pop() || "";
-    L.push(`0 @${p.id.toUpperCase()}@ INDI`, `1 NAME ${parts.join(" ")} /${surname}/`, `1 SEX ${p.sex || "U"}`);
+    L.push(`0 @${xref(p.id)}@ INDI`, `1 NAME ${parts.join(" ")} /${surname}/`, `1 SEX ${p.sex || "U"}`);
 
-    if (p.birth?.year && p.birth.verified) { L.push("1 BIRT", `2 DATE ${gedcomDate(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`); }
-    if (p.death?.year && p.death.verified) { L.push("1 DEAT", `2 DATE ${gedcomDate(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`); }
+    const done = new Set();
+    if (p.birth?.year && p.birth.verified) {
+      L.push("1 BIRT", `2 DATE ${date(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`);
+      citeFact(p, `${p.id}#birth`);
+      for (const r of onFact(p, "birth")) { citeRecord(2, r.citation); done.add(r.recordId); }
+    }
+    if (p.death?.year && p.death.verified) {
+      L.push("1 DEAT", `2 DATE ${date(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`);
+      citeFact(p, `${p.id}#death`);
+      for (const r of onFact(p, "death")) { citeRecord(2, r.citation); done.add(r.recordId); }
+    }
 
     // roles / occupations → OCCU with a date range
     (p.periods || []).filter((r) => r.verified).forEach((r) => {
       // each end with its day, month and calendar when known (reviewer decision, 2026-12-16)
-      L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${gedcomDate(rangeEnd(r, "start"))} TO ${gedcomDate(rangeEnd(r, "end"))}`);
+      L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${date(rangeEnd(r, "start"))} TO ${date(rangeEnd(r, "end"))}`);
       if (r.place) L.push(`2 PLAC ${r.place}`);
-      if (r.note) pushText(L, 2, "NOTE", r.note);
+      if (r.note) text(2, "NOTE", r.note);
       cite(r.sourceId);
+      citeFact(p, `${p.id}#period:${r.id}`);
     });
 
     // events → generic EVEN + TYPE
     (p.events || []).filter((e) => e.verified).forEach((e) => {
-      L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${gedcomDate(e)}`);
+      L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${date(e)}`);
       if (e.place) L.push(`2 PLAC ${e.place}`);
-      if (e.note) pushText(L, 2, "NOTE", e.note);
+      if (e.note) text(2, "NOTE", e.note);
       cite(e.sourceId);
+      citeFact(p, `${p.id}#event:${e.id}`);
     });
 
     // event-group bands → standard NOTE (no standard tag exists)
     (p.groups || []).filter((g) => g.verified).forEach((g) => {
       // years in brackets, as before (the import reads them back); a day or month is added to the note text
       const exact = [g.startMonth, g.endMonth].some((m) => m != null) ? formatRange(g) : "";
-      pushText(L, 1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}`);
+      text(1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}`);
       cite(g.sourceId);
+      citeFact(p, `${p.id}#group:${g.id}`);
     });
+
+    // the person's other linked records, each as its own event (BAPM, BURI, CENS…; a marriage on the couple's FAM)
+    for (const r of linksOf(p)) {
+      if (done.has(r.recordId) || citedRecords.get(p.id)?.has(r.recordId)) continue;
+      done.add(r.recordId);
+      if (r.kind === "marriage") {
+        const spouse = (r.linkedPersonIds ?? []).find((id) => id !== p.id && fams.has(p.sex === "F" ? famKey(id, p.id) : famKey(p.id, id)));
+        if (spouse) {
+          const k = p.sex === "F" ? famKey(spouse, p.id) : famKey(p.id, spouse);
+          if (!famMarriages.has(k)) famMarriages.set(k, []);
+          if (!famMarriages.get(k).some((x) => x.recordId === r.recordId)) famMarriages.get(k).push(r);
+          continue;
+        }
+      }
+      const tag = RECORD_TAG[r.kind];
+      L.push(tag ? `1 ${tag}` : "1 EVEN");
+      if (!tag || r.kind === "marriage") L.push(`2 TYPE ${r.kind === "marriage" ? "Marriage" : r.kindLabel || r.kind || "record"}`);
+      const d = fuzzyGedcomDate(r.event);
+      if (d) L.push(`2 DATE ${dateFor(d, v7)}`);
+      if (r.place) L.push(`2 PLAC ${r.place}`);
+      citeRecord(2, r.citation);
+    }
 
     const k = famKey(p.fatherId, p.motherId);
     if ((p.fatherId || p.motherId) && famIds.has(k)) L.push(`1 FAMC @${famIds.get(k)}@`);
@@ -168,9 +243,16 @@ export function exportGedcom(people, { sources = [] } = {}) {
 
   fams.forEach((f, k) => {
     L.push(`0 @${famIds.get(k)}@ FAM`);
-    if (f.husb) L.push(`1 HUSB @${f.husb.toUpperCase()}@`);
-    if (f.wife) L.push(`1 WIFE @${f.wife.toUpperCase()}@`);
-    f.chil.forEach((c) => L.push(`1 CHIL @${c.toUpperCase()}@`));
+    if (f.husb) L.push(`1 HUSB @${xref(f.husb)}@`);
+    if (f.wife) L.push(`1 WIFE @${xref(f.wife)}@`);
+    f.chil.forEach((c) => L.push(`1 CHIL @${xref(c)}@`));
+    for (const r of famMarriages.get(k) ?? []) {
+      L.push("1 MARR");
+      const d = fuzzyGedcomDate(r.event);
+      if (d) L.push(`2 DATE ${dateFor(d, v7)}`);
+      if (r.place) L.push(`2 PLAC ${r.place}`);
+      citeRecord(2, r.citation);
+    }
   });
 
   // source records for the verified sources actually cited above
@@ -178,13 +260,66 @@ export function exportGedcom(people, { sources = [] } = {}) {
     const s = sourceById[id];
     if (!s) return;
     L.push(`0 @${srcXref.get(id)}@ SOUR`);
-    if (s.title) pushText(L, 1, "TITL", s.title);
-    if (s.repository) pushText(L, 1, "PUBL", s.repository);
-    if (s.citation) pushText(L, 1, "TEXT", s.citation); // APA7 reference
+    if (s.title) text(1, "TITL", s.title);
+    if (s.repository) text(1, "PUBL", s.repository);
+    if (s.citation) text(1, "TEXT", s.citation); // APA7 reference
+  });
+  // the library's sources cited by records: title, repository (PUBL in 5.5.1, a REPO record in 7.0), reference
+  libXref.forEach((x, id) => {
+    const s = libSources.get(id);
+    L.push(`0 @${x}@ SOUR`);
+    text(1, "TITL", s.title || "Untitled source");
+    if (s.repository && v7) {
+      if (!repoXref.has(s.repository)) repoXref.set(s.repository, `R${repoXref.size + 1}`);
+      L.push(`1 REPO @${repoXref.get(s.repository)}@`);
+      if (s.reference) L.push(`2 CALN ${s.reference}`);
+    } else if (s.repository) text(1, "PUBL", s.repository);
+    if (s.citation) text(1, "TEXT", s.citation);
+    if (s.reference && !v7) text(1, "NOTE", `Reference: ${s.reference}`);
+  });
+  repoXref.forEach((x, name) => { L.push(`0 @${x}@ REPO`); text(1, "NAME", name); });
+  objXref.forEach((o) => {
+    L.push(`0 @${o.id}@ OBJE`, `1 FILE ${o.path}`, `2 FORM ${o.mime}`);
+    if (o.title) text(2, "TITL", o.title);
   });
 
   L.push("0 TRLR");
   return L.join("\n");
+}
+
+// GEDCOM event tags for record kinds (a linked record that is not already a fact's evidence)
+const RECORD_TAG = { baptism: "BAPM", birth: "BIRT", death: "DEAT", burial: "BURI", census: "CENS", marriage: null };
+
+/** A 5.5.1 DATE value as 7.0 writes it: calendars without the escape (JULIAN 2 MAY 1850). */
+function dateFor(value, v7) {
+  return v7 ? String(value).replace(/@#DJULIAN@ /g, "JULIAN ").replace(/@#DGREGORIAN@ /g, "GREGORIAN ") : value;
+}
+
+/**
+ * A record's date (an evidence FuzzyDate: earliest/latest ISO days, calendar, precision) as a GEDCOM 5.5.1 DATE value:
+ * "2 MAY 1850", "MAY 1850", "1850", "ABT 1850", "BEF 1850", "AFT 1850", or "BET 1849 AND 1851".
+ */
+export function fuzzyGedcomDate(ev) {
+  if (!ev) return "";
+  const part = (iso, prec) => {
+    const [y, m, d] = String(iso).split("-").map(Number);
+    const esc = ev.calendar === "julian" ? "@#DJULIAN@ " : "";
+    if (prec === "day" && d) return `${esc}${d} ${GED_MONTHS[m - 1]} ${y}`;
+    if (prec === "month" && m) return `${esc}${GED_MONTHS[m - 1]} ${y}`;
+    return String(y);
+  };
+  const year = (iso) => Number(String(iso).split("-")[0]);
+  if (ev.precision === "before" && ev.latest) return `BEF ${year(ev.latest) + (String(ev.latest).endsWith("-12-31") ? 1 : 0)}`;
+  if (ev.precision === "after" && ev.earliest) return `AFT ${year(ev.earliest) - (String(ev.earliest).endsWith("-01-01") ? 1 : 0)}`;
+  if (!ev.earliest || !ev.latest) return "";
+  if (ev.precision === "about") return `ABT ${Math.round((year(ev.earliest) + year(ev.latest)) / 2)}`;
+  if (ev.precision === "day" || ev.precision === "month") return part(ev.earliest, ev.precision);
+  return year(ev.earliest) === year(ev.latest) ? String(year(ev.earliest)) : `BET ${year(ev.earliest)} AND ${year(ev.latest)}`;
+}
+
+// 7.0: long text is one line (CONC is gone), a new line is CONT
+function pushText7(L, level, tag, value) {
+  String(value ?? "").split(/\r?\n/).forEach((para, i) => L.push(i === 0 ? `${level} ${tag}${para ? " " + para : ""}` : `${level + 1} CONT${para ? " " + para : ""}`));
 }
 
 export function parseGedcom(text) {
