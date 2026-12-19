@@ -27,7 +27,7 @@ It runs entirely in your browser. There is no server and no account, and your da
 - **Keep your sources.** Attach scans, documents, audio, video, links or transcriptions; cite them from any item; pin an image to a year.
 - **Separate what you know from what you suspect.** Every fact is *unverified* (dashed, hollow) until you mark it *verified* (solid, ✓).
 - **Organise several projects**, each saved automatically in the browser.
-- **Share and back up** with a single `.zip` bundle, and exchange data with other genealogy software through GEDCOM 5.5.1.
+- **Share and back up** with a single `.zip` bundle, and exchange data with other genealogy software through GEDCOM (read 5.5.1; write 5.5.1 or 7.0, with the records behind your facts cited and, if you like, the page images in a zip).
 
 ## Five-minute tour
 
