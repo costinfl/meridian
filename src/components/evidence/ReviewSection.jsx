@@ -6,6 +6,7 @@ import { HitCrop } from "./SearchSection.jsx";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
 import LatinHint from "./LatinHint.jsx";
 import WithdrawAsk from "./WithdrawRecord.jsx";
+import { weakCitationFacts } from "../../conclusions/weakCitations.js";
 
 // To review (2026-12-17): every record with values still proposed, across documents and pages. Nothing is decided
 // here but by your click: Confirm all (as on the page), or open the page to confirm, reject or correct each value.
@@ -37,7 +38,32 @@ const pageName = (r) => (isIndexCopy(r.copy) ? `Archives index · ${r.page.label
 // a long list shows its first records, then Show more (large-library performance, 2026-12-19): each card draws a crop
 const LIST_PAGE = 20;
 
-export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null }) {
+const QUALITY_WORD = { 0: "unreliable", 1: "questionable" };
+
+/** Facts whose every citation is questionable or unreliable (PR #56 review, b): a better source may be worth looking for. */
+function WeakCitationFacts({ project, onOpenFact }) {
+  const facts = useMemo(() => weakCitationFacts(project), [project]);
+  if (!facts.length) return null;
+  const titleOf = (id) => project.sources?.find((s) => s.id === id)?.title ?? "a source";
+  return (
+    <div data-testid="weak-citations" style={{ marginTop: 16 }}>
+      <h3 style={{ font: "600 14px Fraunces, Georgia, serif", color: C.ink, margin: "0 0 4px" }}>Facts on weak citations ({facts.length})</h3>
+      <div style={{ ...small, marginBottom: 8 }}>
+        Every citation of these facts is questionable or unreliable (an invitation, a message, a family story). They stay as
+        they are; a register or another document would make them firmer. Change a citation's quality in the fact's editor.
+      </div>
+      {facts.map((f) => (
+        <div key={`${f.personId}:${f.kind}:${f.itemId}`} data-testid="weak-citation-fact" style={{ ...card, display: "block" }}>
+          <div style={{ font: "600 13px Archivo, sans-serif", color: C.ink }}>{f.person} · {[f.label, f.when].filter(Boolean).join(" ")}{f.verified && <span style={{ ...small, color: C.focus }}> · marked verified</span>}</div>
+          <div style={small}>{f.citations.map((c) => `${titleOf(c.sourceId)}${c.page ? `, ${c.page}` : ""} (${QUALITY_WORD[c.quality]})`).join("; ")}</div>
+          {onOpenFact && <button style={{ ...mini, marginTop: 4 }} onClick={() => onOpenFact({ kind: f.kind, personId: f.personId, itemId: f.itemId })}>Open the fact</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null, onOpenFact = null }) {
   const [list, setList] = useState(null);
   const [filter, setFilter] = useState({ sort: "oldest", documentId: "", kind: "", proposer: "" });
   const [skipped, setSkipped] = useState(() => reviewSkips.get());
@@ -123,6 +149,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
         ))}
         {shown.length > count && <button data-testid="review-more" style={mini} onClick={() => setCount((n) => n + LIST_PAGE)}>Show more ({shown.length - count})</button>}
       </>}
+      {project && <WeakCitationFacts project={project} onOpenFact={onOpenFact} />}
     </div>
   );
 }

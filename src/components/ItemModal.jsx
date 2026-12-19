@@ -55,6 +55,7 @@ function initForm(kind, item) {
     note: item?.note ?? "",
     color: item?.color ?? null,
     sourceId: item?.sourceId ?? "",
+    citations: Array.isArray(item?.citations) ? item.citations.map((c) => ({ ...c })) : [],   // edited in place (PR #56 review, a)
     verified: !!item?.verified,
     place: item?.place ?? "",
     chip: item?.chip ?? "",
@@ -197,6 +198,42 @@ function Citations({ item, sources, onOpenPage }) {
   );
 }
 
+// a citation as saved: with a source; where and what trimmed; a quality only when given
+const cleanCitations = (list) => (list ?? []).filter((c) => c.sourceId).map(({ quality, ...c }) => ({
+  ...c, page: String(c.page ?? "").trim(), text: String(c.text ?? "").trim(), ...(QUALITY[quality] ? { quality: Number(quality) } : {}),
+}));
+
+/** The citations of a fact, to change: source, where, what it says, quality; add one, take one away (PR #56 review, a). */
+function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId }) {
+  const put = (i, patch) => onChange(list.map((c, k) => (k === i ? { ...c, ...patch } : c)));
+  const small = { ...fieldStyle, marginTop: 0, padding: "3px 6px", fontSize: 12 };
+  return (
+    <div data-testid="citations-editor" style={{ marginTop: 6 }}>
+      <label style={labelStyle}>Citations{list.length ? ` (${list.length})` : ""}</label>
+      {list.map((c, i) => (
+        <div key={i} data-testid="citation-row" style={{ border: `1px solid ${hexA(C.ink, 0.12)}`, borderRadius: 3, padding: 6, marginTop: 4, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+          <select aria-label="Citation source" value={c.sourceId ?? ""} onChange={(e) => put(i, { sourceId: e.target.value })} style={small}>
+            {!sources.some((s) => s.id === c.sourceId) && <option value={c.sourceId ?? ""}>(source not in this project)</option>}
+            {sources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          </select>
+          <select aria-label="Citation quality" value={QUALITY[c.quality] ? String(c.quality) : ""} onChange={(e) => put(i, { quality: e.target.value === "" ? undefined : Number(e.target.value) })} style={small}
+            title="How far it can be trusted: a register is direct evidence; an invitation or a message may be questionable">
+            <option value="">Quality not given</option>
+            {[3, 2, 1, 0].map((q) => <option key={q} value={q}>{QUALITY[q][0].toUpperCase() + QUALITY[q].slice(1)}</option>)}
+          </select>
+          <input aria-label="Where in the source" placeholder="Where (page, entry…)" value={c.page ?? ""} onChange={(e) => put(i, { page: e.target.value })} style={small} />
+          <input aria-label="What it says" placeholder="What it says" value={c.text ?? ""} onChange={(e) => put(i, { text: e.target.value })} style={small} />
+          <div style={{ gridColumn: "1 / -1", display: "flex", gap: 6, justifyContent: "flex-end" }}>
+            {c.copyId && onOpenPage && <button type="button" onClick={() => onOpenPage({ copyId: c.copyId, pageId: c.pageId ?? null })} style={{ ...btnStyle, padding: "1px 6px", fontSize: 10 }}>Open the page</button>}
+            <button type="button" aria-label="Remove this citation" onClick={() => onChange(list.filter((_, k) => k !== i))} style={{ ...btnStyle, padding: "1px 6px", fontSize: 10 }}>Remove</button>
+          </div>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...list, { sourceId: defaultSourceId || sources[0]?.id, page: "", text: "" }])} style={{ ...btnStyle, marginTop: 6, padding: "2px 8px", fontSize: 11 }}>+ Add a citation</button>
+    </div>
+  );
+}
+
 export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete, onClose, evidence = null }) {
   const [kind, setKind] = useState(descriptor.kind);
   const [dateError, setDateError] = useState("");
@@ -229,13 +266,16 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       }
       setDateError("");
     }
-    if (meta2.fact) { // birth / death — date + place + verified only
-      emit({ ...date, place: form.title.trim(), verified: form.verified });
+    // the citations, when changed; a fact cited and without a source takes the first citation's (as on import)
+    const citations = cleanCitations(form.citations);
+    const citationValues = JSON.stringify(citations) !== JSON.stringify(cleanCitations(descriptor.item?.citations)) ? { citations } : {};
+    const sourceOf = (picked) => picked || citations[0]?.sourceId || null;
+    if (meta2.fact) { // birth / death — date + place + verified, and its citations
+      emit({ ...date, place: form.title.trim(), verified: form.verified, ...citationValues, ...(citationValues.citations && !descriptor.item?.sourceId && citations[0] ? { sourceId: citations[0].sourceId } : {}) });
       return;
     }
-    const values = { [meta2.titleField]: form.title.trim(), note: form.note.trim() || "", color: form.color, sourceId: form.sourceId || null };
-    const oldSourceId = descriptor.item?.sourceId ?? null;
-    if (Array.isArray(descriptor.item?.citations) && (form.sourceId || null) !== oldSourceId) values.citations = descriptor.item.citations.filter((c) => c.sourceId !== oldSourceId);   // they were where in the other source
+    const values = { [meta2.titleField]: form.title.trim(), note: form.note.trim() || "", color: form.color, sourceId: VERIFIABLE.has(kind) ? sourceOf(form.sourceId) : form.sourceId || null };
+    if (VERIFIABLE.has(kind)) Object.assign(values, citationValues);
     if (meta2.hasType) values.type = form.type;
     if (PLACED.has(kind)) values.place = form.place.trim();
     if (meta2.context) values.chip = form.chip || null;
@@ -420,20 +460,20 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       {!meta.fact && sources.length > 0 && (
         <>
           <label style={labelStyle}>Source{kind === "media" ? " *" : " (optional)"}</label>
-          <select value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value })} style={fieldStyle}>
+          <select value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value, citations: form.citations.filter((c) => !form.sourceId || c.sourceId !== form.sourceId) })} style={fieldStyle}>
             <option value="">— none —</option>
             {linkableSources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </select>
           {selectedSource && <SourceView source={selectedSource} storage={storage} />}
-          {form.sourceId === (descriptor.item?.sourceId ?? "") && <Citations item={descriptor.item} sources={sources} onOpenPage={openPage} />}
+          {VERIFIABLE.has(kind) && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations })} onOpenPage={openPage} defaultSourceId={form.sourceId} />}
         </>
       )}
-      {meta.fact && selectedSource && (
-        // a birth or death keeps the source its GEDCOM citation named (no picker here)
+      {meta.fact && (selectedSource || sources.length > 0) && (
+        // a birth or death: its source (no picker here; the first citation's) and its citations
         <>
           <label style={labelStyle}>Source</label>
-          <div style={valueStyle}>{selectedSource.title}</div>
-          <Citations item={descriptor.item} sources={sources} onOpenPage={openPage} />
+          {selectedSource && <div style={valueStyle}>{selectedSource.title}</div>}
+          {sources.length > 0 && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations })} onOpenPage={openPage} defaultSourceId={form.sourceId} />}
         </>
       )}
       {kind === "media" && sources.length === 0 && (
