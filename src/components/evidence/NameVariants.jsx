@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import OldLetters from "./OldLetters.jsx";
 import { displayName } from "../../models/project.js";
-import { nameCensus, suggestPairs, commonFormsView, nameExamples, notPairKey, NOT_PAIRS_SETTING } from "../../resolve/nameVariantSuggest.js";
+import { nameCensus, suggestPairs, commonFormsView, nameExamples, notPairKey, NOT_PAIRS_SETTING, notPairsOf, withNotPairs } from "../../resolve/nameVariantSuggest.js";
 import { searchKey } from "../../evidence/index.js";
 
 // Name variants (Phase 7 review, c; round 2, 2026-12-19): the spellings and language forms you paired (Ioan –
@@ -51,13 +51,15 @@ function NameInContext({ census, kind, entry, name, onOpen }) {
   );
 }
 
-export default function NameVariants({ library, project = null, storage = null, onOpen }) {
+export default function NameVariants({ library, project = null, storage = null, onOpen, onProjectChange }) {
   const [pairs, setPairs] = useState(null);
   const [filter, setFilter] = useState("");
   const [form, setForm] = useState({ canonical: "", variant: "", kind: "both" });
   const [msg, setMsg] = useState("");
   const [snapshot, setSnapshot] = useState(null);
-  const [notPairs, setNotPairs] = useState([]);
+  // Not a pair: kept in the project, so it travels with the bundle (PR #51 review, b); without a project, here only
+  const [localNot, setLocalNot] = useState([]);
+  const notPairs = useMemo(() => [...new Set([...notPairsOf(project), ...localNot])], [project, localNot]);
   const [recordsToo, setRecordsToo] = useState(false);
   const [more, setMore] = useState(false);
   const [common, setCommon] = useState(false);
@@ -66,7 +68,12 @@ export default function NameVariants({ library, project = null, storage = null, 
   useEffect(() => {
     let live = true;
     library.searchIndex?.snapshot?.().then((s) => { if (live) setSnapshot(s); }).catch(() => {});
-    storage?.getSetting(NOT_PAIRS_SETTING).then((v) => { if (live && Array.isArray(v)) setNotPairs(v); }).catch(() => {});
+    // the device setting of before is moved into the project once
+    storage?.getSetting(NOT_PAIRS_SETTING).then(async (v) => {
+      if (!live || !Array.isArray(v) || !v.length) return;
+      if (onProjectChange && project) { onProjectChange((p) => withNotPairs(p, v)); await storage.putSetting(NOT_PAIRS_SETTING, []).catch(() => {}); }
+      else setLocalNot(v);
+    }).catch(() => {});
     return () => { live = false; };
   }, [library, storage]);
 
@@ -88,9 +95,9 @@ export default function NameVariants({ library, project = null, storage = null, 
     } catch (e) { setMsg(e.message); }
   };
   const notAPair = async (s) => {
-    const next = [...new Set([...notPairs, notPairKey(s.kind, s.a.key, s.b.key)])];
-    setNotPairs(next);
-    await storage?.putSetting(NOT_PAIRS_SETTING, next).catch(() => {});
+    const key = notPairKey(s.kind, s.a.key, s.b.key);
+    if (onProjectChange && project) onProjectChange((p) => withNotPairs(p, [key]));
+    else setLocalNot((x) => [...new Set([...x, key])]);
     setMsg(`Not a pair: ${s.a.written} – ${s.b.written}. It will not be suggested again.`);
   };
   const setKind = async (p, kind) => {
@@ -167,7 +174,7 @@ export default function NameVariants({ library, project = null, storage = null, 
         <div style={head}>Suggested pairs{census ? ` (${suggestions.length})` : ""}</div>
         <div style={small}>
           Names of your records and your tree that look like one name written two ways. Check each one: Pair adds it,
-          Not a pair hides it for good. Names of your tree come first, since those are the ones Matches looks for.
+          Not a pair hides it for good (kept in the project and its bundle). Names of your tree come first, since those are the ones Matches looks for.
         </div>
         <label style={{ ...small, display: "block", margin: "2px 0" }}>
           <input type="checkbox" checked={recordsToo} onChange={(e) => setRecordsToo(e.target.checked)} /> Show suggestions between record names too

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { resolveFixture } from "./resolveHelpers.js";
-import { nameCensus, suggestPairs, pairReason, pairAdds, commonFormsView, nameCounts, nameExamples, notPairKey } from "../resolve/nameVariantSuggest.js";
+import { suggestionsForPerson, withNotPairs, notPairsOf, nameCensus, suggestPairs, pairReason, pairAdds, commonFormsView, nameCounts, nameExamples, notPairKey } from "../resolve/nameVariantSuggest.js";
 import { COMMON_GIVEN_NAMES } from "../resolve/commonNames.js";
 import { variantKeys, blockKeys } from "../resolve/blocking.js";
 import { compareGiven, compareSurname } from "../resolve/compare.js";
@@ -156,5 +156,23 @@ describe("A pair's kind (given names, surnames or both)", () => {
   it("pairs learned from Matches get their kind from where they came from", () => {
     expect(variantSuggestions("Iohannes Haritonu", "Ion Hariton", [])).toEqual([
       { canonical: "Ion", variant: "Iohannes", kind: "given" }, { canonical: "Hariton", variant: "Haritonu", kind: "surname" }]);
+  });
+
+  it("a tree person's suggestions (after an accept in Matches) and Not a pair in the project (PR #51 review)", async () => {
+    const { c } = await census();
+    const forIon = suggestionsForPerson(c, "t3").map(label);
+    expect(forIon).toContain("given:ion-iohannes:common");
+    expect(forIon).toContain("surname:hariton-haritonu:ending");
+    expect(forIon.every((l) => /ion|hariton/.test(l))).toBe(true);
+    // record-only names are included here (Ioan is not in the tree, but it is one of Ion's forms)
+    expect(forIon).toContain("given:ion-ioan:common");
+    // the record's own pair already offered is not repeated; Not a pair and made pairs are left out
+    expect(suggestionsForPerson(c, "t3", { skip: [{ canonical: "Ion", variant: "Iohannes" }] }).map(label)).not.toContain("given:ion-iohannes:common");
+    const p = withNotPairs(withNotPairs({ settings: { x: 1 } }, ["surname|hariton|haritonu"]), ["surname|hariton|haritonu", "given|ioan|ion"]);
+    expect(notPairsOf(p)).toEqual(["given|ioan|ion", "surname|hariton|haritonu"]);
+    expect(p.settings.x).toBe(1);
+    expect(suggestionsForPerson(c, "t3", { notPairs: notPairsOf(p) }).map(label).some((l) => /haritonu|ion-ioan/.test(l))).toBe(false);
+    expect(suggestionsForPerson(c, "nobody")).toEqual([]);
+    expect(suggestionsForPerson(c, "t3", { limit: 1 })).toHaveLength(1);
   });
 });

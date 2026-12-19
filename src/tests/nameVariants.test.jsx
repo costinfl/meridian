@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import React from "react";
+import React, { useState } from "react";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { searchLibrary } from "./searchHelpers.js";
 import { createSearchService } from "../search/index.js";
@@ -9,6 +9,13 @@ import { createProject } from "../models/project.js";
 import { NOT_PAIRS_SETTING } from "../resolve/nameVariantSuggest.js";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+let latest = null;   // the Harness's project, for checks
+function Harness({ initial, ...props }) {
+  const [project, setProject] = useState(initial);
+  latest = project;
+  return <NameVariants {...props} project={project} onProjectChange={(fn) => setProject((p) => fn(p))} />;
+}
 
 describe("Name variants screen (Phase 7 review, c)", () => {
   it("add, list, filter and remove pairs; search follows (the index is rebuilt without a removed pair)", async () => {
@@ -45,7 +52,7 @@ describe("Name variants screen (Phase 7 review, c)", () => {
     const fx = await resolveFixture();
     const project = { ...createProject("T"), people: fx.people, families: fx.families };
     const onOpen = vi.fn();
-    const view = render(<NameVariants library={fx.library} project={project} storage={fx.storage} onOpen={onOpen} />);
+    const view = render(<Harness library={fx.library} initial={project} storage={fx.storage} onOpen={onOpen} />);
     await waitFor(() => expect(screen.getAllByTestId("variant-suggestion").length).toBeGreaterThan(2), { timeout: 5000 });
     const sug = () => screen.getAllByTestId("variant-suggestion");
     const iohannes = sug().find((el) => el.textContent.includes("Iohannes"));
@@ -70,14 +77,15 @@ describe("Name variants screen (Phase 7 review, c)", () => {
     // the kind can be changed
     fireEvent.change(screen.getByLabelText("For Ion – Iohannes"), { target: { value: "both" } });
     await waitFor(async () => expect((await fx.library.nameVariants.list())[0].kind).toBe("both"), { timeout: 5000 });
-    // Not a pair: hidden, and still hidden on the next visit (a device setting)
+    // Not a pair: hidden, kept in the project (it travels with the bundle), still hidden on the next visit
     const surname = sug().find((el) => el.textContent.includes("Haritonu"));
     expect(surname.textContent).toMatch(/surnames · the same name with another ending/);
     fireEvent.click(within(surname).getByRole("button", { name: "Not a pair Hariton – Haritonu" }));
     await waitFor(() => expect(sug().some((el) => el.textContent.includes("Haritonu"))).toBe(false), { timeout: 5000 });
-    await waitFor(async () => expect(await fx.storage.getSetting(NOT_PAIRS_SETTING)).toEqual(["surname|hariton|haritonu"]), { timeout: 5000 });
+    await waitFor(() => expect(latest.settings.nameVariantsNotPairs).toEqual(["surname|hariton|haritonu"]), { timeout: 5000 });
+    const kept = latest;
     view.unmount();
-    render(<NameVariants library={fx.library} project={project} storage={fx.storage} onOpen={onOpen} />);
+    render(<Harness library={fx.library} initial={kept} storage={fx.storage} onOpen={onOpen} />);
     await waitFor(() => expect(screen.getAllByTestId("variant-suggestion").length).toBeGreaterThan(0), { timeout: 5000 });
     await waitFor(() => expect(screen.getAllByTestId("variant-suggestion").some((el) => el.textContent.includes("Haritonu"))).toBe(false), { timeout: 5000 });
     // record-only suggestions on request
@@ -91,5 +99,16 @@ describe("Name variants screen (Phase 7 review, c)", () => {
     expect(ioan.textContent).toMatch(/Ion \(3 in records, 2 in tree\)/);
     fireEvent.click(within(ioan).getByRole("button", { name: "Pair Ioan – Ion" }));
     await waitFor(async () => expect((await fx.library.nameVariants.list()).some((p) => p.canonical === "Ioan" && p.variant === "Ion" && p.kind === "given")).toBe(true), { timeout: 5000 });
+  });
+
+  it("Not a pair kept on the device before is moved into the project once (PR #51 review, b)", async () => {
+    const fx = await resolveFixture();
+    await fx.storage.putSetting(NOT_PAIRS_SETTING, ["surname|hariton|haritonu"]);
+    const project = { ...createProject("T"), people: fx.people, families: fx.families };
+    render(<Harness library={fx.library} initial={project} storage={fx.storage} />);
+    await waitFor(() => expect(latest.settings.nameVariantsNotPairs).toEqual(["surname|hariton|haritonu"]), { timeout: 5000 });
+    await waitFor(async () => expect(await fx.storage.getSetting(NOT_PAIRS_SETTING)).toEqual([]), { timeout: 5000 });
+    await waitFor(() => expect(screen.getAllByTestId("variant-suggestion").length).toBeGreaterThan(0), { timeout: 5000 });
+    expect(screen.getAllByTestId("variant-suggestion").some((el) => el.textContent.includes("Haritonu"))).toBe(false);
   });
 });

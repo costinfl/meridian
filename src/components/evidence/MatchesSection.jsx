@@ -16,6 +16,7 @@ import { HitCrop, MEANING_SETTING } from "./SearchSection.jsx";
 import { createSearchClient } from "../../workers/searchClient.js";
 import { personaSentences, personNoteTexts } from "../../search/passages.js";
 import LatinHint from "./LatinHint.jsx";
+import { nameCensus, suggestionsForPerson, notPairsOf, withNotPairs, notPairKey } from "../../resolve/nameVariantSuggest.js";
 import IndexMatches from "./IndexMatches.jsx";
 import { noteFactOffers, addNoteFact, skipNoteFact } from "../../conclusions/noteFacts.js";
 import { personRecordsFor } from "../../conclusions/personRecords.js";
@@ -287,10 +288,19 @@ export default function MatchesSection({ library, storage = null, project, onPro
       } catch { /* no offer */ }
     }
     const s = variantSuggestions(prof?.name, displayName(person), snapshot?.nameVariants ?? []);
+    // and the Name variants screen's suggestions for this person's names (PR #51 review, a)
+    try {
+      if (snapshot && person) {
+        const census = nameCensus({ snapshot, tree: (project?.people ?? []).map((x) => ({ id: x.id, name: displayName(x) })) });
+        for (const x of suggestionsForPerson(census, person.id, { pairs: snapshot.nameVariants ?? [], notPairs: notPairsOf(project), skip: s })) {
+          s.push({ canonical: x.a.written, variant: x.b.written, kind: x.kind, why: x.text, notKey: notPairKey(x.kind, x.a.key, x.b.key) });
+        }
+      }
+    } catch { /* no suggestions */ }
     if (s.length) setSuggest((x) => [...x, ...s.filter((n) => !x.some((y) => y.canonical === n.canonical && y.variant === n.variant))]);
   };
   const addVariant = async (v) => {
-    try { await library.nameVariants.add({ canonical: v.canonical, variant: v.variant, origin: "learned", kind: v.kind ?? "both" }); setMessage(`Name variant added: ${v.canonical} – ${v.variant} (${v.kind === "surname" ? "surnames" : v.kind === "given" ? "given names" : "given names and surnames"}).`); }
+    try { await library.nameVariants.add({ canonical: v.canonical, variant: v.variant, origin: v.notKey ? "suggested" : "learned", kind: v.kind ?? "both" }); setMessage(`Name variant added: ${v.canonical} – ${v.variant} (${v.kind === "surname" ? "surnames" : v.kind === "given" ? "given names" : "given names and surnames"}).`); }
     catch (e) { setError(e.message); }
     setSuggest((x) => x.filter((y) => y !== v));
     reload();
@@ -319,12 +329,21 @@ export default function MatchesSection({ library, storage = null, project, onPro
 
       {suggest.length > 0 && (
         <div data-testid="variant-suggestions" style={{ ...card, background: C.paperHi }}>
-          <div style={small}>The record spells a name differently from your tree. Pair the spellings so search and matching treat them as one name?</div>
-          {suggest.map((v) => (
+          {suggest.some((v) => !v.notKey) && <div style={small}>The record spells a name differently from your tree. Pair the spellings so search and matching treat them as one name?</div>}
+          {suggest.filter((v) => !v.notKey).map((v) => (
             <span key={`${v.canonical}|${v.variant}`} style={{ display: "inline-flex", gap: 4, marginRight: 10 }}>
               <button style={mini} onClick={() => addVariant(v)}>Add name variant {v.canonical} – {v.variant}</button>
               <button style={{ ...mini, border: "none" }} aria-label={`Ignore ${v.canonical} – ${v.variant}`} onClick={() => setSuggest((x) => x.filter((y) => y !== v))}>×</button>
             </span>
+          ))}
+          {suggest.some((v) => v.notKey) && <div data-testid="person-variant-suggestions" style={{ ...small, marginTop: 4 }}>Also suggested for this person's names (as in Name variants):</div>}
+          {suggest.filter((v) => v.notKey).map((v) => (
+            <div key={v.notKey} style={{ ...small, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+              <span>{v.canonical} – {v.variant} · {v.kind === "surname" ? "surnames" : "given names"} · {v.why}</span>
+              <button style={mini} onClick={() => addVariant(v)}>Pair {v.canonical} – {v.variant}</button>
+              <button style={mini} onClick={() => { onProjectChange((p) => withNotPairs(p, [v.notKey])); setSuggest((x) => x.filter((y) => y !== v)); }}>Not a pair</button>
+              <button style={{ ...mini, border: "none" }} aria-label={`Ignore ${v.canonical} – ${v.variant}`} onClick={() => setSuggest((x) => x.filter((y) => y !== v))}>×</button>
+            </div>
           ))}
         </div>
       )}

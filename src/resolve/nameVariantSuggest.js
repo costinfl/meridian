@@ -18,7 +18,17 @@ import { commonGroups } from "./commonNames.js";
 export const KINDS = ["given", "surname"];
 export const SOUND_MIN = 0.85;          // Jaro–Winkler for two names with a shared Daitch–Mokotoff code
 export const EXAMPLES = 5;
-export const NOT_PAIRS_SETTING = "nameVariantsNotPairs";   // device-local: ["given|a|b", …] (folded, sorted)
+export const NOT_PAIRS_SETTING = "nameVariantsNotPairs";   // before PR #51 review (b): a device setting, moved into the project
+
+/**
+ * Pairs marked Not a pair are kept in the project (settings.nameVariantsNotPairs: ["given|a|b", …], folded, sorted),
+ * so they travel with the bundle and are the same on every device (PR #51 review, b).
+ */
+export const notPairsOf = (project) => project?.settings?.nameVariantsNotPairs ?? [];
+export function withNotPairs(project, keys) {
+  const next = [...new Set([...notPairsOf(project), ...keys])].sort();
+  return { ...project, settings: { ...(project?.settings ?? {}), nameVariantsNotPairs: next } };
+}
 
 /** The key of a suggestion that was marked Not a pair (kind and the two folded names, sorted). */
 export const notPairKey = (kind, a, b) => [kind, ...[a, b].sort()].join("|");
@@ -203,4 +213,19 @@ export function nameExamples(census, kind, name, max = EXAMPLES) {
   });
   const tree = e.tree.slice(0, max).map((id) => ({ personId: id, text: census.tree.get(id)?.name ?? id }));
   return { records, tree };
+}
+
+/**
+ * After a link is accepted in Matches (PR #51 review, a): the suggestions of the Name variants screen for that tree
+ * person's names (a pair one of whose names is one of the person's given names or surnames, of that kind), record-only
+ * names included, best first. `skip`: pairs already offered from the record itself ([{ canonical, variant }]).
+ */
+export function suggestionsForPerson(census, personId, { pairs = [], notPairs = [], skip = [], limit = 5 } = {}) {
+  const t = census.tree.get(personId);
+  if (!t) return [];
+  const mine = { given: new Set(t.given), surname: new Set(t.surnames) };
+  const skipped = new Set(skip.map((v) => [searchKey(v.canonical), searchKey(v.variant)].sort().join("|")));
+  return suggestPairs(census, { pairs, notPairs, recordsToo: true })
+    .filter((x) => (mine[x.kind].has(x.a.key) || mine[x.kind].has(x.b.key)) && !skipped.has([x.a.key, x.b.key].sort().join("|")))
+    .slice(0, limit);
 }
