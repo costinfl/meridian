@@ -167,4 +167,18 @@ describe("Next record to review, in the page workspace", () => {
     fireEvent.click(await within(next).findByRole("button", { name: "Next record to review" }, { timeout: 10000 }));
     await waitFor(() => expect(within(next).getByTestId("records-status").textContent).toBe("Nothing else waits for review."));
   }, 30000);
+
+  it("a long list shows 20 records at a time, with Show more (large-library performance, 2026-12-19)", async () => {
+    const { box } = await pageWith("a.png", "ai");
+    const run = await library.runs.startRun({ processor: "llm-extraction" });
+    for (let i = 0; i < 21; i++) await writeRecords({ library, runId: run.id, regionId: box.id, records: toEvidence(DEATH), addAssertion: (x) => library.assertions.propose(x) });
+    const total = (await recordsToReview(library)).length;
+    expect(total).toBe(22);
+    render(<ReviewSection library={library} onOpen={() => {}} />);
+    await waitFor(() => expect(screen.getAllByTestId("review-card")).toHaveLength(20));
+    expect(screen.getByTestId("review-more").textContent).toBe("Show more (2)");
+    fireEvent.click(screen.getByTestId("review-more"));
+    expect(screen.getAllByTestId("review-card")).toHaveLength(22);
+    expect(screen.queryByTestId("review-more")).toBeNull();
+  });
 });

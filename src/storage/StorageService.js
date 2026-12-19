@@ -25,6 +25,7 @@ class StorageService {
   dbGetAllByIndex(store, index, query) { return this._adapter.dbGetAllByIndex(store, index, query); }
   dbGetByIndex(store, index, query) { return this._adapter.dbGetByIndex(store, index, query); }
   dbCount(store) { return this._adapter.dbCount(store); }
+  writeCount() { return this._adapter.writeCount?.() ?? null; }
   getSetting(key) { return this._adapter.getSetting(key); }
   putSetting(key, value) { return this._adapter.putSetting(key, value); }
   deleteSetting(key) { return this._adapter.deleteSetting(key); }

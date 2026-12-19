@@ -2,6 +2,7 @@ import { invalid, notFound } from "../domain/errors.js";
 import { fuzzyDate } from "../domain/fuzzyDate.js";
 import { defaultCalendar } from "./contract.js";
 import { recordsOfPage } from "./pageRecords.js";
+import { snapshotReader } from "../snapshotReader.js";
 
 // Reviewing proposals (P6.T4). Confirming and rejecting are the assertion store's own user actions
 // (confirmAssertion / rejectAssertion). A correction is a NEW assertion entered by the researcher that supersedes
@@ -78,10 +79,12 @@ export const proposerLabel = (agent) => PROPOSER_LABELS[agent] ?? agent;
  * the `recordsOfPage` item (for Confirm all). Read-only.
  */
 export async function recordsToReview(library) {
+  // read once (large-library performance, 2026-12-19): the same lists from one snapshot, not a read per record
+  const view = library.searchIndex ? snapshotReader(await library.searchIndex.snapshot({ includeWithdrawn: true })) : library;
   const out = [];
-  for (const copy of await library.copies.listCurrent()) {
-    for (const page of await library.pages.listPages(copy.id)) {
-      for (const item of await recordsOfPage(library, page.id)) {
+  for (const copy of await view.copies.listCurrent()) {
+    for (const page of await view.pages.listPages(copy.id)) {
+      for (const item of await recordsOfPage(view, page.id)) {
         if (!item.counts.proposed) continue;
         const all = [...item.recordAssertions, ...item.personas.flatMap((p) => p.assertions)];
         const found = (property) => item.recordAssertions.find((a) => a.property === property && a.status !== "rejected");

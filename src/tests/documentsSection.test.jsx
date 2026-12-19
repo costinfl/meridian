@@ -130,4 +130,18 @@ describe("Documents section (P5.T6)", () => {
     expect(ocr.calls()).toBe(1);
     expect(screen.queryByRole("progressbar")).toBeNull();
   });
+
+  it("a long list shows 20 documents at a time, with Show more (PR #53 review, b)", async () => {
+    for (let i = 0; i < 23; i++) {
+      const name = `doc-${String(i).padStart(2, "0")}.png`;
+      await library.copies.registerFile(new TextEncoder().encode(name), { fileName: name, storage: { mode: "blob", blobKey: name } });
+    }
+    render(<DocumentsSection storage={storage} library={library} services={services(ocrStub())} />);
+    await waitFor(() => expect(screen.getByTestId("copy-list").querySelectorAll("li")).toHaveLength(20));
+    expect(screen.getByTestId("copy-list").textContent).toMatch(/doc-00\.png/);
+    expect(screen.getByTestId("copy-list").textContent).not.toMatch(/doc-20\.png/);
+    fireEvent.click(screen.getByTestId("copies-more"));
+    expect(screen.getByTestId("copy-list").querySelectorAll("li")).toHaveLength(23);
+    expect(screen.queryByTestId("copies-more")).toBeNull();
+  });
 });

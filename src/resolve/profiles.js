@@ -6,6 +6,7 @@ import { prepareRecords, recordPart } from "../graph/projection.js";
 import { nameTokens, dmCodesOfName, searchKey } from "../evidence/domain/normalize.js";
 import { fromStatedAge, toJdn } from "../evidence/domain/fuzzyDate.js";
 import { linkedPlaceId } from "../evidence/domain/placeLink.js";
+import { snapshotTokenOf } from "../evidence/repositories/searchIndexStore.js";
 
 /** The key of a place text in project.settings.placeLinks (folded, first part before a comma; as the context lanes). */
 export const placeLinkKey = (text) => searchKey(String(text ?? "").split(",")[0]);
@@ -61,7 +62,18 @@ function roleBirthWindow(role, kind, e0, e1) {
  *            placeId, places: [text], relatives: [{ relation, personaId, name, given, surnames }], others: [personaId],
  *            usesProposed, nameAsWritten }
  */
+// the profiles of a kept snapshot, worked out once (large-library performance, 2026-12-19): Matches, Name variants and
+// the board read the same snapshot. Read only: nothing changes a profile once made.
+const profilesOf = new WeakMap();
 export function personaProfiles(snapshot) {
+  const token = snapshotTokenOf(snapshot);
+  if (token && profilesOf.has(token)) return profilesOf.get(token);
+  const out = profilesFrom(snapshot);
+  if (token) profilesOf.set(token, out);
+  return out;
+}
+
+function profilesFrom(snapshot) {
   const ctx = prepareRecords(snapshot);
   const out = new Map();
   for (const rec of ctx.records.values()) {

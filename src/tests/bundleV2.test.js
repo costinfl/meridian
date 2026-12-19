@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import JSZip from "jszip";
 import { freshStorage } from "./evidenceHelpers.js";
-import { createEvidenceLibrary } from "../evidence/index.js";
+import { createEvidenceLibrary, fuzzyDate } from "../evidence/index.js";
 import { createProject, createSource, normalizeProject } from "../models/project.js";
 import { SAMPLE_PEOPLE } from "../sampleData.js";
 import { exportProjectZip, importProjectBundle, importProjectZip } from "../share.js";
@@ -250,5 +250,20 @@ describe("bundle v2: evidence.json (P4.T6)", () => {
     expect((await B.library.copies.get(s.copy.id)).supersededByCopyId).toBe(better.id);
     expect((await B.library.copies.get(better.id)).duplicateResolution).toBeNull();   // the decision is not carried as pending
     expect((await B.library.staleEvidenceFor(s.copy.id)).assertionIds.length).toBeGreaterThan(0);
+  });
+
+  it("a linked record's own values (its date and place, confirmed or not) travel with it", async () => {
+    const A = await makeStore(); const s = await scenario(A);
+    const date = await A.library.assertions.propose({ subjectType: "record", subjectId: s.record.id, property: "event.date", originalValue: "3 Martie 1850", normalizedValue: fuzzyDate({ year: 1850, month: 3, day: 3, calendar: "julian" }), runId: s.record.runId, citation: { regionId: s.fixed.id } });
+    await A.library.assertions.confirmAssertion(date.id, { decidedBy: "researcher" });
+    const place = await A.library.assertions.propose({ subjectType: "record", subjectId: s.record.id, property: "event.place", originalValue: "Ploiești", runId: s.record.runId, citation: { regionId: s.fixed.id } });
+    const data = await A.library.bundle.collect(evidenceSeedsOf(s.project));
+    expect(data.assertions.map((a) => a.id)).toEqual(expect.arrayContaining([date.id, place.id]));
+    expect(data.assertionDecisions.some((d) => d.assertionId === date.id)).toBe(true);
+    const B = await makeStore();
+    await importProjectBundle(await exportProjectZip(s.project, A), B);
+    expect((await B.library.assertions.get(date.id)).status).toBe("confirmed");
+    expect((await B.library.assertions.get(place.id)).status).toBe("proposed");
+    expect((await B.library.assertions.listCurrentBySubject(s.record.id)).map((a) => a.property).sort()).toEqual(["event.date", "event.place"]);
   });
 });

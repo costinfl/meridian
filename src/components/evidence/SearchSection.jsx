@@ -136,9 +136,19 @@ export default function SearchSection({ library, project, storage, onOpen, onOpe
     await storage?.putSetting(MEANING_SETTING, { on: false }).catch(() => {});
     setM({ on: false, ready: false, asking: false, byMeaning: true });
   };
+  // opening (PR #53 review, a): the stored index at once, then the changes made since, while you can already search
+  const [catchingUp, setCatchingUp] = useState(false);
+  const open = async () => {
+    try { setStatus(await call("Opening the index…", "ensure")); }
+    catch (e) { setStatus({ error: e.message }); return; }
+    setCatchingUp(true);
+    try { setStatus(await client().call("update")); }
+    catch (e) { setStatus({ error: e.message }); }
+    finally { setCatchingUp(false); }
+  };
   useEffect(() => {
     (async () => {
-      await refresh();
+      await open();
       const setting = await storage?.getSetting(MEANING_SETTING).catch(() => null);
       if (setting?.on) prepare();
     })();
@@ -184,8 +194,8 @@ export default function SearchSection({ library, project, storage, onOpen, onOpe
 
       <div data-testid="index-status" style={{ ...mono, display: "flex", gap: 8, alignItems: "center", margin: "8px 0" }}>
         {busy ? <span>{busy}</span> : status?.error ? <span style={{ color: C.focus }}>Index error: {status.error}</span>
-          : status ? <span>{status.docCount} {status.docCount === 1 ? "region" : "regions"} indexed · updated {when(status.builtAt)}</span> : <span>Preparing the index…</span>}
-        <button style={mini} disabled={!!busy} onClick={() => refresh("rebuild")} title="Build the index again from all documents (it is also kept up to date automatically)">Rebuild index</button>
+          : status ? <span>{status.docCount} {status.docCount === 1 ? "region" : "regions"} indexed · updated {when(status.builtAt)}{catchingUp && <span data-testid="index-catching-up"> · adding the latest changes…</span>}</span> : <span>Preparing the index…</span>}
+        <button style={mini} disabled={!!busy || catchingUp} onClick={() => refresh("rebuild")} title="Build the index again from all documents (it is also kept up to date automatically)">Rebuild index</button>
       </div>
 
       <div data-testid="meaning-controls" style={{ ...small, margin: "0 0 8px" }}>

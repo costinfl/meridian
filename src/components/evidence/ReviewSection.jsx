@@ -34,11 +34,16 @@ const pageName = (r) => (isIndexCopy(r.copy) ? `Archives index · ${r.page.label
 /**
  * @param {{ library, onOpen: ({ copyId, pageId, regionId }) => void, onCount?: (n) => void }} props
  */
+// a long list shows its first records, then Show more (large-library performance, 2026-12-19): each card draws a crop
+const LIST_PAGE = 20;
+
 export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null }) {
   const [list, setList] = useState(null);
   const [filter, setFilter] = useState({ sort: "oldest", documentId: "", kind: "", proposer: "" });
   const [skipped, setSkipped] = useState(() => reviewSkips.get());
   const [message, setMessage] = useState("");
+  const [count, setCount] = useState(LIST_PAGE);
+  useEffect(() => { setCount(LIST_PAGE); }, [filter]);
   const [asking, setAsking] = useState(null);
   const [withdrawing, setWithdrawing] = useState(null);   // the record whose Withdraw question is open (withdraw a record, 2026-12-17)   // the record whose Confirm all waits for a yes (PR #42 review, b)
 
@@ -88,7 +93,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
         </div>
         {message && <div role="status" data-testid="review-status" style={{ ...small, color: message.startsWith("Not") || message.startsWith("Failed") ? C.focus : C.ink, marginBottom: 6 }}>{message}</div>}
         {shown.length === 0 && <div style={small}>No record matches these choices.</div>}
-        {shown.map((r) => (
+        {shown.slice(0, count).map((r) => (
           <div key={r.id} data-testid="review-card" style={card}>
             {isIndexCopy(r.copy) ? <div data-testid="index-entry-crop" style={{ width: 150, flexShrink: 0, padding: 6, border: `1px solid ${C.rule}`, borderRadius: 2, font: "400 11px Archivo, sans-serif", color: C.inkSoft }}>Archives index entry (no image here)</div>
               : <HitCrop library={library} hit={{ pageId: r.page.id, box: r.box }} />}
@@ -116,6 +121,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
             </div>
           </div>
         ))}
+        {shown.length > count && <button data-testid="review-more" style={mini} onClick={() => setCount((n) => n + LIST_PAGE)}>Show more ({shown.length - count})</button>}
       </>}
     </div>
   );

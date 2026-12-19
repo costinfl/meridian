@@ -87,13 +87,28 @@ const isGodpair = (r, godparentId, godchildId) => r.type === "godparent" && r.st
  * otherPersonId|null, newPerson|null, assertionIds, needsConfirm, label, key }]), `present` (already on the timeline:
  * ["father Dumitru Hariton"]) and `notes` (a parent slot held by someone else; a record person still waiting in Matches).
  */
+// the people and links of a project, once per project (relativesFor runs for every record of every person shown)
+const indexOf = new WeakMap();
+function projectIndex(project) {
+  let x = indexOf.get(project);
+  if (!x || x.peopleOf !== project.people || x.linksOf !== project.personaLinks) {   // kept while the same lists
+    const acceptedOf = new Map(), waiting = new Set();
+    for (const l of currentLinks(project)) {
+      if (l.status === "accepted" && !acceptedOf.has(l.personaId)) acceptedOf.set(l.personaId, l);   // the first, as links.find gave
+      if (l.status === "candidate") waiting.add(l.personaId);
+    }
+    x = { peopleOf: project.people, linksOf: project.personaLinks, people: new Map((project.people ?? []).map((p) => [p.id, p])), acceptedOf, waiting };
+    indexOf.set(project, x);
+  }
+  return x;
+}
+
 export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
   const out = { offers: [], present: [], notes: [] };
   const record = idx.records.get(recordId);
-  const people = new Map((project.people ?? []).map((p) => [p.id, p]));
+  const { people, acceptedOf, waiting } = projectIndex(project);
   const me = people.get(personId);
   if (!record || !me) return out;
-  const links = currentLinks(project);
   const mine = new Set(myPersonas.map((p) => p.id));
   const seen = new Set();
   for (const my of myPersonas) {
@@ -101,8 +116,8 @@ export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
       if (mine.has(other.id)) continue;
       const rel = relationIn(idx, record, my, other);
       if (!rel) continue;
-      const accepted = links.find((l) => l.personaId === other.id && l.status === "accepted");
-      const waiting = links.some((l) => l.personaId === other.id && l.status === "candidate");
+      const accepted = acceptedOf.get(other.id);
+      const isWaiting = waiting.has(other.id);
       if (accepted?.personId === personId) continue;
       const them = accepted ? people.get(accepted.personId) : null;
       if (accepted && !them) continue;
@@ -127,7 +142,7 @@ export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
           out.notes.push({ key, kind: "conflict", text: `The record names ${name} as ${held.who === me ? "" : `${displayName(held.who)}'s `}${slot}; the timeline has ${held.current ? displayName(held.current) : "someone else"}.` });
           continue;
         }
-      } else if (waiting) {
+      } else if (isWaiting) {
         out.notes.push({ key, kind: "waiting", text: `The record names ${name} as ${word}: waiting in Matches, accept or create them there first.` });
         continue;
       } else if (rel.relation === "spouse" && (me.spouseIds ?? []).length) {

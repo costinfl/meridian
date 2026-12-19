@@ -78,6 +78,10 @@ export function createRunStore(storage) {
     /** Items of a run in the order they were added. */
     listItems: async (runId) => (await storage.dbGetAllByIndex(ITEMS, "byRun", runId)).sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0)),
     itemsForPage: (pageId) => storage.dbGetAllByIndex(ITEMS, "byPage", pageId),
+    /** Every run and run item, in one read (for lists over the whole library, e.g. the documents' text status). */
+    async everything() {
+      return storage.dbTransact([RUNS, ITEMS], "readonly", async (o) => { const [runs, items] = await Promise.all([o.getAll(RUNS), o.getAll(ITEMS)]); return { runs, items }; });
+    },
 
     /** Raw processor output, kept verbatim (insert-only). Returns the metadata row; use getRawOutput for the bytes. */
     async addRawOutput({ data, mediaType = "application/octet-stream", schemaVersion = "" } = {}) {

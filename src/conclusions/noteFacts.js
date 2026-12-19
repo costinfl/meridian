@@ -6,7 +6,7 @@
  * without a click: `addNoteFact` and `skipNoteFact` are USER ACTIONS. The note's date and place are confirmed by the
  * same click when they are still proposed (the button says so), and attached to the fact as its evidence.
  */
-import { isAnnotationRegion, noteLinks, recordLabel } from "../evidence/index.js";
+import { isAnnotationRegion, noteLinks, recordLabel, snapshotReader } from "../evidence/index.js";
 import { currentLinks } from "./personaLinks.js";
 import { attachToProject, preciseDateOf } from "./factEvidence.js";
 import { putRecordFact } from "./recordFacts.js";
@@ -24,7 +24,9 @@ const factsOf = (person) => [person.birth, person.death, ...(person.events ?? []
  * assertionIds, needsConfirm }]. Leaves out skipped notes, and notes whose date or place is already attached to a
  * fact of the person (or whose event was added from them).
  */
-export async function noteFactOffers({ library, project }) {
+export async function noteFactOffers({ library: lib, project }) {
+  // read once (large-library performance, 2026-12-19): from one snapshot, not several reads per accepted link
+  const library = lib.searchIndex ? snapshotReader(await lib.searchIndex.snapshot({ includeWithdrawn: true })) : lib;
   const skips = new Set(project?.settings?.noteFactSkips ?? []);
   const people = new Map((project?.people ?? []).map((p) => [p.id, p]));
   const { entryOf } = await noteLinks(library);

@@ -11,6 +11,7 @@
 import { dmCodesOfName, searchKey, editDistance } from "../evidence/domain/normalize.js";
 import { prepareRecords, recordPart } from "../graph/projection.js";
 import { personaProfiles, splitName } from "./profiles.js";
+import { snapshotTokenOf } from "../evidence/repositories/searchIndexStore.js";
 import { jaroWinkler } from "./compare.js";
 import { variantKeys } from "./blocking.js";
 import { commonGroups } from "./commonNames.js";
@@ -41,20 +42,28 @@ const writtenWords = (name) => String(name ?? "").replace(/[()]/g, " ").split(/[
  * tree: [personId] }. `snapshot`: the library snapshot (library.searchIndex.snapshot()); `tree`: [{ id, name }] with
  * the people's display names (resolve does not import models). Also returns the profiles and records it read.
  */
+// the records of a kept snapshot, read once (large-library performance, 2026-12-19; see snapshotTokenOf)
+const recordsOf = new WeakMap();
+function recordsFrom(snapshot) {
+  const token = snapshotTokenOf(snapshot);
+  if (token && recordsOf.has(token)) return recordsOf.get(token);
+  const records = new Map();
+  const ctx = prepareRecords(snapshot);
+  for (const id of ctx.records.keys()) { const part = recordPart(ctx, id); if (part) records.set(id, part.record); }
+  if (token) recordsOf.set(token, records);
+  return records;
+}
+
 export function nameCensus({ snapshot, tree = [] }) {
   const profiles = snapshot ? personaProfiles(snapshot) : new Map();
-  const records = new Map();
-  if (snapshot) {
-    const ctx = prepareRecords(snapshot);
-    for (const id of ctx.records.keys()) { const part = recordPart(ctx, id); if (part) records.set(id, part.record); }
-  }
+  const records = snapshot ? recordsFrom(snapshot) : new Map();
   const names = new Map();
   const note = (kind, key, written, side, id) => {
     if (!key || key.length < 2) return;
     const k = `${kind}|${key}`;
-    if (!names.has(k)) names.set(k, { kind, key, forms: new Map(), records: [], tree: [] });
+    if (!names.has(k)) names.set(k, { kind, key, forms: new Map(), records: [], tree: [], seen: { records: new Set(), tree: new Set() } });
     const e = names.get(k);
-    if (!e[side].includes(id)) e[side].push(id);
+    if (!e.seen[side].has(id)) { e.seen[side].add(id); e[side].push(id); }
     if (written) e.forms.set(written, (e.forms.get(written) ?? 0) + 1);
   };
   const add = (side, id, name, given, surnames) => {
@@ -73,6 +82,7 @@ export function nameCensus({ snapshot, tree = [] }) {
     // the most frequent written form, capitalised as written
     e.written = [...e.forms.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] ?? e.key;
     delete e.forms;
+    delete e.seen;
   }
   return { names, profiles, records, tree: treeProfiles };
 }

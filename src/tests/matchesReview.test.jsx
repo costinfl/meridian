@@ -6,7 +6,7 @@ import { runMatching } from "../workers/resolveClient.js";
 import { personaProfiles, personDraft } from "../resolve/profiles.js";
 import {
   waitingMatches, openGroups, acceptMatch, rejectMatch, linkMatchTo, createPersonFromPersonas, linkGroupTo,
-  dismissGroup, removeFromGroup, variantSuggestions,
+  dismissGroup, removeFromGroup, variantSuggestions, MATCH_METHOD,
 } from "../conclusions/matching.js";
 import { currentLinks, linksOfPersona, addLink, decideLink } from "../conclusions/personaLinks.js";
 import { createProject } from "../models/project.js";
@@ -320,5 +320,17 @@ describe("a common name says so (PR #49 review, b)", () => {
     expect(line.textContent).toBe(" · a common name: 12 namesakes of that age in your records; check with care");
     expect(screen.getAllByTestId("common-name")).toHaveLength(1);
   });
-});
 
+  it("a long waiting list shows 20 at a time, with Show more (large-library performance, 2026-12-19)", async () => {
+    const { fx, project } = await setup();
+    let p = project;
+    for (const person of fx.people) for (const persona of Object.values(fx.personas)) p = addLink(p, { personId: person.id, personaId: persona.id, method: MATCH_METHOD, score: 0.5 }).project;
+    const total = waitingMatches(currentLinks(p)).length;
+    expect(total).toBeGreaterThan(20);
+    render(<Harness library={fx.library} initial={p} />);
+    await waitFor(() => expect(screen.getAllByTestId("match-candidate")).toHaveLength(20));
+    expect(screen.getByTestId("waiting-more").textContent).toBe(`Show more (${total - 20})`);
+    fireEvent.click(screen.getByTestId("waiting-more"));
+    expect(screen.getAllByTestId("match-candidate")).toHaveLength(Math.min(40, total));
+  });
+});

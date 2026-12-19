@@ -265,6 +265,8 @@ The **Documents** part of the Evidence panel registers your scans and documents 
 
 A file that has the same name as one you already have but different content (a better scan, another edition) is flagged. Choose **Keep both** or **Replace old**. Replacing keeps the old file on record, because anything read from it still points to it.
 
+**The list** is in file-name order and shows its first 20 documents; **Show more (N)** shows 20 more.
+
 **The Inbox.** A new document has no source until you say which work it belongs to. Type the source title and click **Set source**.
 
 **Sidecar files (optional).** To set the source while scanning, put a small text file next to the document, named like the document plus `.meta.json`. For `botezuri-1843.pdf` that is `botezuri-1843.pdf.meta.json`:
@@ -395,6 +397,7 @@ Dates before 1919 are read as Julian-calendar dates (Romania's civil and church 
 - Narrow the list by **Document**, **Kind** or **Proposed by** (AI, OCR, …), and choose **Oldest first** or **Newest first**.
 - **Open the page** opens the page on that record, to confirm, reject or correct one value at a time.
 - **Confirm all N…** asks first (*Confirm all 21 values of the death record of Șfatu Loti?*), because it decides without opening the page; **Confirm all 21** confirms them, **Cancel** leaves them as they are.
+- A long list shows its first 20 records; **Show more (N)** shows 20 more.
 - **Skip for now** moves a record to the end of the list for this browser session (**Show skipped in order again** brings it back).
 - On a page, once the last proposed value of a record is decided, **Next record to review** takes you to the next one, on this page or in another document.
 
@@ -412,7 +415,7 @@ In Documents, **See them by record** next to *N proposed values waiting for revi
 - Filters: **Years** (records dated in that range; text with no known date is kept, marked **undated**, after the dated results; tick **only dated** to leave it out), **Place** (a place and the places below it, e.g. a county finds its towns), **Source** kind, and **only this project's sources** (by default the whole library on this device is searched).
 - Each result shows a crop of the page, the source and page, the text with the matching words marked, the people named, and why it matched. Click it to open the page: records open on the **Records** tab with their box selected.
 
-The search index lives in this browser. It is brought up to date each time you open Search (only what changed is re-read); **Rebuild index** builds it again from everything. Searching works offline.
+The search index lives in this browser. Opening Search loads the stored index at once, so you can search straight away, and then adds what changed since (*adding the latest changes…*; a search in those first seconds does not see the newest records yet); **Rebuild index** builds it again from everything. Searching works offline.
 
 #### Search by meaning
 
@@ -519,6 +522,7 @@ Romanian civil records used the **Julian** calendar until 31 March 1919; the nex
 - **Linked to people of your tree** lists every record person you linked (here, in Legacy facts or by hand), newest first. **Unlink (wrong)** removes a wrong link for good; **Back to waiting** puts it back among the proposals (a link you made by hand comes back at the top, marked *by hand* instead of a score, and shows only under *any score*; a link from Legacy facts goes back to the list there). Proposals that were rejected only because of that link come back. Either way Meridian then rechecks everything at once (on your device, no cost), so the record person is proposed for the right person of your tree without **Recheck everything**; the line next to the buttons says what was proposed.
 - **Meaning (when search by meaning is on in this browser).** A proposal says when something the record says about the person agrees in meaning with your notes on the person of your tree: *the record's "profesoru" agrees in meaning with your note "Profesor la gimnaziul din Craiova"*. The record's occupation, title, religion, notes (a cause of death) and relations as written are compared one by one with the person's notes, roles and occupations, brackets and proof notes. It is only a reason shown, never part of the score, and it is said only when they are close (it works best when your notes are in the record's language: *Teacher at the gymnasium* is about as close to *profesoru* as an unrelated note). Many true agreements are not noticed (*cârciumar* and *ran the village inn*), so no such line means nothing.
 - **Common names.** When 10 or more record people of that name and age are in your records, the proposal says so (*a common name: 12 namesakes of that age in your records; check with care*): a close date and a name say little then, so look for relatives or the parish before you accept.
+- A long list of proposals, or of groups, shows the first 20; **Show more (N)** shows 20 more.
 - **Same person in several records**: each group says why it was formed (*Grouped because: the same relatives named (2 pairs) · ages or dates agree*). Records join a group only when every two of them could be one person (no different sex, no impossible dates, no two of one record), so one good pair can no longer chain different people together; a common name (many namesakes of that age in your records) needs more than a date: relatives, people around them or the same parish. **Create new person from these**, **Link all to…** a person of your tree, **Not the same** (never grouped again), or **Not this one** for one of the records.
 - When an accepted record spells a name differently from your tree (Iohannes and Ion, Haritonu and Hariton), you are offered **Add name variant**; it is added only if you click it, and then search and matching treat the spellings as one name. A maiden or married name is not offered as a variant. Under it, Meridian also lists up to five suggestions from **Name variants** for that person's names (for example Ion – Ioan, *common forms of Ioan*), with **Pair**, **Not a pair** and ×.
 - What makes a proposal: the names must sound alike and start alike (Ion, Ioan and Iohannes do; your name variants count), the birth years must be possible, and names are not enough on their own: there must also be a close date (a stated age or date), relatives that agree (for a parent in a baptism, the baptised child with a matching birth year), or someone they both stood beside. A woman is also looked for under her husband's surname. Someone named in a record after a person's death, or before their birth, is never proposed for them.

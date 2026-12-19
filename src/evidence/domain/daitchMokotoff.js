@@ -70,8 +70,16 @@ function expand(parts) {
 }
 
 /** Daitch-Mokotoff codes (6 digits each, possibly several) of ONE name token. */
+// codes already worked out (large-library performance, 2026-12-19): a pure function of the token, called for every
+// name of every record. Bounded: emptied when full. Each caller gets its own array.
+const kept = new Map();
 export function daitchMokotoff(name) {
   if (typeof name !== "string") throw new TypeError("daitchMokotoff expects a string");
+  let codes = kept.get(name);
+  if (!codes) { if (kept.size >= 20000) kept.clear(); codes = codesOf(name); kept.set(name, codes); }
+  return codes.slice();
+}
+function codesOf(name) {
   let current = searchKey(name).toUpperCase().replace(/[^A-Z]/g, "");
   const parts = [];
   let start = true, lastPattern;
