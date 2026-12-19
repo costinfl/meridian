@@ -44,6 +44,10 @@ describe("a fact's citation in the editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(saved[0].values.citations).toEqual([{ sourceId: other.id, page: "p. 4", text: "" }]);
   });
+  it("a citation's quality is shown (GEDCOM QUAY; PR #56 review)", () => {
+    open("event", { id: "e5", label: "Marries Elena", type: "marriage", year: 1875, sourceId: reg.id, citations: [{ sourceId: reg.id, page: "", text: "", quality: 3 }, { sourceId: other.id, page: "the invitation", text: "", quality: 1 }] }, "view");
+    expect(screen.getAllByTestId("fact-citation").map((n) => n.textContent)).toEqual(["Quality: direct evidence", "Letters — Where: the invitation · Quality: questionable"]);
+  });
   it("a citation that shows a document's page opens it", () => {
     const opened = [];
     const item = { id: "e4", label: "Baptism", type: "birth", year: 1850, sourceId: reg.id, citations: [{ ...citation, copyId: "c1", pageId: "pg1" }] };

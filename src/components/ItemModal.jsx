@@ -170,10 +170,13 @@ function SourceView({ source, storage }) {
   );
 }
 
+// GEDCOM's QUAY: how far a citation can be trusted (PR #56 review: an invitation or a message proves less than a register)
+const QUALITY = { 0: "unreliable", 1: "questionable", 2: "secondary evidence", 3: "direct evidence" };
+
 /** Every citation of a fact: its source, where in it, what it says, and the page of the document when a GEDZIP brought one (GEDCOM 7.0 import, 2026-12-19). */
 function Citations({ item, sources, onOpenPage }) {
   // the fact's own source is shown above, so a citation of it that adds nothing is not repeated
-  const list = citationsOf(item).filter((c) => c.page || c.text || c.copyId || c.sourceId !== item?.sourceId);
+  const list = citationsOf(item).filter((c) => c.page || c.text || c.copyId || QUALITY[c.quality] || c.sourceId !== item?.sourceId);
   if (!list.length) return null;
   return (
     <div>
@@ -183,6 +186,7 @@ function Citations({ item, sources, onOpenPage }) {
           <div key={i} data-testid="fact-citation" style={{ font: "400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4, whiteSpace: "pre-wrap" }}>
             {src && <span style={{ fontWeight: 600 }}>{src.title}{(c.page || c.text) ? " — " : ""}</span>}
             {c.page && <span>Where: {c.page}</span>}{c.page && c.text && " · "}{c.text && <span>Says: “{c.text}”</span>}
+            {QUALITY[c.quality] && <span>{(c.page || c.text) ? " · " : ""}Quality: {QUALITY[c.quality]}</span>}
             {c.copyId && onOpenPage && (
               <button type="button" onClick={() => onOpenPage({ copyId: c.copyId, pageId: c.pageId ?? null })} style={{ ...btnStyle, marginLeft: 8, padding: "1px 6px", fontSize: 10 }}>Open the page</button>
             )}

@@ -116,4 +116,23 @@ describe("a GEDZIP's images into the evidence library", () => {
     expect(read.people[0].birth.citations[0].copyId).toBeTruthy();
     expect(read.people[0].birth.citations[0].pageId).toBeUndefined();
   });
+
+  it("a marriage's citation shows its image; a person's or family's own picture goes to the Inbox labelled with whose it is (PR #56 review)", async () => {
+    const store = await makeStore();
+    const ged = `0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n1 NAME Ion /Hariton/\n1 OBJE\n2 FILE ./media/ion%20portrait.jpg\n3 FORM image/jpeg\n0 @I2@ INDI\n1 NAME Elena /Hariton/\n0 @F1@ FAM\n1 HUSB @I1@\n1 WIFE @I2@\n1 MARR\n2 DATE 1875\n2 SOUR @S1@\n3 PAGE no. 7\n3 OBJE\n4 FILE media/marriage.jpg\n5 FORM image/jpeg\n1 OBJE\n2 FILE media/wedding.jpg\n3 FORM image/jpeg\n0 @S1@ SOUR\n1 TITL Marriages 1875\n0 TRLR`;
+    const zip = new JSZip(); zip.file("gedcom.ged", ged);
+    zip.file("media/ion portrait.jpg", new Uint8Array([1])); zip.file("media/marriage.jpg", new Uint8Array([2])); zip.file("media/wedding.jpg", new Uint8Array([3]));
+    const f = new Blob([await zip.generateAsync({ type: "uint8array" })]); f.name = "tree.gdz";
+    const read = await readGedcomFile(f);
+    const { parsed } = dedupeSources(read, []);
+    const r = await importGedcomMedia({ library: store.library, storage: store, parsed, sources: parsed.sources, media: read.media, imageSize });
+    expect(r).toMatchObject({ added: 3, cited: 3 });                       // the marriage and the two Marriage events
+    const byName = Object.fromEntries((await store.dbGetAll("evCopies")).map((c) => [c.fileName, c]));
+    expect(byName["marriage.jpg"].sourceId).toBe(r.sourcePatches.get(parsed.sources[0].id).librarySourceId);
+    expect(byName["ion portrait.jpg"]).toMatchObject({ sourceId: null, label: "Ion Hariton" });
+    expect(byName["wedding.jpg"]).toMatchObject({ sourceId: null, label: "Family of Ion Hariton and Elena Hariton" });
+    expect(parsed.families[0].marriage.citations[0].copyId).toBe(byName["marriage.jpg"].id);
+    expect(parsed.people[0].events[0].citations[0].copyId).toBe(byName["marriage.jpg"].id);
+    expect(parsed.ownMedia).toBeUndefined();
+  });
 });

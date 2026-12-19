@@ -12,7 +12,7 @@ import PlaceRecords from "./components/PlaceRecords.jsx";
 import { currentLinks } from "./conclusions/personaLinks.js";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { mergeGedcomImport } from "./gedcom.js";
-import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip, dropMediaFiles, factsOf } from "./gedcomImport.js";
+import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip, dropMediaFiles, factsOf, missingMediaCount } from "./gedcomImport.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange, boardQualifiedSpan } from "./models/factDate.js";
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
@@ -867,6 +867,7 @@ export default function App() {
         const { parsed } = dedupeSources(await readGedcomFile(f), project?.sources ?? []);
         // a GEDZIP's images: documents in the evidence library, the citations pointing to their pages (PR #54 review, b)
         let images = null;
+        parsed.skipped.missingMedia = missingMediaCount(parsed);
         if (parsed.media?.length && evidenceOn && storage?.dbTransact && parsed.people.length) {
           const { importGedcomMedia, browserImageSize } = await import("./gedcomMedia.js");
           images = await importGedcomMedia({ library: await evidenceLibrary(), storage, parsed, sources: [...(project?.sources ?? []), ...parsed.sources], media: parsed.media, imageSize: browserImageSize });

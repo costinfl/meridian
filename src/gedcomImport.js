@@ -60,7 +60,8 @@ export function dedupeSources(parsed, existing = []) {
   const to = (id) => remap.get(id) ?? id;
   const fix = (f) => (f?.sourceId || f?.citations ? { ...f, sourceId: f.sourceId ? to(f.sourceId) : f.sourceId, ...(f.citations ? { citations: f.citations.map((c) => ({ ...c, sourceId: to(c.sourceId) })) } : {}) } : f);
   const people = parsed.people.map((p) => ({ ...p, birth: fix(p.birth), death: fix(p.death), events: p.events.map(fix), periods: p.periods.map(fix), groups: p.groups.map(fix) }));
-  return { parsed: { ...parsed, people, sources: newSources }, newSources };
+  const families = (parsed.families ?? []).map((f) => (f.marriage ? { ...f, marriage: fix(f.marriage) } : f));
+  return { parsed: { ...parsed, people, families, sources: newSources }, newSources };
 }
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -75,14 +76,28 @@ export function leftOutLine(skipped) {
   for (const [t, n] of Object.entries(skipped.records ?? {}).sort((a, b) => b[1] - a[1])) parts.push(`${plural(n, `${t} record`)}`);
   if (skipped.undated) parts.push(`${plural(skipped.undated, "event")} without a date`);
   if (skipped.media) parts.push(`${plural(skipped.media, "media file")} (not images Meridian reads, or the evidence layer is off)`);
+  if (skipped.missingMedia) parts.push(`${plural(skipped.missingMedia, "picture")} named in the file but not in it`);
   return parts.length ? `Left out: ${parts.join(", ")}.` : "";
 }
 
-/** Every fact of the parsed people, for walking their citations. */
-export const factsOf = (parsed) => parsed.people.flatMap((p) => [p.birth, p.death, ...p.events, ...p.periods, ...p.groups].filter(Boolean));
+/** Every fact of the parsed people, and the families' marriages, for walking their citations. */
+export const factsOf = (parsed) => [
+  ...(parsed.people ?? []).flatMap((p) => [p.birth, p.death, ...(p.events ?? []), ...(p.periods ?? []), ...(p.groups ?? [])]),
+  ...(parsed.families ?? []).map((f) => f.marriage),
+].filter(Boolean);
+
+/** A media path as a GEDZIP holds it: "./media/a%20b.jpg" and "media\\a b.jpg" are "media/a b.jpg". */
+export const mediaPath = (p) => { let x = String(p ?? "").trim().replace(/\\/g, "/").replace(/^(\.\/)+/, ""); try { x = decodeURI(x); } catch { /* kept as written */ } return x; };
+
+/** The pictures the file names (shown by citations, or a person's or family's own), by path. */
+export const namedMediaOf = (parsed) => new Set([...factsOf(parsed).flatMap((f) => (f.citations ?? []).flatMap((c) => c.mediaFiles ?? [])), ...(parsed.ownMedia ?? []).map((m) => m.path)].map(mediaPath));
+
+/** How many pictures the file names that it does not hold (a .ged alone, or files left out of a GEDZIP). */
+export const missingMediaCount = (parsed) => { const held = new Set((parsed.media ?? []).map((m) => mediaPath(m.path))); return [...namedMediaOf(parsed)].filter((p) => !held.has(p)).length; };
 
 /** Take the files' paths off the citations (they only say which image of a GEDZIP a citation shows). */
 export function dropMediaFiles(parsed) {
   for (const f of factsOf(parsed)) for (const c of f.citations ?? []) delete c.mediaFiles;
+  delete parsed.ownMedia;
   return parsed;
 }

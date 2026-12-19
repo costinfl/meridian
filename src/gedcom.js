@@ -145,6 +145,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       L.push(`2 SOUR @${srcXref.get(sourceId)}@`);
       if (citation?.page) text(3, "PAGE", citation.page);
       if (citation?.text) { L.push("3 DATA"); text(4, "TEXT", citation.text); }
+      if (Number.isInteger(citation?.quality) && citation.quality >= 0 && citation.quality <= 3) L.push(`3 QUAY ${citation.quality}`);
     }
   };
   // cite a record of the library: where it is in the source, the words as written, the page image
@@ -344,10 +345,11 @@ function pushText7(L, level, tag, value) {
  *         (BAPM, CHR, BURI, CENS, RESI, …) as timeline events, NOTE "label (start–end)" as event groups
  *   FAM   partners, children, the marriage; SOUR (title, PUBL or a REPO record's name, TEXT); SNOTE and NOTE records
  *         resolved into the notes that point to them
- * A fact keeps its citations, `citations: [{ sourceId, page, text, mediaFiles? }]` (PAGE, DATA.TEXT, the files of its
- * OBJE), the first one's source as its `sourceId`. What is not read is counted in `skipped` (tags, records, events
+ * A fact keeps its citations, `citations: [{ sourceId, page, text, quality?, mediaFiles? }]` (PAGE, DATA.TEXT, QUAY,
+ * the files of its OBJE), the first one's source as its `sourceId`; so does a family's marriage, which is also a
+ * Marriage event of each partner. `ownMedia`: [{ path, label }], the pictures of people and families (their OBJE). What is not read is counted in `skipped` (tags, records, events
  * without a date) for the summary after the import.
- * Returns { version, people, sources, families, skipped }.
+ * Returns { version, people, sources, families, skipped, ownMedia }.
  */
 export function parseGedcom(text) {
   const root = gedcomTree(text);
@@ -394,13 +396,19 @@ export function parseGedcom(text) {
 
   // a fact's citations, each with where and what (PAGE, DATA.TEXT) and the media files it shows (OBJE); the first gives
   // the fact its source (PR #54 review, a: every citation is kept)
-  const mediaOf = (c) => c.children.filter((o) => o.tag === "OBJE").flatMap((o) => {
+  // the files of an OBJE (a pointer to an OBJE record, or written in place), with the title it gives them
+  const objeFiles = (o) => {
     use(o);
     const to = ref(o.value), rec = to ? byXref.get(to) : o;
     if (!rec) return [];
     use(rec);
-    return rec.children.filter((f) => f.tag === "FILE").map((f) => { use(f); use(child(f, "FORM")); use(child(f, "TITL")); use(child(rec, "TITL")); return f.value.trim(); }).filter(Boolean);
-  });
+    const recTitle = use(child(rec, "TITL"))?.value?.trim() ?? "";
+    return rec.children.filter((f) => f.tag === "FILE").map((f) => { use(f); use(child(f, "FORM")); return { path: f.value.trim(), title: use(child(f, "TITL"))?.value?.trim() || recTitle }; }).filter((f) => f.path);
+  };
+  const mediaOf = (c) => c.children.filter((o) => o.tag === "OBJE").flatMap((o) => objeFiles(o).map((f) => f.path));
+  // a person's or a family's own pictures (an OBJE on the INDI or FAM, not shown by a citation; PR #56 review, b)
+  const ownMedia = [];
+  const ownMediaOf = (n, who) => { for (const f of objeFiles(n)) ownMedia.push({ path: f.path, label: f.title || who }); };
   const citeOn = (fact, node) => {
     const list = [];
     for (const c of node.children.filter((x) => x.tag === "SOUR")) {
@@ -411,7 +419,9 @@ export function parseGedcom(text) {
       const data = use(child(c, "DATA"));
       const says = use(child(data, "TEXT"))?.value ?? use(child(c, "TEXT"))?.value ?? "";
       const media = mediaOf(c);
-      list.push({ sourceId: sourceRecords[to].id, page, text: says, ...(media.length ? { mediaFiles: media } : {}) });
+      // QUAY: how far the citation can be trusted, 0 (unreliable) to 3 (direct evidence); PR #56 review, a
+      const quay = use(child(c, "QUAY"))?.value?.trim();
+      list.push({ sourceId: sourceRecords[to].id, page, text: says, ...(/^[0-3]$/.test(quay ?? "") ? { quality: +quay } : {}), ...(media.length ? { mediaFiles: media } : {}) });
     }
     if (list.length) { fact.sourceId = list[0].sourceId; fact.citations = list; }
   };
@@ -470,6 +480,7 @@ export function parseGedcom(text) {
         if (m) p.groups.push(createGroup({ start: +m[2], end: +m[3], label: m[1].trim(), note: m[4].trim() }));
         else n.used = false;   // a note that is not an event band: not read (counted)
       } else if (tag === "FAMC" || tag === "FAMS") use(n);   // relationships are read from the FAM records
+      else if (tag === "OBJE") ownMediaOf(n, p.name);
     }
     people.push(p);
   }
@@ -491,7 +502,13 @@ export function parseGedcom(text) {
     const partner1Id = pid(husb?.value), partner2Id = pid(wife?.value);
     const children = [...new Set(chil)];
     if (!children.length && !(partner1Id && partner2Id)) continue;         // nothing to relate
-    families.push(createFamily({ partner1Id, partner2Id, children, marriage: { date: marrDate, placeText: marrPlace }, rationale: "Imported from GEDCOM" }));
+    // the marriage keeps its citations, like a person's facts (PR #56 review, a)
+    const marriage = { date: marrDate, placeText: marrPlace };
+    if (marr) citeOn(marriage, marr);
+    const nameOf = (id) => people.find((x) => x.id === id)?.name;
+    const couple = [nameOf(partner1Id), nameOf(partner2Id)].filter(Boolean).join(" and ");
+    for (const o of fam.children.filter((c) => c.tag === "OBJE")) ownMediaOf(o, couple ? `Family of ${couple}` : "Family");
+    families.push(createFamily({ partner1Id, partner2Id, children, marriage, rationale: "Imported from GEDCOM" }));
   }
   // the legacy fields, consistent with the families (normalizeProject derives them again from families)
   const byId = new Map(keep.map((p) => [p.id, p]));
@@ -505,6 +522,18 @@ export function parseGedcom(text) {
       if (!a.spouseIds.includes(b.id)) a.spouseIds.push(b.id);
       if (!b.spouseIds.includes(a.id)) b.spouseIds.push(a.id);
     }
+    // a dated marriage is also a Marriage event on each partner's timeline, with the marriage's citations, so it is
+    // seen, edited and exported like their other events (PR #56 review, a); the citations are the same objects
+    const d = parseGedcomDate(f.marriage.date);
+    if (d.year) {
+      for (const [me, other] of [[f.partner1Id, f.partner2Id], [f.partner2Id, f.partner1Id]]) {
+        const p = byId.get(me);
+        if (!p) continue;
+        const e = createEvent({ ...d, year: d.year, label: other && byId.get(other) ? `Marries ${byId.get(other).name}` : "Marriage", type: "marriage", place: f.marriage.placeText });
+        if (f.marriage.citations) { e.sourceId = f.marriage.sourceId; e.citations = f.marriage.citations; }
+        p.events.push(e);
+      }
+    }
   }
 
   // what was not read: records, and tags inside the records that were
@@ -515,7 +544,8 @@ export function parseGedcom(text) {
     const walk = (x) => { for (const c of x.children) { if (!c.used) skipped.tags[c.tag] = (skipped.tags[c.tag] ?? 0) + 1; else walk(c); } };
     walk(n);
   }
-  return { version: v7 ? "7.0" : version, people: keep, sources, families, skipped };
+  // own pictures of the people and families kept (their files, for a GEDZIP)
+  return { version: v7 ? "7.0" : version, people: keep, sources, families, skipped, ownMedia };
 }
 
 // the parts of a name: the NAME line itself is read

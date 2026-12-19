@@ -257,9 +257,10 @@ describe("GEDCOM export with sources", () => {
     const back = await readGedcomFile(f);
     expect(back.people).toHaveLength(project.people.length);
     expect(back.media).toHaveLength(z7.images);
-    // the image records are read by the citations that point to them; only the marriage's is not (a family's marriage keeps a date and a place)
-    expect(back.skipped.records).toEqual({ OBJE: 1 });
-    expect(back.skipped.tags).toEqual({ SOUR: 1 });
+    // the image records are read by the citations that point to them, the marriage's too (PR #56 review, a)
+    expect(back.skipped.records).toEqual({});
+    expect(back.skipped.tags).toEqual({});
+    expect(back.families.find((f) => f.marriage.citations)?.marriage.citations[0].mediaFiles).toHaveLength(1);
     const files = new Set(back.media.map((m) => m.path));
     const shown = back.people.flatMap((p) => [p.birth, p.death, ...p.events]).flatMap((f) => f?.citations ?? []).flatMap((c) => c.mediaFiles ?? []);
     expect(shown.length).toBeGreaterThan(0);
