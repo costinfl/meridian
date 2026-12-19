@@ -28,7 +28,7 @@ export { PROCESSORS } from "./repositories/runStore.js";
 export { RECORD_KINDS, ROLES } from "./repositories/recordStore.js";
 export { VALUE_PROPERTIES, RELATION_PROPERTIES, STATUSES } from "./repositories/assertionStore.js";
 export { fuzzyDate, fuzzyDateFromIso, fromStatedAge, overlaps, fromJdn } from "./domain/fuzzyDate.js";
-export { normalizeText, searchKey, dmCodesOfName } from "./domain/normalize.js";
+export { normalizeText, searchKey, dmCodesOfName, editDistance } from "./domain/normalize.js";
 export { validateExtraction, toEvidence, SCHEMA_VERSION, EXTRACTION_SCHEMA, defaultCalendar } from "./contract/contract.js";
 export { writeRecords, boxInParent } from "./contract/writeRecords.js";
 export { buildManualRecord, saveManualRecord, suggestRelations, RELATION_RULES } from "./contract/manualEntry.js";

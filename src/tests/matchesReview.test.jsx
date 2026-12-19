@@ -75,12 +75,12 @@ describe("Matches review logic (P9.T4)", () => {
     expect(openGroups(n.project)).toEqual([]);
 
     // variant suggestions: only different spellings not already paired
-    expect(variantSuggestions("Iohannes Hariton", "Ion Hariton", [])).toEqual([{ canonical: "Ion", variant: "Iohannes" }]);
-    expect(variantSuggestions("Ioan Haritonu", "Ion Hariton", [{ canonical: "Ion", variant: "Ioan" }])).toEqual([{ canonical: "Hariton", variant: "Haritonu" }]);
+    expect(variantSuggestions("Iohannes Hariton", "Ion Hariton", [])).toEqual([{ canonical: "Ion", variant: "Iohannes", kind: "given" }]);
+    expect(variantSuggestions("Ioan Haritonu", "Ion Hariton", [{ canonical: "Ion", variant: "Ioan" }])).toEqual([{ canonical: "Hariton", variant: "Haritonu", kind: "surname" }]);
     expect(variantSuggestions("Ion Hariton", "Ion Hariton", [])).toEqual([]);
     expect(variantSuggestions("Elena Băltăceanu", "Elena Hariton (b. Băltăceanu)", [])).toEqual([]);        // her maiden name
     expect(variantSuggestions("Elena Hariton", "Elena Băltăceanu", [])).toEqual([]);                          // another surname, not a spelling
-    expect(variantSuggestions("Elena Baltaceanul", "Elena Hariton (b. Băltăceanu)", [])).toEqual([{ canonical: "Băltăceanu", variant: "Baltaceanul" }]);
+    expect(variantSuggestions("Elena Baltaceanul", "Elena Hariton (b. Băltăceanu)", [])).toEqual([{ canonical: "Băltăceanu", variant: "Baltaceanul", kind: "surname" }]);
   });
 });
 

@@ -9,6 +9,7 @@
  *   project.matchDismissed: ["personaA|personaB"]   pairs you said are not the same person
  *   project.settings.matching: { mark, prints, lastRun: { runId, at, scope, counts } , weights?, threshold? }
  */
+import { editDistance } from "../evidence/domain/normalize.js";
 import { addLink, currentLinkFor, currentLinks, decideLink, reopenLink } from "./personaLinks.js";
 
 export const MATCH_METHOD = "entity-resolution";
@@ -189,7 +190,8 @@ export function removeFromGroup(project, groupId, personaId, { decidedBy } = {})
 /**
  * Name variant suggestions after an accept: given names or surnames written differently in the record and in the
  * tree (e.g. "Iohannes" and "Ion"). Only suggestions: a pair is added when the researcher clicks (origin "learned").
- * `known`: the name variants already in the library. Returns [{ canonical, variant }].
+ * `known`: the name variants already in the library. Returns [{ canonical, variant, kind }], kind "given" for the
+ * first given names and "surname" for a surname, so the pair is used for that part of a name only.
  */
 export function variantSuggestions(personaName, personName, known = []) {
   const fold = (x) => String(x ?? "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase().replace(/[^\p{L}]+/gu, "");
@@ -200,19 +202,19 @@ export function variantSuggestions(personaName, personName, known = []) {
   if (!a.length || !b.length) return [];
   const have = new Set(known.flatMap((v) => [`${fold(v.canonical)}|${fold(v.variant)}`, `${fold(v.variant)}|${fold(v.canonical)}`]));
   const out = [];
-  const consider = (x, y) => {
+  const consider = (x, y, kind) => {
     const fx = fold(x), fy = fold(y);
     if (!fx || !fy || fx === fy || have.has(`${fx}|${fy}`) || out.some((o) => fold(o.canonical) === fy && fold(o.variant) === fx)) return;
-    out.push({ canonical: y, variant: x });
+    out.push({ canonical: y, variant: x, kind });
   };
-  consider(a[0], b[0]);                                                                 // first given names (Ion / Iohannes)
+  consider(a[0], b[0], "given");                                                                // first given names (Ion / Iohannes)
   if (a.length > 1 && b.length > 1) {
     // a surname spelled differently (Hariton / Haritonu), not a different surname (a maiden or married name)
     const sur = a[a.length - 1];
     const theirs = [b[b.length - 1], ...maiden];
     if (!theirs.some((t) => fold(t) === fold(sur))) {
       const close = theirs.find((t) => similar(fold(t), fold(sur)));
-      if (close) consider(sur, close);
+      if (close) consider(sur, close, "surname");
     }
   }
   return out;
@@ -221,14 +223,7 @@ export function variantSuggestions(personaName, personName, known = []) {
 /** Close spellings: one starts with the other, or at most two letters differ (edit distance). */
 function similar(x, y) {
   if (x.startsWith(y) || y.startsWith(x)) return Math.abs(x.length - y.length) <= 3;
-  if (Math.abs(x.length - y.length) > 2) return false;
-  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
-  for (let i = 1; i <= x.length; i++) {
-    const cur = [i];
-    for (let j = 1; j <= y.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1));
-    prev = cur;
-  }
-  return prev[y.length] <= 2;
+  return editDistance(x, y, 2) <= 2;
 }
 
 /** The researcher's choice of weights and threshold for later runs (null = the standard ones). */

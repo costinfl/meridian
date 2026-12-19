@@ -38,3 +38,20 @@ export function dmCodesOfName(name) {
   for (const t of nameTokens(name)) for (const c of daitchMokotoff(t)) out.add(c);
   return [...out].sort();
 }
+
+/**
+ * Edit distance between two folded names (Levenshtein), stopping early once it is above `max` (returns max + 1).
+ * Shared by Matches' learned pairs (conclusions) and the suggested pairs (resolve).
+ */
+export function editDistance(x, y, max = Infinity) {
+  if (Math.abs(x.length - y.length) > max) return max + 1;
+  let prev = Array.from({ length: y.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= x.length; i++) {
+    const cur = [i];
+    let low = i;
+    for (let j = 1; j <= y.length; j++) { cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); low = Math.min(low, cur[j]); }
+    if (low > max) return max + 1;
+    prev = cur;
+  }
+  return prev[y.length];
+}

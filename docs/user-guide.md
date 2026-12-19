@@ -476,7 +476,13 @@ The data is © Arhivele Naționale ale României (descopera.arhivelenationale.ro
 
 ### Name variants
 
-**Settings & tools → Name variants** lists the spellings and language forms you paired (Ioan – Iohannes, Hariton – Haritonu): your own, and those you added from Matches. **Add pair** adds one, **Remove** takes one away, and the filter box finds a name. Search and Matches treat a pair as one name, one step only: Ion – Ioan and Ioan – Iohannes do not make Ion – Iohannes. A pair is about spelling; it never says two people are the same.
+**Settings & tools → Name variants** lists the spellings and language forms you paired (Ioan – Iohannes, Hariton – Haritonu): your own, those you added from Matches, and those you took from the suggestions. **Add pair** adds one, **Remove** takes one away, and the filter box finds a name. Search and Matches treat a pair as one name, one step only: Ion – Ioan and Ioan – Iohannes do not make Ion – Iohannes. A pair is about spelling; it never says two people are the same.
+
+- **Grouped by name.** Each name is listed with the names paired with it (*Ion — Ioan · Iohannes*), one step, and its pairs under it.
+- **Given names, surnames or both.** Each pair has a **for** choice. Matches uses a pair for given names only on given names and a surname pair only on surnames; *both* (the default, and every older pair) on either. Search uses every pair, since a search word can be either. A pair added from Matches is set from where it came from: the first given name, or the surname.
+- **How often, and where.** Each name shows how many record people and people of your tree have it. Click a name to see up to five of them (*Iohannes Hariton, father · baptism 1877 · Open page*); **Open page** opens the record.
+- **Suggested pairs.** Meridian proposes pairs of names of one kind that look like one name written two ways: two forms of a common name (*common forms of Ioan*), the same name with another ending (Hariton – Haritonu, Popescu – Popesco), a spelling a letter apart (two from seven letters), or names that sound alike. Each says why, and how many more record people Matches could compare with people of your tree once paired. **Pair** adds it; **Not a pair** hides it for good on this device. Names of your tree come first; tick **Show suggestions between record names too** for pairs of names found only in records. Nothing is paired until you press **Pair**.
+- **Common forms.** **Common forms (42 groups)** lists the usual forms of Romanian given names (Ioan: Ion, Iohannes, Ioannes, Ivan, Iancu…), with how often each occurs, and **Pair** for two forms you have. It is a starting point to check, not a rule: a group is never applied whole, only the pairs you choose.
 
 ### Old Romanian alphabets
 

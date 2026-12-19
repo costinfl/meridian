@@ -290,7 +290,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
     if (s.length) setSuggest((x) => [...x, ...s.filter((n) => !x.some((y) => y.canonical === n.canonical && y.variant === n.variant))]);
   };
   const addVariant = async (v) => {
-    try { await library.nameVariants.add({ canonical: v.canonical, variant: v.variant, origin: "learned" }); setMessage(`Name variant added: ${v.canonical} – ${v.variant}.`); }
+    try { await library.nameVariants.add({ canonical: v.canonical, variant: v.variant, origin: "learned", kind: v.kind ?? "both" }); setMessage(`Name variant added: ${v.canonical} – ${v.variant} (${v.kind === "surname" ? "surnames" : v.kind === "given" ? "given names" : "given names and surnames"}).`); }
     catch (e) { setError(e.message); }
     setSuggest((x) => x.filter((y) => y !== v));
     reload();
