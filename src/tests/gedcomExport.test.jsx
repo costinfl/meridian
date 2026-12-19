@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/re
 import GedcomExport from "../components/GedcomExport.jsx";
 import JSZip from "jszip";
 import { resolveFixture } from "./resolveHelpers.js";
-import { exportGedcom, fuzzyGedcomDate, parseGedcom, parseGedcomDate } from "../gedcom.js";
+import { exportGedcom, fuzzyGedcomDate, parseGedcom, parseGedcomDate, legacyImportId } from "../gedcom.js";
 import { readGedcomFile } from "../gedcomImport.js";
 import { gedcomPackage } from "../gedcomZip.js";
 import { gedcomEvidence, pageText, readableDate } from "../conclusions/gedcomEvidence.js";
@@ -237,14 +237,14 @@ describe("GEDCOM export with sources", () => {
     for (const version of ["5.5.1", "7.0"]) {
       const back = parseGedcom(exportGedcom(project.people, { version, evidence: ev }));
       expect(back.version).toBe(version);
-      const ion = back.people.find((p) => p.id === "imp_T3");
+      const ion = back.people.find((p) => legacyImportId(p.id) === "imp_T3");
       expect(ion.birth).toMatchObject({ year: 1850, month: 5, day: 2, calendar: "julian" });
       expect(ion.birth.citations[0]).toMatchObject({ sourceId: ion.birth.sourceId, page: "page 1", text: "Ion: născut la 2 mai 1850" });
       expect(back.sources.find((s) => s.id === ion.birth.sourceId).title).toBe("Registre Craiova");
       const bapm = ion.events.find((e) => e.label === "Baptism");
       expect(bapm).toMatchObject({ year: 1877, month: 2, day: 20, calendar: "julian" });
       expect(bapm.citations[0].text).toMatch(/^Iohannes Hariton, father · baptism/);
-      expect(back.people.find((p) => p.id === "imp_T1").death.citations[0].text).toMatch(/^Dumitru Hariton, deceased · death/);
+      expect(back.people.find((p) => legacyImportId(p.id) === "imp_T1").death.citations[0].text).toMatch(/^Dumitru Hariton, deceased · death/);
       expect(back.families.some((f) => parseGedcomDate(f.marriage.date).year === 1875)).toBe(true);
     }
   });
