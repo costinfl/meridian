@@ -17,6 +17,8 @@ import { isIndexCopy } from "../../conclusions/indexRecords.js";
 const small = { font: "400 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.5 };
 const mono = { font: "400 10.5px 'IBM Plex Mono', monospace", color: C.inkSoft };
 const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
+// a long list shows its first documents, then Show more (PR #53 review, b)
+const LIST_PAGE = 20;
 const field = { font: "500 11.5px Archivo, sans-serif", color: C.ink, background: "#fff", border: `1px solid ${C.rule}`, borderRadius: 3, padding: "2px 6px", width: 150 };
 
 /** AI extraction services, loaded on first use (the SDK and the image code stay out of the panel's first load). */
@@ -77,6 +79,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
   const [message, setMessage] = useState("");
   const [titles, setTitles] = useState({});            // copyId -> source title being typed
   const [reviewing, setReviewing] = useState(null);    // { copy, pageId?, tab? } open in the page workspace
+  const [shownCount, setShownCount] = useState(LIST_PAGE);
   const [indexEntries, setIndexEntries] = useState(0);  // saved Archives index entries (not documents with pages to read)
   const abortRef = useRef(null);
   const svcRef = useRef(null);
@@ -297,7 +300,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
 
       {copies.length > 0 && (
         <ul data-testid="copy-list" style={{ listStyle: "none", margin: "8px 0 0", padding: 0, maxHeight: 190, overflowY: "auto", border: `1px solid ${C.rule}`, borderRadius: 3 }}>
-          {copies.map((c) => {
+          {copies.slice(0, shownCount).map((c) => {
             const s = status[c.id] ?? { pages: 0, withText: 0 };
             const src = c.sourceId ? sources[c.sourceId] : null;
             return (
@@ -336,6 +339,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
           })}
         </ul>
       )}
+      {copies.length > shownCount && <button data-testid="copies-more" style={{ ...mini, marginTop: 4 }} onClick={() => setShownCount((n) => n + LIST_PAGE)}>Show more ({copies.length - shownCount})</button>}
       {indexEntries > 0 && (
         <div data-testid="index-entries-note" style={{ ...small, marginTop: 6 }}>
           {indexEntries === 1 ? "1 Archives index entry is saved too; it has no pages to read and is listed" : `${indexEntries} Archives index entries are saved too; they have no pages to read and are listed`} in Archives indexes.

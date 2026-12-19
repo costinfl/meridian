@@ -265,6 +265,8 @@ The **Documents** part of the Evidence panel registers your scans and documents 
 
 A file that has the same name as one you already have but different content (a better scan, another edition) is flagged. Choose **Keep both** or **Replace old**. Replacing keeps the old file on record, because anything read from it still points to it.
 
+**The list** is in file-name order and shows its first 20 documents; **Show more (N)** shows 20 more.
+
 **The Inbox.** A new document has no source until you say which work it belongs to. Type the source title and click **Set source**.
 
 **Sidecar files (optional).** To set the source while scanning, put a small text file next to the document, named like the document plus `.meta.json`. For `botezuri-1843.pdf` that is `botezuri-1843.pdf.meta.json`:
@@ -413,7 +415,7 @@ In Documents, **See them by record** next to *N proposed values waiting for revi
 - Filters: **Years** (records dated in that range; text with no known date is kept, marked **undated**, after the dated results; tick **only dated** to leave it out), **Place** (a place and the places below it, e.g. a county finds its towns), **Source** kind, and **only this project's sources** (by default the whole library on this device is searched).
 - Each result shows a crop of the page, the source and page, the text with the matching words marked, the people named, and why it matched. Click it to open the page: records open on the **Records** tab with their box selected.
 
-The search index lives in this browser. It is brought up to date each time you open Search (only what changed is re-read); **Rebuild index** builds it again from everything. Searching works offline.
+The search index lives in this browser. Opening Search loads the stored index at once, so you can search straight away, and then adds what changed since (*adding the latest changes…*; a search in those first seconds does not see the newest records yet); **Rebuild index** builds it again from everything. Searching works offline.
 
 #### Search by meaning
 

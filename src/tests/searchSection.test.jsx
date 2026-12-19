@@ -66,6 +66,28 @@ describe("Search section (P7.T4)", () => {
     await indexStatus(/^4 regions indexed/);
   });
 
+  it("opens on the stored index at once and adds the latest changes after, searchable meanwhile (PR #53 review, a)", async () => {
+    const { library, copies, runs } = await searchLibrary();
+    const { createSearchService, runOp } = await import("../search/service.js");
+    const service = createSearchService(library);
+    await service.rebuild();                                    // stored: 3 regions
+    const p = await library.pages.addPage({ copyId: copies.c1.id, pageIndex: 7, width: 10, height: 10 });
+    await library.textLayers.add({ regionId: p.wholePageRegion.id, runId: runs.ocr.id, originalText: "Gheorghe Ionescu" });
+    let release; const held = new Promise((r) => { release = r; });
+    const ops = [];
+    const client = { call: async (op, args) => { ops.push(op); if (op === "update") await held; return runOp(createSearchService(library), op, args); }, close() {} };
+    render(<SearchSection library={library} project={null} client={client} />);
+    await indexStatus(/^3 regions indexed · updated .* · adding the latest changes…/);
+    expect(ops).toEqual(["ensure", "update"]);
+    expect(screen.getByRole("button", { name: "Rebuild index" }).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Search for"), { target: { value: "Szvet" } });
+    expect(screen.getByRole("button", { name: "Search" }).disabled).toBe(false);   // searching works meanwhile
+    release();
+    await indexStatus(/^4 regions indexed/);
+    expect(screen.queryByTestId("index-catching-up")).toBeNull();
+    expect(screen.getByRole("button", { name: "Rebuild index" }).disabled).toBe(false);
+  });
+
   it("on the Evidence page, Search is the first section and a hit opens the page workspace on its page and box", async () => {
     const { storage, record } = await searchLibrary({ storage: memoryDeviceStorage(freshStorage()) });
     render(<EvidencePage storage={storage} project={null} onClose={() => {}} />);
