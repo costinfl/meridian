@@ -25,7 +25,8 @@ export function openDB({ name = DB_NAME, version = DB_VERSION, steps = UPGRADES,
 // earlier (the library snapshot) compare the count to know nothing was written since. Only a hint to drop a cache:
 // it is never stored.
 let writes = 0;
-const channel = typeof BroadcastChannel !== "undefined" ? (() => { try { return new BroadcastChannel("meridian-db-writes"); } catch { return null; } })() : null;
+// unref (Node only): an open channel must not keep a script, such as the benchmark, from exiting
+const channel = typeof BroadcastChannel !== "undefined" ? (() => { try { const c = new BroadcastChannel("meridian-db-writes"); c.unref?.(); return c; } catch { return null; } })() : null;
 if (channel) channel.onmessage = () => { writes++; };
 const wrote = (done) => { writes++; if (done) try { channel?.postMessage(1); } catch { /* closed */ } };
 
