@@ -12,10 +12,21 @@ export const LINK_STATUSES = ["candidate", "accepted", "rejected"];
 const isoNow = () => new Date().toISOString();
 const own = (project) => project.personaLinks ?? [];
 
-/** Links that no later link supersedes. */
+/**
+ * Links that no later link supersedes. Kept per links array (large-library performance, 2026-12-19): the list is
+ * append-only and every change makes a new array (addLink, decideLink), so the same array has the same current links.
+ * The result is shared: callers must not change it.
+ */
+const currentOf = new WeakMap();
 export function currentLinks(project) {
-  const superseded = new Set(own(project).map((l) => l.supersedesId).filter(Boolean));
-  return own(project).filter((l) => !superseded.has(l.id));
+  const all = own(project);
+  let cur = currentOf.get(all);
+  if (!cur) {
+    const superseded = new Set(all.map((l) => l.supersedesId).filter(Boolean));
+    cur = all.filter((l) => !superseded.has(l.id));
+    currentOf.set(all, cur);
+  }
+  return cur;
 }
 
 export const linksOfPerson = (project, personId) => currentLinks(project).filter((l) => l.personId === personId);

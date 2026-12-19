@@ -18,7 +18,18 @@ export function normalizeText(text) {
     .trim();
 }
 
+// the keys of short texts already folded (large-library performance, 2026-12-19): names repeat thousands of times in a
+// library; a pure function, so remembering is safe. Bounded: emptied when full. Long texts (page text) are not kept.
+const KEPT = 20000, SHORT = 80;
+const keys = new Map();
 export function searchKey(text) {
+  const s = String(text ?? "");
+  if (s.length > SHORT) return fold(s);
+  let k = keys.get(s);
+  if (k === undefined) { if (keys.size >= KEPT) keys.clear(); k = fold(s); keys.set(s, k); }
+  return k;
+}
+function fold(text) {
   return normalizeText(toLatin(text))
     .normalize("NFD")
     .replace(/\p{M}+/gu, "")

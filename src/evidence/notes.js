@@ -1,4 +1,5 @@
 import { searchKey } from "./domain/normalize.js";
+import { snapshotReader } from "./snapshotReader.js";
 
 // Stamps and margin notes (reviewer decisions, 2026-12-15). A box drawn around a stamp or margin note is read as
 // its own record (often a later marriage, death, adoption or divorce of the person of the main entry). Linking it
@@ -90,7 +91,9 @@ export async function noteLinks(library) {
 }
 
 /** The confirmed "who the note is about" links, with the entry person's name: [{ notePersonaId, entryPersonaId, entryName }]. */
-export async function noteSubjects(library) {
+export async function noteSubjects(lib) {
+  // read once (large-library performance, 2026-12-19): from one snapshot, not a read per value and per note
+  const library = lib.searchIndex ? snapshotReader(await lib.searchIndex.snapshot({ includeWithdrawn: true })) : lib;
   const { subjectOf } = await noteLinks(library);
   const out = [];
   for (const [notePersonaId, entryPersonaId] of subjectOf) {

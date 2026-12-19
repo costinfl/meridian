@@ -195,15 +195,20 @@ export function createAssertionStore(storage) {
     /** By EFFECTIVE status: `proposed` = not decided; `confirmed` includes claims the user entered directly. */
     async listByStatus(status) {
       requireOneOf(status, STATUSES, "status");
-      const ids = new Set(), rows = [];
-      const add = (r) => { if (r && !ids.has(r.id)) { ids.add(r.id); rows.push(r); } };
-      if (status === "proposed") {
-        for (const r of await storage.dbGetAllByIndex(STORE, "byStatus", "proposed")) add(r);
-      } else {
-        if (status === "confirmed") for (const r of await storage.dbGetAllByIndex(STORE, "byStatus", "confirmed")) add(r);
-        for (const d of await storage.dbGetAllByIndex(DECISIONS, "byStatus", status)) add(await storage.dbGet(STORE, d.assertionId));
-      }
-      return (await hydrate(rows)).filter((r) => r.status === status);
+      // three reads in one transaction (large-library performance, 2026-12-19), not one per decided assertion: a
+      // decided assertion is always stored `proposed` (decide refuses any other), so it is among the stored proposals
+      return storage.dbTransact([STORE, DECISIONS], "readonly", async (o) => {
+        const [stored, decisions] = await Promise.all([o.getAllByIndex(STORE, "byStatus", "proposed"), o.getAll(DECISIONS)]);
+        const decisionOf = new Map();
+        for (const d of decisions) if (!decisionOf.has(d.assertionId)) decisionOf.set(d.assertionId, d);
+        if (status === "proposed") return stored.filter((r) => !decisionOf.has(r.id));
+        const proposedById = new Map(stored.map((r) => [r.id, r]));
+        const ids = new Set(), rows = [];
+        const add = (r) => { if (r && !ids.has(r.id)) { ids.add(r.id); rows.push(r); } };
+        if (status === "confirmed") for (const r of await o.getAllByIndex(STORE, "byStatus", "confirmed")) add(r);
+        for (const d of decisions) if (d.status === status) add(proposedById.get(d.assertionId));   // in decision order, as the index gave
+        return rows.map((r) => merge(r, decisionOf.get(r.id) ?? null)).filter((r) => r.status === status);
+      });
     },
     /** All assertions for a region and property, any status (used to avoid re-proposing rejected ones). */
     findByRegionProperty: (regionId, property) => storage.dbGetAllByIndex(STORE, "byRegionProperty", [regionId, property]).then(hydrate),

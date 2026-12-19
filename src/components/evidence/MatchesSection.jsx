@@ -118,6 +118,9 @@ function PersonSide({ person, byId }) {
   );
 }
 
+/** Waiting matches and groups shown at a time (Show more adds as many again). */
+const LIST_PAGE = 20;
+
 function PersonPicker({ people, label, onPick, exclude }) {
   const [v, setV] = useState("");
   return (
@@ -141,6 +144,11 @@ export default function MatchesSection({ library, storage = null, project, onPro
   const [suggest, setSuggest] = useState([]);           // name variant suggestions after accepts
   const [linkedFilter, setLinkedFilter] = useState("");
   const [linkedShown, setLinkedShown] = useState(20);
+  // waiting matches and groups shown a page at a time (large-library performance, 2026-12-19): each row has a picker of
+  // the whole tree, so thousands of rows at once took the page half a minute to draw
+  const [waitingShown, setWaitingShown] = useState(LIST_PAGE);
+  const [groupsShown, setGroupsShown] = useState(LIST_PAGE);
+  useEffect(() => { setWaitingShown(LIST_PAGE); }, [filter.personId, filter.band]);
   const [offers, setOffers] = useState([]);            // stamps' and notes' events that can go on the timeline
   // after an accept, the fact the record gives that the person lacks (PR #38 review, b): { personId, personName, recordId, offer }
   const [factOffer, setFactOffer] = useState(null);
@@ -422,7 +430,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
       )}
       {!waiting.length && <div style={small}>Nothing waiting. {last ? "" : "Press Find matches."}</div>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {shown.map((l) => {
+        {shown.slice(0, waitingShown).map((l) => {
           const prof = profiles.get(l.personaId), rec = prof ? records.byId.get(prof.recordId) : null;
           return (
             <li key={l.id} data-testid="match-candidate" style={card}>
@@ -446,6 +454,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
           );
         })}
       </ul>
+      {shown.length > waitingShown && <button data-testid="waiting-more" style={mini} onClick={() => setWaitingShown((n) => n + LIST_PAGE)}>Show more ({shown.length - waitingShown})</button>}
 
       <details data-testid="linked-list" style={{ margin: "10px 0 4px" }}>
         <summary style={{ font: "700 12px Archivo, sans-serif", color: C.ink, cursor: "pointer" }}>Linked to people of your tree ({linked.length})</summary>
@@ -482,7 +491,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
       <div style={{ font: "700 12px Archivo, sans-serif", color: C.ink, margin: "10px 0 4px" }}>Same person in several records, not in your tree ({groups.length})</div>
       {!groups.length && <div style={small}>No groups.</div>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {groups.map((g) => (
+        {groups.slice(0, groupsShown).map((g) => (
           <li key={g.id} data-testid="match-group" style={card}>
             <div style={{ ...small, marginBottom: 4 }}>
               {g.personaIds.length} records · score {g.score.toFixed(2)}{g.usesProposed && <span style={{ color: C.rel[1] }}> · based on proposed values</span>}
@@ -505,6 +514,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
           </li>
         ))}
       </ul>
+      {groups.length > groupsShown && <button data-testid="groups-more" style={mini} onClick={() => setGroupsShown((n) => n + LIST_PAGE)}>Show more ({groups.length - groupsShown})</button>}
     </div>
   );
 }

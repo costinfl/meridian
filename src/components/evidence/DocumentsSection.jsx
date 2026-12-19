@@ -8,7 +8,7 @@ import {
 import { getPageImage, loadCopyBytes, openDocument } from "../../ingest/documents.js";
 import TextReview from "./TextReview.jsx";
 import TranskribusImport from "./TranskribusImport.jsx";
-import { proposalsByPage, recordsOfPage } from "../../evidence/index.js";
+import { proposalsByPage, recordsOfPage, snapshotReader } from "../../evidence/index.js";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
 
 // Documents (Phase 5): link a folder or add files, scan them into the library, read their text (embedded text
@@ -90,8 +90,10 @@ export default function DocumentsSection({ storage, library, services = defaultS
     const src = Object.fromEntries((await library.sources.list()).map((s) => [s.id, s]));
     setCopies(all); setSources(src);
     const st = await textStatusOf({ library, copyIds: all.map((c) => c.id) });
+    // values waiting, read from one snapshot (large-library performance, 2026-12-19: one read, not one per record)
+    const view = library.searchIndex ? snapshotReader(await library.searchIndex.snapshot({ includeWithdrawn: true })) : library;
     for (const c of all) {
-      const waiting = await proposalsByPage(library, c.id, recordsOfPage);
+      const waiting = await proposalsByPage(view, c.id, recordsOfPage);
       st[c.id].proposed = waiting.reduce((m, w) => m + w.proposed, 0);
       st[c.id].firstProposalPageId = waiting[0]?.page.id ?? null;
     }

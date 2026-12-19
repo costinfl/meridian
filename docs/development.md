@@ -75,6 +75,29 @@ Things to know:
 
 Checks in a real browser (upgrading a real database, file download and import, reading documents with the real pdf.js and tesseract.js) are done by hand or with a throwaway Playwright script; none are committed. In this project's sandboxed headless Chromium, reading a folder handle back from IndexedDB crashes the browser, so remembering a linked folder across reloads must be checked in a normal Chrome window.
 
+### Large-library benchmark
+
+How Meridian behaves on a realistic library (about 5,000 records) is measured by hand with three scripts in `scripts/bench/`; they are not run in CI.
+
+| Script | What it does |
+| --- | --- |
+| `seed.js` | A deterministic library (seeded random): 10 sources, about 1,000 pages with OCR-like text, 5,150 records with 11,800 record people and 59,000 values (half confirmed), name variant pairs; and a project with a tree of 500 people, 1,500 accepted links and 500 candidates |
+| `run.mjs` | The library-level steps in Node (fake-indexeddb, through Vite's module loader): the snapshot, Documents, To review, the search index and queries, Find matches full and again, profiles, name variants, a person's records, the GEDCOM evidence and file, the bundle, an update after new records; and checks that incremental equals full (I7) for search |
+| `browser.mjs` | What a person waits for, in Chromium with real IndexedDB: the first load, opening Evidence and each section, searches, Find matches, Places, Name variants, the GEDCOM dialog and export |
+
+```bash
+# write the library once (about 6 minutes: fake-indexeddb is slow) and keep it as a bundle
+node scripts/bench/run.mjs 1 --seed-only --bundle /tmp/bench-bundle.json
+# Node steps, starting from the bundle (scale and seed are the first two arguments)
+node scripts/bench/run.mjs 1 --from /tmp/bench-bundle.json --json /tmp/node.json
+# browser steps: the dev server loads the library; time a production build
+npx vite --port 5174 &
+npm run build && npx vite preview --port 5175 &
+node scripts/bench/browser.mjs /tmp/bench-bundle.json --url http://localhost:5175/meridian/ --json /tmp/browser.json
+```
+
+Each prints a table (step, ms, target, ✓/✗, the longest task that blocked the page, a note). Targets: 1 s for an interactive step, 30 s for a whole-library run. Do not edit source files while `browser.mjs` runs against the dev server: Vite reloads the page.
+
 ## Deployment
 
 `.github/workflows/deploy.yml` runs on every push to `master` and on pull requests to `master`:

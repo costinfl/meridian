@@ -363,6 +363,18 @@ describe("page orientation (sideways and upside-down scans)", () => {
     expect(await orientationSuggestionOf({ library, page })).toMatchObject({ suggested: 90 });          // a new reading suggests again
   });
 
+  it("the documents' text status is the same read from one snapshot as read page by page", async () => {
+    // large-library performance (2026-12-19): textStatusOf reads the library once
+    const { copy, doc } = await scanned(2);
+    await processCopy({ library, copy, doc, ocr: turnedOcr(90), rotateImage: fakeRotate() });
+    const [page] = await library.pages.listPages(copy.id);
+    await library.textLayers.startReading({ regionId: (await library.pages.wholePageRegion(page.id)).id });
+    const { searchIndex, ...storesOnly } = library;   // eslint-disable-line no-unused-vars
+    const fast = await textStatusOf({ library, copyIds: [copy.id] }), slow = await textStatusOf({ library: storesOnly, copyIds: [copy.id] });
+    expect(fast).toEqual(slow);
+    expect(fast[copy.id]).toMatchObject({ pages: 2, withText: 2, withReading: 1, looksTurned: 2 });
+  });
+
   it("no check for a page that reads well, or without a way to turn images", async () => {
     const { copy, doc } = await scanned(2);
     const turns = [];

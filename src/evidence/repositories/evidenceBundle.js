@@ -47,7 +47,7 @@ export function createEvidenceBundle(storage) {
       });
       const index = Object.fromEntries(KEYS.map((k) => [k, new Map(all[k].map((r) => [r.id, r]))]));
       const take = Object.fromEntries(KEYS.map((k) => [k, new Set()]));
-      const group = (rows, field) => { const m = new Map(); for (const r of rows) { const v = r[field]; if (v != null) m.set(v, [...(m.get(v) ?? []), r]); } return m; };
+      const group = (rows, field) => { const m = new Map(); for (const r of rows) { const v = r[field]; if (v != null) { if (!m.has(v)) m.set(v, []); m.get(v).push(r); } } return m; };
       const assertionsBySubject = group(all.assertions, "subjectId"), assertionsByObject = group(all.assertions, "objectPersonaId");
       const personasByRecord = group(all.personas, "recordId"), pagesByCopy = group(all.pages, "copyId");
       const layersByRegion = group(all.textLayers, "regionId"), copiesBySource = group(all.copies, "sourceId");
@@ -91,6 +91,8 @@ export function createEvidenceBundle(storage) {
         for (const rid of r.regionIds ?? []) addRegion(rid);
         addRun(r.runId); addPlace(r.placeId);
         for (const p of personasByRecord.get(id) ?? []) addPersona(p.id);
+        // the record's own values (its date, place, a withdrawal…) travel with it
+        for (const a of assertionsBySubject.get(id) ?? []) if (a.subjectType === "record") addAssertion(a.id);
       };
       const addPersona = (id) => {
         if (!mark("personas", id)) return;

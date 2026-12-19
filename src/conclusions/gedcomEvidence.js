@@ -16,6 +16,7 @@
 import { factEvidence } from "./factEvidence.js";
 import { currentLinks } from "./personaLinks.js";
 import { HIDDEN_PROPERTIES, isWithdrawn } from "../evidence/withdrawal.js";
+import { snapshotReader } from "../evidence/snapshotReader.js";
 
 const KIND_LABEL = { baptism: "baptism", birth: "birth", marriage: "marriage", death: "death", burial: "burial", census: "census" };
 
@@ -43,7 +44,9 @@ const reference = (source) => {
   return [c.fond && `fond ${c.fond}`, c.inventory && `inventory ${c.inventory}`, c.file && `file ${c.file}`].filter(Boolean).join(", ");
 };
 
-export async function gedcomEvidence(library, project) {
+export async function gedcomEvidence(lib, project) {
+  // read once (large-library performance, 2026-12-19): the same reads from one snapshot, not several per record
+  const library = lib.searchIndex ? snapshotReader(await lib.searchIndex.snapshot({ includeWithdrawn: true }), { repositories: lib.repositories }) : lib;
   const sources = new Map(), images = new Map();
   const repoName = new Map();
   const noteSource = async (source) => {
@@ -70,7 +73,7 @@ export async function gedcomEvidence(library, project) {
   const withdrawn = new Map();
   const gone = async (recordId) => {
     if (!recordId) return false;
-    if (!withdrawn.has(recordId)) withdrawn.set(recordId, await isWithdrawn(library, recordId).catch(() => false));
+    if (!withdrawn.has(recordId)) withdrawn.set(recordId, await (library.isWithdrawn ? library.isWithdrawn(recordId) : isWithdrawn(library, recordId)).catch(() => false));
     return withdrawn.get(recordId);
   };
 

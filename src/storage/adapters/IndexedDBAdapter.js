@@ -20,6 +20,15 @@ export function openDB({ name = DB_NAME, version = DB_VERSION, steps = UPGRADES,
   });
 }
 
+// Writes seen by this page (large-library performance, 2026-12-19): every readwrite transaction of any adapter here
+// counts, at its start and when it ends, and other tabs say so on a BroadcastChannel. Readers that keep data read
+// earlier (the library snapshot) compare the count to know nothing was written since. Only a hint to drop a cache:
+// it is never stored.
+let writes = 0;
+const channel = typeof BroadcastChannel !== "undefined" ? (() => { try { return new BroadcastChannel("meridian-db-writes"); } catch { return null; } })() : null;
+if (channel) channel.onmessage = () => { writes++; };
+const wrote = (done) => { writes++; if (done) try { channel?.postMessage(1); } catch { /* closed */ } };
+
 function req(idbRequest) {
   return new Promise((resolve, reject) => {
     idbRequest.onsuccess = (e) => resolve(e.target.result);
@@ -52,6 +61,8 @@ export class IndexedDBAdapter {
   dbTransact(storeNames, mode, fn) {
     return this._open().then((db) => new Promise((resolve, reject) => {
       const tx = db.transaction(storeNames, mode);
+      const writing = mode === "readwrite";
+      if (writing) wrote(false);
       const ops = {
         get: (s, k) => req(tx.objectStore(s).get(k)),
         put: (s, v) => req(tx.objectStore(s).put(v)),
@@ -63,14 +74,16 @@ export class IndexedDBAdapter {
         count: (s) => req(tx.objectStore(s).count()),
       };
       let result;
-      tx.oncomplete = () => resolve(result);
-      tx.onabort = () => reject(tx.error ?? new Error("IndexedDB transaction aborted"));
+      tx.oncomplete = () => { if (writing) wrote(true); resolve(result); };
+      tx.onabort = () => { if (writing) wrote(true); reject(tx.error ?? new Error("IndexedDB transaction aborted")); };
       Promise.resolve().then(() => fn(ops)).then(
         (r) => { result = r; },
         (err) => { reject(err); try { tx.abort(); } catch { /* already finished */ } },
       );
     }));
   }
+  /** How many writes this page has seen (see `writes` above). */
+  writeCount() { return writes; }
   dbGet(store, key) { return this.dbTransact([store], "readonly", (o) => o.get(store, key)); }
   dbPut(store, value) { return this.dbTransact([store], "readwrite", (o) => o.put(store, value)); }
   dbAdd(store, value) { return this.dbTransact([store], "readwrite", (o) => o.add(store, value)); }

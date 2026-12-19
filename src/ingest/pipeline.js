@@ -1,4 +1,4 @@
-import { normalizeText, boxFromPixels, unrotateBox, normalizedBox, doubtfulSpans } from "../evidence/index.js";
+import { normalizeText, boxFromPixels, unrotateBox, normalizedBox, doubtfulSpans, snapshotReader } from "../evidence/index.js";
 import { checkOrientation, readsPoorly } from "./orientation.js";
 import { assessText, DEFAULT_QUALITY } from "./quality.js";
 import { ensurePages, getPageImage, loadCopyBytes, openDocument } from "./documents.js";
@@ -198,7 +198,11 @@ export function needsReview(layer, { minConfidence = REVIEW_CONFIDENCE, quality 
  * Per copy: { pages, withText, needsReview, withReading }. `needsReview` counts pages whose current transcription
  * looks doubtful and that have no reading yet; `withReading` counts pages with a modern reading.
  */
-export async function textStatusOf({ library, copyIds }) {
+export async function textStatusOf({ library: lib, copyIds }) {
+  // read once (large-library performance, 2026-12-19): pages, text and runs from one snapshot, not several reads a page
+  const library = lib.searchIndex && lib.runs?.everything
+    ? snapshotReader(await lib.searchIndex.snapshot({ includeWithdrawn: true }), { runs: await lib.runs.everything(), rawOutput: (id) => lib.runs.getRawOutput(id) })
+    : lib;
   const out = {};
   for (const id of copyIds) {
     const pages = await library.pages.listPages(id);
