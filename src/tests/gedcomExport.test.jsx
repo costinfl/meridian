@@ -238,25 +238,31 @@ describe("GEDCOM export with sources", () => {
       const back = parseGedcom(exportGedcom(project.people, { version, evidence: ev }));
       expect(back.version).toBe(version);
       const ion = back.people.find((p) => p.id === "imp_T3");
-      expect(ion.birth).toMatchObject({ year: 1850, month: 5, day: 2, calendar: "julian", citation: { page: "page 1", text: "Ion: născut la 2 mai 1850" } });
+      expect(ion.birth).toMatchObject({ year: 1850, month: 5, day: 2, calendar: "julian" });
+      expect(ion.birth.citations[0]).toMatchObject({ sourceId: ion.birth.sourceId, page: "page 1", text: "Ion: născut la 2 mai 1850" });
       expect(back.sources.find((s) => s.id === ion.birth.sourceId).title).toBe("Registre Craiova");
       const bapm = ion.events.find((e) => e.label === "Baptism");
       expect(bapm).toMatchObject({ year: 1877, month: 2, day: 20, calendar: "julian" });
-      expect(bapm.citation.text).toMatch(/^Iohannes Hariton, father · baptism/);
-      expect(back.people.find((p) => p.id === "imp_T1").death.citation.text).toMatch(/^Dumitru Hariton, deceased · death/);
+      expect(bapm.citations[0].text).toMatch(/^Iohannes Hariton, father · baptism/);
+      expect(back.people.find((p) => p.id === "imp_T1").death.citations[0].text).toMatch(/^Dumitru Hariton, deceased · death/);
       expect(back.families.some((f) => parseGedcomDate(f.marriage.date).year === 1875)).toBe(true);
-      expect(back.skipped.citations).toBe(0);
     }
   });
 
-  it("a GEDZIP from the export imports: its .ged read, its images counted (GEDCOM 7.0 import)", async () => {
+  it("a GEDZIP from the export imports: its .ged read, its images handed on with the citations that show them (GEDCOM 7.0 import; PR #54 review, b)", async () => {
     const { fx, project } = await setup();
     const ev = await gedcomEvidence(fx.library, project);
     const z7 = await gedcomPackage({ people: project.people, version: "7.0", evidence: ev, withImages: true, loadImage: async () => ({ bytes: new Uint8Array([1]), mimeType: "image/jpeg" }), baseName: "tree" });
     const f = new Blob([z7.bytes]); f.name = z7.fileName;
     const back = await readGedcomFile(f);
     expect(back.people).toHaveLength(project.people.length);
-    expect(back.skipped.media).toBe(z7.images);
-    expect(back.skipped.records.OBJE).toBe(z7.images);      // the image records: not imported
+    expect(back.media).toHaveLength(z7.images);
+    // the image records are read by the citations that point to them; only the marriage's is not (a family's marriage keeps a date and a place)
+    expect(back.skipped.records).toEqual({ OBJE: 1 });
+    expect(back.skipped.tags).toEqual({ SOUR: 1 });
+    const files = new Set(back.media.map((m) => m.path));
+    const shown = back.people.flatMap((p) => [p.birth, p.death, ...p.events]).flatMap((f) => f?.citations ?? []).flatMap((c) => c.mediaFiles ?? []);
+    expect(shown.length).toBeGreaterThan(0);
+    for (const m of shown) expect(files.has(m)).toBe(true);
   });
 });

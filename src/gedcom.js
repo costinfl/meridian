@@ -1,4 +1,4 @@
-import { createEvent, createPeriod, createGroup, createSource } from "./models/project.js";
+import { createEvent, createPeriod, createGroup, createSource, citationsOf } from "./models/project.js";
 import { createFamily, derivePeopleFromFamilies } from "./models/families.js";
 import { factDateOf, checkFactDate, factDateFields, rangeEnd, rangeEndFields, formatRange, qualifierOf } from "./models/factDate.js";
 import { likelyCalendar } from "./evidence/domain/calendar.js";
@@ -137,7 +137,8 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   const famIds = new Map([...fams.keys()].map((k, i) => [k, `F${i + 1}`]));
 
   // cite a source under the current item, if both item and source are verified
-  // with where in it and what it says, when the fact carries them (GEDCOM 7.0 import, 2026-12-19)
+  // with where in it and what it says, when the fact carries them (GEDCOM 7.0 import, 2026-12-19); every citation
+  const citeAll = (fact) => { for (const c of citationsOf(fact)) cite(c.sourceId, c); };
   const cite = (sourceId, citation = null) => {
     if (sourceId && srcXref.has(sourceId)) {
       usedSources.add(sourceId);
@@ -188,13 +189,13 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     const done = new Set();
     if (p.birth?.year && out(p.birth, `${p.id}#birth`)) {
       L.push("1 BIRT", `2 DATE ${date(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`);
-      cite(p.birth.sourceId, p.birth.citation);
+      citeAll(p.birth);
       citeFact(p, `${p.id}#birth`);
       for (const r of onFact(p, "birth")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
     if (p.death?.year && out(p.death, `${p.id}#death`)) {
       L.push("1 DEAT", `2 DATE ${date(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`);
-      cite(p.death.sourceId, p.death.citation);
+      citeAll(p.death);
       citeFact(p, `${p.id}#death`);
       for (const r of onFact(p, "death")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
@@ -205,7 +206,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${date(rangeEnd(r, "start"))} TO ${date(rangeEnd(r, "end"))}`);
       if (r.place) L.push(`2 PLAC ${r.place}`);
       if (r.note) text(2, "NOTE", r.note);
-      cite(r.sourceId, r.citation);
+      citeAll(r);
       citeFact(p, `${p.id}#period:${r.id}`);
     });
 
@@ -214,7 +215,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${date(e)}`);
       if (e.place) L.push(`2 PLAC ${e.place}`);
       if (e.note) text(2, "NOTE", e.note);
-      cite(e.sourceId, e.citation);
+      citeAll(e);
       citeFact(p, `${p.id}#event:${e.id}`);
     });
 
@@ -223,7 +224,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       // years in brackets, as before (the import reads them back); a day or month is added to the note text
       const exact = [g.startMonth, g.endMonth].some((m) => m != null) ? formatRange(g) : "";
       text(1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}`);
-      cite(g.sourceId);
+      citeAll(g);
       citeFact(p, `${p.id}#group:${g.id}`);
     });
 
@@ -343,8 +344,9 @@ function pushText7(L, level, tag, value) {
  *         (BAPM, CHR, BURI, CENS, RESI, …) as timeline events, NOTE "label (start–end)" as event groups
  *   FAM   partners, children, the marriage; SOUR (title, PUBL or a REPO record's name, TEXT); SNOTE and NOTE records
  *         resolved into the notes that point to them
- * A fact's first citation gives its source and `citation: { page, text }` (PAGE, DATA.TEXT). What is not read is
- * counted in `skipped` (tags, records, second citations, events without a date) for the summary after the import.
+ * A fact keeps its citations, `citations: [{ sourceId, page, text, mediaFiles? }]` (PAGE, DATA.TEXT, the files of its
+ * OBJE), the first one's source as its `sourceId`. What is not read is counted in `skipped` (tags, records, events
+ * without a date) for the summary after the import.
  * Returns { version, people, sources, families, skipped }.
  */
 export function parseGedcom(text) {
@@ -355,7 +357,7 @@ export function parseGedcom(text) {
   const ref = (v) => { const m = String(v ?? "").trim().match(/^@([^@]+)@$/); return m && m[1] !== "VOID" ? m[1] : null; };
   const records = (tag) => root.filter((n) => n.tag === tag);
   const byXref = new Map(root.filter((n) => n.xref).map((n) => [n.xref, n]));
-  const skipped = { tags: {}, records: {}, citations: 0, undated: 0, media: 0 };
+  const skipped = { tags: {}, records: {}, undated: 0, media: 0 };
 
   // notes: a pointer to a NOTE (5.5.1) or SNOTE (7.0) record gives that record's text
   const noteText = (n) => {
@@ -390,22 +392,28 @@ export function parseGedcom(text) {
     sourceRecords[s.xref] = src;
   }
 
-  // a fact's citations: the first gives its source and where/what; the others are counted
+  // a fact's citations, each with where and what (PAGE, DATA.TEXT) and the media files it shows (OBJE); the first gives
+  // the fact its source (PR #54 review, a: every citation is kept)
+  const mediaOf = (c) => c.children.filter((o) => o.tag === "OBJE").flatMap((o) => {
+    use(o);
+    const to = ref(o.value), rec = to ? byXref.get(to) : o;
+    if (!rec) return [];
+    use(rec);
+    return rec.children.filter((f) => f.tag === "FILE").map((f) => { use(f); use(child(f, "FORM")); use(child(f, "TITL")); use(child(rec, "TITL")); return f.value.trim(); }).filter(Boolean);
+  });
   const citeOn = (fact, node) => {
-    const cites = node.children.filter((c) => c.tag === "SOUR");
-    let first = true;
-    for (const c of cites) {
+    const list = [];
+    for (const c of node.children.filter((x) => x.tag === "SOUR")) {
       const to = ref(c.value);
-      if (!to || !sourceRecords[to]) continue;
-      if (!first) { skipped.citations++; useAll(c); continue; }   // counted once, as a second citation
-      first = false;
+      if (!to || !sourceRecords[to]) continue;   // a source written out in place (no record): not read, counted
       use(c);
-      fact.sourceId = sourceRecords[to].id;
       const page = use(child(c, "PAGE"))?.value ?? "";
       const data = use(child(c, "DATA"));
       const says = use(child(data, "TEXT"))?.value ?? use(child(c, "TEXT"))?.value ?? "";
-      if (page || says) fact.citation = { page, text: says };
+      const media = mediaOf(c);
+      list.push({ sourceId: sourceRecords[to].id, page, text: says, ...(media.length ? { mediaFiles: media } : {}) });
     }
+    if (list.length) { fact.sourceId = list[0].sourceId; fact.citations = list; }
   };
 
   const people = [];

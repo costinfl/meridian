@@ -4,7 +4,7 @@ import path from "node:path";
 import JSZip from "jszip";
 import { parseGedcom, parseGedcomDate, gedcomTree, exportGedcom } from "../gedcom.js";
 import { gedcomText, readGedcomFile, isGedcomZip, dedupeSources, leftOutLine } from "../gedcomImport.js";
-import { createSource } from "../models/project.js";
+import { createSource, citationsOf } from "../models/project.js";
 
 // GEDCOM 7.0 import (2026-12-19): one reader for 5.5.1 and 7.0; the tree and its citations; a summary of the rest.
 const OTHER = fs.readFileSync(path.join(__dirname, "fixtures", "gedcom", "other-program-7.ged"), "utf8");
@@ -21,12 +21,14 @@ describe("reading a 7.0 file as another program writes it", () => {
     expect(ion.birth).toMatchObject({ year: 1850, month: 5, day: 2, calendar: "julian", place: "Săhăteni, Buzău" });
     expect(named(r, "Elena Hariton").death).toMatchObject({ year: 1900, qualifier: "between", yearTo: 1905 });
   });
-  it("the first citation gives the fact its source, where and what it says; the second is counted", () => {
+  it("every citation is kept, with where and what it says; the first gives the fact its source (PR #54 review, a)", () => {
     const ion = named(r, "Ion Hariton");
-    const s1 = r.sources.find((s) => s.title === "Registre Săhăteni");
+    const s1 = r.sources.find((s) => s.title === "Registre Săhăteni"), s2 = r.sources.find((s) => s.title === "Second register");
     expect(ion.birth.sourceId).toBe(s1.id);
-    expect(ion.birth.citation).toEqual({ page: "f. 12v", text: "Ion: născut la 2 mai 1850" });
-    expect(r.skipped.citations).toBe(1);
+    expect(ion.birth.citations).toEqual([
+      { sourceId: s1.id, page: "f. 12v", text: "Ion: născut la 2 mai 1850" },
+      { sourceId: s2.id, page: "p. 4", text: "" },
+    ]);
   });
   it("the source's repository from its REPO record, and the call number as its reference", () => {
     const s1 = r.sources.find((s) => s.title === "Registre Săhăteni");
@@ -56,13 +58,13 @@ describe("reading a 7.0 file as another program writes it", () => {
     expect(r.skipped.tags).toMatchObject({ _UID: 1, NOTE: 1, OBJE: 1, DIV: 1 });
     expect(r.skipped.tags.FAMS).toBeUndefined();            // relationships are read from FAM
     expect(r.skipped.tags.GIVN).toBeUndefined();
-    expect(r.skipped.tags.SOUR).toBeUndefined();            // the second citation: counted once, below
+    expect(r.skipped.tags.SOUR).toBeUndefined();            // the second citation is read
     expect(r.skipped.tags.PLAC).toBeUndefined();            // the undated burial's place: counted once, as the event
     const line = leftOutLine(r.skipped);
     expect(line).toMatch(/^Left out: \d+ tags not read \(/);
     expect(line).toMatch(/_UID/);
-    expect(line).toMatch(/1 OBJE record, 1 SUBM record, 1 second citation on a fact, 1 event without a date\.$/);
-    expect(leftOutLine({ tags: {}, records: {}, citations: 0, undated: 0, media: 0 })).toBe("");
+    expect(line).toMatch(/1 OBJE record, 1 SUBM record, 1 event without a date\.$/);
+    expect(leftOutLine({ tags: {}, records: {}, undated: 0, media: 0 })).toBe("");
   });
 });
 
@@ -86,26 +88,45 @@ describe("the 7.0 syntax", () => {
     const r = parseGedcom("0 HEAD\n1 GEDC\n2 VERS 5.5.1\n0 @I1@ INDI\n1 NAME Ana /Popa/\n1 EVEN Moved\n2 TYPE note\n2 DATE 1901\n2 SOUR @S1@\n3 PAGE p. 7\n3 DATA\n4 TEXT moved to Buzău\n5 CONC  in spring\n0 @S1@ SOUR\n1 TITL Letters\n1 PUBL Family archive\n0 TRLR");
     expect(r.version).toBe("5.5.1");
     const [e] = r.people[0].events;
-    expect(e).toMatchObject({ label: "Moved", type: "note", year: 1901, citation: { page: "p. 7", text: "moved to Buzău in spring" } });
+    expect(e).toMatchObject({ label: "Moved", type: "note", year: 1901, citations: [{ sourceId: r.sources[0].id, page: "p. 7", text: "moved to Buzău in spring" }] });
     expect(r.sources[0]).toMatchObject({ title: "Letters", repository: "Family archive" });
     expect(e.sourceId).toBe(r.sources[0].id);
   });
 });
 
+describe("citationsOf", () => {
+  it("a fact's citations, its source first when no citation names it; none for a fact without a source", () => {
+    expect(citationsOf({ sourceId: "s1" })).toEqual([{ sourceId: "s1", page: "", text: "" }]);
+    expect(citationsOf({ sourceId: "s1", citations: [{ sourceId: "s2", page: "p. 1", text: "" }] })).toEqual([{ sourceId: "s1", page: "", text: "" }, { sourceId: "s2", page: "p. 1", text: "" }]);
+    const both = [{ sourceId: "s1", page: "f. 3", text: "x" }, { sourceId: "s2", page: "", text: "" }];
+    expect(citationsOf({ sourceId: "s1", citations: both })).toEqual(both);
+    expect(citationsOf({ citations: [{ page: "no source" }] })).toEqual([]);
+    expect(citationsOf({})).toEqual([]);
+    expect(citationsOf(null)).toEqual([]);
+  });
+});
+
 describe("export and import again", () => {
-  it("a fact's citation is written back (PAGE, DATA TEXT) in both versions and reads back the same", () => {
-    const src = { ...createSource({ title: "Letters" }), verified: true };
-    const people = [{ id: "p1", name: "Ana Popa", sex: "F", birth: { year: 1880, verified: true, sourceId: src.id, citation: { page: "f. 3", text: "born in March" } }, death: {},
-      events: [{ id: "e1", label: "Moved", type: "note", year: 1901, verified: true, sourceId: src.id, citation: { page: "p. 7", text: "moved\nto Buzău" } }], periods: [], groups: [], spouseIds: [] }];
+  it("every citation of a fact is written back (PAGE, DATA TEXT) in both versions and reads back the same", () => {
+    const src = { ...createSource({ title: "Letters" }), verified: true }, reg = { ...createSource({ title: "Register" }), verified: true };
+    const people = [{ id: "p1", name: "Ana Popa", sex: "F", death: {}, periods: [], groups: [], spouseIds: [],
+      birth: { year: 1880, verified: true, sourceId: src.id, citations: [{ sourceId: src.id, page: "f. 3", text: "born in March" }, { sourceId: reg.id, page: "no. 12", text: "" }] },
+      events: [{ id: "e1", label: "Moved", type: "note", year: 1901, verified: true, sourceId: src.id, citations: [{ sourceId: src.id, page: "p. 7", text: "moved\nto Buzău" }] }] }];
     for (const version of ["5.5.1", "7.0"]) {
-      const ged = exportGedcom(people, { sources: [src], version });
+      const ged = exportGedcom(people, { sources: [src, reg], version });
       expect(ged).toMatch(/2 SOUR @S1@\n3 PAGE p\. 7\n3 DATA\n4 TEXT moved\n5 CONT to Buzău/);
+      expect(ged).toMatch(/2 SOUR @S1@\n3 PAGE f\. 3\n3 DATA\n4 TEXT born in March\n2 SOUR @S2@\n3 PAGE no\. 12\n/);
       const back = parseGedcom(ged);
-      expect(back.people[0].birth.citation).toEqual({ page: "f. 3", text: "born in March" });
-      expect(back.people[0].events[0].citation).toEqual({ page: "p. 7", text: "moved\nto Buzău" });
-      expect(back.sources[0].title).toBe("Letters");
-      expect(back.skipped).toMatchObject({ tags: {}, records: {}, citations: 0 });
+      const [bs, br] = ["Letters", "Register"].map((t) => back.sources.find((s) => s.title === t).id);
+      expect(back.people[0].birth.citations).toEqual([{ sourceId: bs, page: "f. 3", text: "born in March" }, { sourceId: br, page: "no. 12", text: "" }]);
+      expect(back.people[0].events[0].citations).toEqual([{ sourceId: bs, page: "p. 7", text: "moved\nto Buzău" }]);
+      expect(back.skipped).toMatchObject({ tags: {}, records: {} });
     }
+  });
+  it("a fact with only a source (before citations) exports that source, as before", () => {
+    const src = { ...createSource({ title: "Letters" }), verified: true };
+    const people = [{ id: "p1", name: "Ana Popa", sex: "F", birth: { year: 1880, verified: true, sourceId: src.id }, death: {}, events: [], periods: [], groups: [], spouseIds: [] }];
+    expect(exportGedcom(people, { sources: [src], version: "7.0" })).toMatch(/1 BIRT\n2 DATE 1880\n2 SOUR @S1@\n/);
   });
 });
 
@@ -116,15 +137,16 @@ describe("the file", () => {
     expect(gedcomText(le)).toBe(text);
     expect(gedcomText(new TextEncoder().encode(text))).toBe(text);
   });
-  it("a GEDZIP: gedcom.ged is read and its media counted; a .ged; a GEDCOM zip is told apart from a bundle", async () => {
+  it("a GEDZIP: gedcom.ged is read and its other files handed on; a .ged; a GEDCOM zip is told apart from a bundle", async () => {
     const zip = new JSZip();
     zip.file("gedcom.ged", OTHER);
     zip.file("media/a.jpg", new Uint8Array([1])); zip.file("media/b.jpg", new Uint8Array([2]));
     const gdz = file(await zip.generateAsync({ type: "uint8array" }), "tree.gdz");
     const r = await readGedcomFile(gdz);
     expect(r.people).toHaveLength(3);
-    expect(r.skipped.media).toBe(2);
-    expect(leftOutLine(r.skipped)).toMatch(/2 media files \(not imported\)\.$/);
+    expect(r.media.map((m) => m.path).sort()).toEqual(["media/a.jpg", "media/b.jpg"]);
+    expect(r.media[0].bytes).toBeInstanceOf(Uint8Array);
+    expect(leftOutLine({ ...r.skipped, media: 2 })).toMatch(/2 media files \(not images Meridian reads, or the evidence layer is off\)\.$/);
     expect((await readGedcomFile(file(new TextEncoder().encode(OTHER), "tree.ged"))).people).toHaveLength(3);
     const gedZip = new JSZip(); gedZip.file("tree.ged", OTHER);
     expect(await isGedcomZip(file(await gedZip.generateAsync({ type: "uint8array" }), "tree.zip"))).toBe(true);
@@ -137,5 +159,6 @@ describe("the file", () => {
     const { parsed, newSources } = dedupeSources(r, [mine]);
     expect(newSources.map((s) => s.title)).toEqual(["Second register"]);
     expect(named(parsed, "Ion Hariton").birth.sourceId).toBe(mine.id);
+    expect(named(parsed, "Ion Hariton").birth.citations.map((c) => c.sourceId)).toEqual([mine.id, newSources[0].id]);   // every citation follows
   });
 });

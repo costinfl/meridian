@@ -3,6 +3,7 @@ import { Modal } from "./Modal.jsx";
 import { C, btnStyle, hexA, ITEM_COLORS, EVENT_TYPES, eventType } from "../theme.js";
 import { MONTH_NAMES, QUALIFIERS, qualifierOf, checkFactDate, factDateFields, formatFactDate, factDateOf, rangeEnd, rangeEndFields, formatRange, checkRange } from "../models/factDate.js";
 import { likelyCalendar } from "../evidence/domain/calendar.js";
+import { citationsOf } from "../models/project.js";
 
 /* Metadata per timeline-item kind. `point` items live at a single year;
    the rest span start→end. `titleField` is where the display name is stored. */
@@ -169,12 +170,25 @@ function SourceView({ source, storage }) {
   );
 }
 
-/** Where in the source and what it says, as an imported GEDCOM citation gave them (GEDCOM 7.0 import, 2026-12-19). */
-function CitationLine({ citation }) {
-  if (!citation?.page && !citation?.text) return null;
+/** Every citation of a fact: its source, where in it, what it says, and the page of the document when a GEDZIP brought one (GEDCOM 7.0 import, 2026-12-19). */
+function Citations({ item, sources, onOpenPage }) {
+  // the fact's own source is shown above, so a citation of it that adds nothing is not repeated
+  const list = citationsOf(item).filter((c) => c.page || c.text || c.copyId || c.sourceId !== item?.sourceId);
+  if (!list.length) return null;
   return (
-    <div data-testid="fact-citation" style={{ font: "400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4, whiteSpace: "pre-wrap" }}>
-      {citation.page && <span>Where: {citation.page}</span>}{citation.page && citation.text && " · "}{citation.text && <span>Says: “{citation.text}”</span>}
+    <div>
+      {list.map((c, i) => {
+        const src = c.sourceId !== item?.sourceId ? sources.find((s) => s.id === c.sourceId) : null;   // another source is named
+        return (
+          <div key={i} data-testid="fact-citation" style={{ font: "400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4, whiteSpace: "pre-wrap" }}>
+            {src && <span style={{ fontWeight: 600 }}>{src.title}{(c.page || c.text) ? " — " : ""}</span>}
+            {c.page && <span>Where: {c.page}</span>}{c.page && c.text && " · "}{c.text && <span>Says: “{c.text}”</span>}
+            {c.copyId && onOpenPage && (
+              <button type="button" onClick={() => onOpenPage({ copyId: c.copyId, pageId: c.pageId ?? null })} style={{ ...btnStyle, marginLeft: 8, padding: "1px 6px", fontSize: 10 }}>Open the page</button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -193,6 +207,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     ? sources.filter((s) => s.blobKey || s.url)
     : sources;
   const selectedSource = sources.find((s) => s.id === form.sourceId) || null;
+  const openPage = evidence?.onOpenRecord ?? null;
 
   const doSave = () => {
     const meta2 = KIND_META[kind];
@@ -215,7 +230,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       return;
     }
     const values = { [meta2.titleField]: form.title.trim(), note: form.note.trim() || "", color: form.color, sourceId: form.sourceId || null };
-    if (descriptor.item?.citation && (form.sourceId || null) !== (descriptor.item.sourceId ?? null)) values.citation = null;   // it was where in the other source
+    const oldSourceId = descriptor.item?.sourceId ?? null;
+    if (Array.isArray(descriptor.item?.citations) && (form.sourceId || null) !== oldSourceId) values.citations = descriptor.item.citations.filter((c) => c.sourceId !== oldSourceId);   // they were where in the other source
     if (meta2.hasType) values.type = form.type;
     if (PLACED.has(kind)) values.place = form.place.trim();
     if (meta2.context) values.chip = form.chip || null;
@@ -284,7 +300,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
           <>
             <label style={labelStyle}>Source</label>
             <SourceView source={selectedSource} storage={storage} />
-            <CitationLine citation={descriptor.item?.citation} />
+            <Citations item={descriptor.item} sources={sources} onOpenPage={openPage} />
           </>
         ) : (
           <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: hexA(C.ink, 0.4), marginTop: 10 }}>No source linked.</div>
@@ -405,7 +421,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
             {linkableSources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </select>
           {selectedSource && <SourceView source={selectedSource} storage={storage} />}
-          {selectedSource && form.sourceId === (descriptor.item?.sourceId ?? "") && <CitationLine citation={descriptor.item?.citation} />}
+          {form.sourceId === (descriptor.item?.sourceId ?? "") && <Citations item={descriptor.item} sources={sources} onOpenPage={openPage} />}
         </>
       )}
       {meta.fact && selectedSource && (
@@ -413,7 +429,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         <>
           <label style={labelStyle}>Source</label>
           <div style={valueStyle}>{selectedSource.title}</div>
-          <CitationLine citation={descriptor.item?.citation} />
+          <Citations item={descriptor.item} sources={sources} onOpenPage={openPage} />
         </>
       )}
       {kind === "media" && sources.length === 0 && (

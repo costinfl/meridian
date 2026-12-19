@@ -12,7 +12,7 @@ import PlaceRecords from "./components/PlaceRecords.jsx";
 import { currentLinks } from "./conclusions/personaLinks.js";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { mergeGedcomImport } from "./gedcom.js";
-import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip } from "./gedcomImport.js";
+import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip, dropMediaFiles, factsOf } from "./gedcomImport.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange, boardQualifiedSpan } from "./models/factDate.js";
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
@@ -865,6 +865,19 @@ export default function App() {
       } else {
         // 5.5.1 or 7.0, a .ged or a GEDZIP (GEDCOM 7.0 import, 2026-12-19); a source already in the project is reused
         const { parsed } = dedupeSources(await readGedcomFile(f), project?.sources ?? []);
+        // a GEDZIP's images: documents in the evidence library, the citations pointing to their pages (PR #54 review, b)
+        let images = null;
+        if (parsed.media?.length && evidenceOn && storage?.dbTransact && parsed.people.length) {
+          const { importGedcomMedia, browserImageSize } = await import("./gedcomMedia.js");
+          images = await importGedcomMedia({ library: await evidenceLibrary(), storage, parsed, sources: [...(project?.sources ?? []), ...parsed.sources], media: parsed.media, imageSize: browserImageSize });
+          parsed.skipped.media = images.notRead;
+          parsed.sources = parsed.sources.map((s) => ({ ...s, ...(images.sourcePatches.get(s.id) ?? {}) }));
+          for (const s of project?.sources ?? []) if (images.sourcePatches.has(s.id) && !s.librarySourceId) updateSource(s.id, images.sourcePatches.get(s.id));
+        } else {
+          parsed.skipped.media = parsed.media?.length ?? 0;
+          dropMediaFiles(parsed);
+        }
+        delete parsed.media;
         const { people: imp, sources: impSrc } = parsed;
         if (!imp.length) { flash("No individuals found in that file."); }
         else {
@@ -874,7 +887,10 @@ export default function App() {
           impSrc.forEach((s) => addSource(s));
           const fams = counts.addedFamilies + counts.updatedFamilies;
           const known = imp.length - counts.addedPeople;
-          const left = leftOutLine(parsed.skipped);
+          // the citations that show a page, of the people added (a person already here keeps their facts)
+          const here = new Set((project?.people ?? people).map((p) => p.id));
+          const shown = factsOf({ people: imp.filter((p) => !here.has(p.id)) }).flatMap((f) => f.citations ?? []).filter((c) => c.copyId).length;
+          const left = [images && images.added + images.known ? `Images: ${images.added} added to Documents${images.known ? ` (${images.known} already there)` : ""}${shown ? `, ${shown} shown by citations` : ""}.` : "", leftOutLine(parsed.skipped)].filter(Boolean).join(" ");
           flash(`Imported ${counts.addedPeople} people${known ? ` (${known} already here)` : ""}, ${fams} famil${fams === 1 ? "y" : "ies"}${impSrc.length ? ` and ${impSrc.length} source${impSrc.length === 1 ? "" : "s"}` : ""} — add them from "+ relative".${left ? ` ${left}` : ""}`, left ? 10000 : undefined);
         }
       }
