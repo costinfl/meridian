@@ -6,22 +6,31 @@
 //   persona <-> persona: two such personas from different records (to group records of one unknown person).
 import { dmCodesOfName, searchKey } from "../evidence/domain/normalize.js";
 import { YEAR_DAYS } from "./profiles.js";
-import { placeIdsRelate, placesFarApart } from "./compare.js";
+import { placeIdsRelate, placesFarApart, variantsFor } from "./compare.js";
+export { variantsFor };
 
 // place: the old strict rule (off). farPlaces (Phase 9 close-out, on): a pair is dropped only when both sides have
 // linked places, no place above them is shared, and every two of them are more than 60 km apart
 export const DEFAULT_BLOCKING = { marginYears: 10, place: false, farPlaces: true };
 
-/** Folded name -> folded names paired with it (one step only, as in search). */
+/**
+ * Folded name -> folded names paired with it (one step only, as in search). The map holds every pair; its `given` and
+ * `surname` maps hold only the pairs for given names or for surnames (a pair's `kind`: "given", "surname" or "both";
+ * pairs made before kinds existed are both). Matches compares given names with `given` and surnames with `surname`.
+ */
 export function variantKeys(nameVariants = []) {
-  const m = new Map();
-  const add = (a, b) => { if (!m.has(a)) m.set(a, new Set()); m.get(a).add(b); };
+  const make = () => new Map();
+  const all = make(), given = make(), surname = make();
+  const add = (m, a, b) => { if (!m.has(a)) m.set(a, new Set()); m.get(a).add(b); };
   for (const v of nameVariants) {
     const a = v.canonicalKey ?? searchKey(v.canonical), b = v.variantKey ?? searchKey(v.variant);
-    add(a, b); add(b, a);
+    const kind = v.kind ?? "both";
+    for (const m of [all, ...(kind !== "surname" ? [given] : []), ...(kind !== "given" ? [surname] : [])]) { add(m, a, b); add(m, b, a); }
   }
-  return m;
+  all.given = given; all.surname = surname;
+  return all;
 }
+
 
 /**
  * Block keys of a profile: each DM code of its surnames (and of their paired variants), combined with the first letter
@@ -29,10 +38,10 @@ export function variantKeys(nameVariants = []) {
  * named Ion Popescu and Maria Popescu are not compared; Ion and Ioan Popescu are.
  */
 export function blockKeys(profile, variants = new Map()) {
-  const expand = (list) => { const out = new Set(list); for (const x of list) for (const v of variants.get(x) ?? []) out.add(v); return [...out]; };
+  const expand = (list, kind) => { const m = variantsFor(variants, kind); const out = new Set(list); for (const x of list) for (const v of m?.get(x) ?? []) out.add(v); return [...out]; };
   const codes = new Set();
-  for (const n of expand(profile.surnames)) for (const c of dmCodesOfName(n)) codes.add(c);
-  const initials = new Set(expand(profile.given ?? []).map((g) => g[0]).filter(Boolean));
+  for (const n of expand(profile.surnames, "surname")) for (const c of dmCodesOfName(n)) codes.add(c);
+  const initials = new Set(expand(profile.given ?? [], "given").map((g) => g[0]).filter(Boolean));
   if (!initials.size) initials.add("*");
   const out = [];
   for (const c of codes) for (const i of initials) out.push(`${c}:${i}`);

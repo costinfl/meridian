@@ -75,12 +75,12 @@ describe("Matches review logic (P9.T4)", () => {
     expect(openGroups(n.project)).toEqual([]);
 
     // variant suggestions: only different spellings not already paired
-    expect(variantSuggestions("Iohannes Hariton", "Ion Hariton", [])).toEqual([{ canonical: "Ion", variant: "Iohannes" }]);
-    expect(variantSuggestions("Ioan Haritonu", "Ion Hariton", [{ canonical: "Ion", variant: "Ioan" }])).toEqual([{ canonical: "Hariton", variant: "Haritonu" }]);
+    expect(variantSuggestions("Iohannes Hariton", "Ion Hariton", [])).toEqual([{ canonical: "Ion", variant: "Iohannes", kind: "given" }]);
+    expect(variantSuggestions("Ioan Haritonu", "Ion Hariton", [{ canonical: "Ion", variant: "Ioan" }])).toEqual([{ canonical: "Hariton", variant: "Haritonu", kind: "surname" }]);
     expect(variantSuggestions("Ion Hariton", "Ion Hariton", [])).toEqual([]);
     expect(variantSuggestions("Elena Băltăceanu", "Elena Hariton (b. Băltăceanu)", [])).toEqual([]);        // her maiden name
     expect(variantSuggestions("Elena Hariton", "Elena Băltăceanu", [])).toEqual([]);                          // another surname, not a spelling
-    expect(variantSuggestions("Elena Baltaceanul", "Elena Hariton (b. Băltăceanu)", [])).toEqual([{ canonical: "Băltăceanu", variant: "Baltaceanul" }]);
+    expect(variantSuggestions("Elena Baltaceanul", "Elena Hariton (b. Băltăceanu)", [])).toEqual([{ canonical: "Băltăceanu", variant: "Baltaceanul", kind: "surname" }]);
   });
 });
 
@@ -111,8 +111,20 @@ describe("Matches section (P9.T4)", () => {
     await waitFor(() => expect(screen.getAllByTestId("match-candidate")).toHaveLength(10));
     const sugg = await screen.findByTestId("variant-suggestions");
     fireEvent.click(within(sugg).getByRole("button", { name: "Add name variant Ion – Iohannes" }));
-    await waitFor(() => expect(screen.queryByTestId("variant-suggestions")).toBeNull());
+    await waitFor(() => expect(within(sugg).queryByRole("button", { name: "Add name variant Ion – Iohannes" })).toBeNull());
     expect((await fx.library.nameVariants.list()).some((v) => v.variant === "Iohannes" && v.origin === "learned")).toBe(true);
+    // the Name variants screen's suggestions for Ion Hariton's names are offered too (PR #51 review, a)
+    expect(within(sugg).getByTestId("person-variant-suggestions")).toBeTruthy();
+    expect(sugg.textContent).toMatch(/Hariton – Haritonu · surnames · the same name with another ending/);
+    fireEvent.click(within(sugg).getByRole("button", { name: "Pair Hariton – Haritonu" }));
+    await waitFor(async () => expect((await fx.library.nameVariants.list()).find((v) => v.variant === "Haritonu")).toMatchObject({ origin: "suggested", kind: "surname" }));
+    // Not a pair goes into the project (it travels with the bundle) (PR #51 review, b)
+    while (screen.queryByTestId("variant-suggestions")) {
+      const b = within(screen.getByTestId("variant-suggestions")).queryAllByRole("button", { name: "Not a pair" })[0];
+      if (!b) { fireEvent.click(within(screen.getByTestId("variant-suggestions")).getAllByRole("button", { name: /^Ignore/ })[0]); continue; }
+      fireEvent.click(b);
+      await waitFor(() => expect(latestProject.settings.nameVariantsNotPairs?.length).toBeGreaterThan(0));
+    }
 
     // reject one, filter by score
     const one = screen.getAllByTestId("match-candidate")[0];

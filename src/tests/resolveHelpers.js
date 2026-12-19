@@ -11,7 +11,8 @@ import { createEvidenceLibrary, fuzzyDate } from "../evidence/index.js";
  * `truth`: persona key -> tree person id (or a group label for people not in the tree, or null).
  */
 export async function resolveFixture() {
-  const library = createEvidenceLibrary(freshStorage());
+  const storage = freshStorage();
+  const library = createEvidenceLibrary(storage);
   const src = await library.sources.create({ title: "Registre Craiova", kind: "civil-register" });
   const copy = (await library.copies.registerFile(new TextEncoder().encode("r"), { sourceId: src.id, storage: { mode: "blob", blobKey: "k" } })).copy;
   const run = await library.runs.startRun({ processor: "manual" });
@@ -60,5 +61,5 @@ export async function resolveFixture() {
     "d1866.deceased": null, "d1866.informant": null,
     "b1852.child": "t6", "b1852.father": null,
   };
-  return { library, src, copy, run, personas, people, families, truth };
+  return { storage, library, src, copy, run, personas, people, families, truth };
 }

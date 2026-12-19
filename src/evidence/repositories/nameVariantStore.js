@@ -3,7 +3,9 @@ import { invalid, requireOneOf, requireString } from "../domain/errors.js";
 import { searchKey } from "../domain/normalize.js";
 import { hasOldScript } from "../domain/transliterate.js";
 
-export const VARIANT_ORIGINS = ["manual", "learned"];
+export const VARIANT_ORIGINS = ["manual", "learned", "suggested"];
+/** What a pair applies to in Matches: given names, surnames, or both (pairs made before kinds existed are both). */
+export const VARIANT_KINDS = ["given", "surname", "both"];
 const STORE = "evNameVariants";
 
 /**
@@ -12,12 +14,12 @@ const STORE = "evNameVariants";
  */
 export function createNameVariantStore(storage) {
   return {
-    async add({ canonical, variant, language = "", origin = "manual" } = {}) {
+    async add({ canonical, variant, language = "", origin = "manual", kind = "both" } = {}) {
       const rec = {
         id: newId(),
         canonical: requireString(canonical, "canonical"), canonicalKey: searchKey(canonical),
         variant: requireString(variant, "variant"), variantKey: searchKey(variant),
-        language, origin: requireOneOf(origin, VARIANT_ORIGINS, "origin"), createdAt: nowIso(),
+        language, origin: requireOneOf(origin, VARIANT_ORIGINS, "origin"), kind: requireOneOf(kind, VARIANT_KINDS, "kind"), createdAt: nowIso(),
       };
       if (rec.canonicalKey === rec.variantKey) throw invalid("canonical and variant are the same name once folded");
       const dup = (await storage.dbGetAllByIndex(STORE, "byCanonicalKey", rec.canonicalKey)).find((r) => r.variantKey === rec.variantKey);
@@ -38,6 +40,18 @@ export function createNameVariantStore(storage) {
         }
       });
       return n;
+    },
+    /** Change what a pair applies to in Matches (given names, surnames or both): the researcher's choice. */
+    async setKind(id, kind) {
+      requireOneOf(kind, VARIANT_KINDS, "kind");
+      let out = null;
+      await storage.dbTransact([STORE], "readwrite", async (o) => {
+        const r = await o.get(STORE, id);
+        if (!r) throw invalid(`No name variant ${id}`);
+        out = { ...r, kind, kindSetAt: nowIso() };
+        await o.put(STORE, out);
+      });
+      return out;
     },
     /** Remove a pair (the researcher's choice). Callers drop the search index so it is rebuilt without the pair. */
     async remove(id) {

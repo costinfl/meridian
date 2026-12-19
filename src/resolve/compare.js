@@ -4,6 +4,9 @@
 import { YEAR_DAYS } from "./profiles.js";
 import { dmCodesOfName } from "../evidence/domain/normalize.js";
 
+/** The pairs for given names or for surnames of a variant map from variantKeys (a plain map is used for both). */
+export const variantsFor = (variants, kind) => variants?.[kind] ?? variants;
+
 /** Jaro–Winkler similarity of two strings (0..1). */
 export function jaroWinkler(a, b) {
   if (a === b) return a.length ? 1 : 0;
@@ -46,14 +49,14 @@ export function nameSimilarity(as, bs, variants) {
   return Math.round(best * 1000) / 1000;
 }
 
-export function compareGiven(p, q, variants) { return nameSimilarity(p.given, q.given, variants); }
+export function compareGiven(p, q, variants) { return nameSimilarity(p.given, q.given, variantsFor(variants, "given")); }
 
 /**
  * Surnames. A borrowed surname (a child's from the father, a wife's from the husband) or a woman's surname (it
  * changes at marriage) that does not match is unknown, not a mismatch.
  */
 export function compareSurname(p, q, variants) {
-  const v = nameSimilarity(p.surnames, q.surnames, variants);
+  const v = nameSimilarity(p.surnames, q.surnames, variantsFor(variants, "surname"));
   if (v == null) return null;
   if (v < 0.8 && (p.surnameFrom || q.surnameFrom || p.sex === "F" || q.sex === "F")) return null;
   return v;
@@ -227,8 +230,8 @@ export function compareRelatives(p, q, ctx = {}) {
       let linked = false, dated = false;
       if (a.personId && b.personId) { v = a.personId === b.personId ? 1 : 0; linked = v === 1; }
       else {
-        const g = nameSimilarity(a.given, b.given, ctx.variants);
-        const s = nameSimilarity(a.surnames, b.surnames, ctx.variants);
+        const g = nameSimilarity(a.given, b.given, variantsFor(ctx.variants, "given"));
+        const s = nameSimilarity(a.surnames, b.surnames, variantsFor(ctx.variants, "surname"));
         const parts = [g, a.relation === "mother" || a.relation === "spouse" ? (s != null && s >= 0.8 ? s : null) : s].filter((x) => x != null);
         v = parts.length ? parts.reduce((x, y) => x + y, 0) / parts.length : null;
         // the relative's own dates: a baptised child born within a year or two of the tree child's birth year is a
