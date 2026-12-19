@@ -13,6 +13,10 @@ const OCR_ASSETS = {
   "ocr/core/tesseract-core-simd-lstm.wasm.js": "node_modules/tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
   "ocr/core/tesseract-core-relaxedsimd-lstm.wasm.js": "node_modules/tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm.js",
   "ocr/lang/ron.traineddata.gz": "node_modules/@tesseract.js-data/ron/4.0.0_best_int/ron.traineddata.gz",
+  // the ONNX runtime of search by meaning (semantic search, 2026-12-18): served with the app, so the only
+  // third-party download is the model itself, and only after the researcher asks for it
+  "ort/ort-wasm-simd-threaded.mjs": "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs",
+  "ort/ort-wasm-simd-threaded.wasm": "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm",
 };
 
 function ocrAssets() {
@@ -24,7 +28,7 @@ function ocrAssets() {
         const key = (req.url ?? "").split("?")[0].replace(BASE, "");
         const file = OCR_ASSETS[key];
         if (!file) return next();
-        res.setHeader("Content-Type", key.endsWith(".js") ? "text/javascript" : "application/octet-stream");
+        res.setHeader("Content-Type", /\.m?js$/.test(key) ? "text/javascript" : key.endsWith(".wasm") ? "application/wasm" : "application/octet-stream");
         fs.createReadStream(abs(file)).pipe(res);
       });
     },
@@ -39,6 +43,11 @@ import { isLateReactUpdate } from "./src/tests/lateReactUpdate.js";
 export default defineConfig({
   plugins: [react(), ocrAssets()],
   base: BASE,
+  // workers are ES modules (they are created with { type: "module" }): the search worker loads the model code of
+  // search by meaning as a lazy chunk, which the default iife format cannot do
+  worker: { format: "es" },
+  // the ONNX runtime without its wasm inlined as an asset: the app serves ort/ itself (see OCR_ASSETS)
+  resolve: { alias: { "onnxruntime-web/webgpu": path.resolve(__dirname, "node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs") } },
   server: { open: true, port: 5173 },
   test: {
     globals: true,

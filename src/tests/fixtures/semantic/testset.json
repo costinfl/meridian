@@ -1,0 +1,26 @@
+{
+  "about": "A small Romanian test set for search by meaning (2026-12-18): register-style passages and queries in English and Romanian. `want` is the index of the passage the query should find. Used to choose the model and the threshold, and in the real-browser check.",
+  "passages": [
+    "Ion, fiul lui Vasile Popa și al Mariei, a murit de holeră în anul 1866, luna august.",
+    "S-au botezat doi gemeni, Petru și Pavel, fiii lui Gheorghe Lungu din Tohani.",
+    "Constantin Ionescu, ostaș în regimentul 7 dorobanți, s-a cununat cu Elena.",
+    "Dumitru Hariton, negustor din Ploești, naș la botez.",
+    "Un mare incendiu a mistuit jumătate din satul Săhăteni în primăvara anului 1871.",
+    "Safta Lungu, văduvă, de 60 de ani, a răposat de bătrânețe.",
+    "Nicolae Stan, plugar, s-a născut la 3 martie 1852 în comuna Tohani.",
+    "Maria, fiica preotului Ioan Popescu, s-a căsătorit cu învățătorul Gheorghe Dinu.",
+    "Copilul a murit de vărsat la vârsta de 2 ani.",
+    "Proprietarul moșiei a vândut pământul țăranilor după reforma agrară din 1864.",
+    "Ioan Dobre, cârciumar, martor la cununie.",
+    "Moșia Săhăteni a fost arendată boierului Grigore Cantacuzino.",
+    "Ana, născută moartă, fiica lui Tudor Marin.",
+    "S-a înecat în râul Buzău în timpul inundației.",
+    "Pe 12 mai s-a ținut iarmarocul de la Mizil."
+  ],
+  "queries": [
+    ["died of cholera", 0], ["twins", 1], ["soldier", 2], ["merchant", 3], ["fire in the village", 4], ["died of old age", 5],
+    ["farmer born in Tohani", 6], ["priest's daughter married a teacher", 7], ["smallpox", 8], ["land reform", 9], ["innkeeper", 10],
+    ["estate leased", 11], ["stillborn", 12], ["drowned in the river", 13], ["fair at Mizil", 14],
+    ["holeră", 0], ["gemeni", 1], ["soldat", 2], ["negustor", 3], ["incendiu", 4], ["ploughman", 6], ["flood", 13]
+  ]
+}

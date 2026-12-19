@@ -249,6 +249,6 @@ AI reading is a costly last resort; Transkribus (and similar HTR tools) are trai
 - Arcanum Newspaper Segmentation processor (rotated coordinates → normalised boxes).
 - ~~Julian → Gregorian conversion helpers.~~ Done 2026-11-19 (Phase 9 review follow-up).
 - ~~Cyrillic and transitional-alphabet transliteration.~~ Done 2026-12-15.
-- In-browser embeddings and semantic search.
+- ~~In-browser embeddings and semantic search.~~ Done 2026-12-18 (search by meaning).
 - ~~Place gazetteer import (GeoNames/Wikidata) and historical administrative units.~~ Done 2026-12-15 (PR #18).
 - Keep `README.md` and `docs/user-guide.md` up to date as evidence features become visible (documentation was rewritten after Phase 4).

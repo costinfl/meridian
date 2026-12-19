@@ -12,7 +12,9 @@ import { calibrationReport, MIN_DECISIONS } from "../../resolve/calibration.js";
 import { DEFAULT_WEIGHTS, DEFAULT_THRESHOLD } from "../../resolve/score.js";
 import { groupReasons, reasonsLine } from "../../resolve/groups.js";
 import { displayName } from "../../models/project.js";
-import { HitCrop } from "./SearchSection.jsx";
+import { HitCrop, MEANING_SETTING } from "./SearchSection.jsx";
+import { createSearchClient } from "../../workers/searchClient.js";
+import { personaSentences, personNoteTexts } from "../../search/passages.js";
 import LatinHint from "./LatinHint.jsx";
 import IndexMatches from "./IndexMatches.jsx";
 import { noteFactOffers, addNoteFact, skipNoteFact } from "../../conclusions/noteFacts.js";
@@ -39,7 +41,7 @@ const when = (iso) => (iso ? new Date(iso).toLocaleString() : "");
 
 // the graded place signal in words (Phase 9 close-out)
 const PLACE_WORDS = { 1: "same place", 0.8: "same parish or near", 0.65: "same district", 0.5: "same county", 0.3: "elsewhere", 0.15: "far apart" };
-function Signals({ signals, detail }) {
+function Signals({ signals, detail, meaning = null }) {
   const parts = Object.entries(SIGNAL_LABELS).filter(([k]) => signals?.[k] != null)
     .map(([k, label]) => `${label} ${Number(signals[k]).toFixed(2)}${k === "place" && PLACE_WORDS[signals[k]] ? ` (${PLACE_WORDS[signals[k]]})` : ""}`);
   const rel = (signals?.relativesMatched ?? detail?.relatives ?? []).map((m) => `${m.relation} ${m.a} ↔ ${m.b}`);
@@ -49,6 +51,7 @@ function Signals({ signals, detail }) {
       {parts.join(" · ")}{rel.length ? ` · ${rel.join("; ")}` : ""}
       {signals?.usesProposed && <span style={{ color: C.rel[1] }}> · based on proposed values</span>}
       {signals?.tieBrokenByPlace && <span data-testid="tie-broken"> · lowered: a namesake of the record's parish scores about as high</span>}
+      {meaning && <span data-testid="meaning-reason" title={`Closeness in meaning ${meaning.score.toFixed(2)}: a hint, not a match by itself`}> · the record's “{meaning.value}” agrees in meaning with your note “{meaning.note.length > 90 ? `${meaning.note.slice(0, 90)}…` : meaning.note}”</span>}
       {signals?.namesakes > 0 && <span data-testid="common-name" style={{ color: C.rel[1] }}> · a common name: {signals.namesakes} namesakes of that age in your records; check with care</span>}
     </div>
   );
@@ -128,7 +131,7 @@ function PersonPicker({ people, label, onPick, exclude }) {
 }
 
 /** @param {{ library, project, onProjectChange: (updater) => void, onOpen?: (record) => void }} props */
-export default function MatchesSection({ library, storage = null, project, onProjectChange, onOpen, idx = null }) {
+export default function MatchesSection({ library, storage = null, project, onProjectChange, onOpen, idx = null, searchClient = null }) {
   const [snapshot, setSnapshot] = useState(null);
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -217,6 +220,27 @@ export default function MatchesSection({ library, storage = null, project, onPro
   const byHand = (l) => l.method === MANUAL_METHOD || l.method === INDEX_METHOD;   // proposed by you: first
   const waiting = useMemo(() => (project ? waitingMatches(currentLinks(project)) : []).sort((a, b) => (byHand(b) - byHand(a)) || (b.score ?? 0) - (a.score ?? 0)), [project]);
   const shown = waiting.filter((l) => (!filter.personId || l.personId === filter.personId) && (byHand(l) ? !filter.band : inBand(l.score ?? 0, filter.band)));
+
+  // meaning as a reason (PR #50 review, b): when search by meaning is on in this browser, a proposal says when the
+  // record's values (occupation, notes such as a cause of death) agree in meaning with your notes on the person.
+  // Only shown, never scored or stored: nothing is decided by it (I6).
+  const [meaningOn, setMeaningOn] = useState(false);
+  const [agree, setAgree] = useState(() => new Map());
+  const meaningRef = useRef(null);
+  useEffect(() => { storage?.getSetting(MEANING_SETTING).then((x) => setMeaningOn(!!x?.on)).catch(() => {}); }, [storage]);
+  useEffect(() => () => { if (!searchClient) { meaningRef.current?.close(); meaningRef.current = null; } }, [searchClient]);
+  const sentences = useMemo(() => (snapshot && meaningOn ? personaSentences(snapshot) : new Map()), [snapshot, meaningOn]);
+  const meaningPairs = useMemo(() => (meaningOn ? shown.filter((l) => !byHand(l)).slice(0, 50)
+    .map((l) => ({ id: l.id, values: sentences.get(l.personaId) ?? [], notes: personNoteTexts(project, l.personId) }))
+    .filter((x) => x.values.length && x.notes.length) : []), [meaningOn, sentences, project, shown.map((l) => l.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pairsKey = JSON.stringify(meaningPairs);
+  useEffect(() => {
+    if (!meaningPairs.length) return undefined;
+    let off = false;
+    const client = (meaningRef.current ??= searchClient ?? createSearchClient({ library }));
+    client.call("meaningCompare", { pairs: meaningPairs }).then((r) => { if (!off) setAgree(new Map(r.map((x) => [x.id, x]))); }).catch(() => {});
+    return () => { off = true; };
+  }, [pairsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const groups = openGroups(project);
   const linked = useMemo(() => (project ? acceptedLinks(project) : []), [project]);
   const linkedList = linked.filter((l) => !linkedFilter || l.personId === linkedFilter);
@@ -392,7 +416,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
                   : <div style={{ font: "700 13px Archivo, sans-serif", color: C.slate, alignSelf: "center" }} aria-label={`score ${l.score}`}>{(l.score ?? 0).toFixed(2)} →</div>}
                 <PersonSide person={byId[l.personId]} byId={byId} />
               </div>
-              <Signals signals={l.signals} />
+              <Signals signals={l.signals} meaning={agree.get(l.id) ?? null} />
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                 <button style={primary} onClick={() => accept(l)}>Accept</button>
                 <button style={mini} onClick={() => decide((p) => rejectMatch(p, l.id, { decidedBy: DECIDED_BY }), "Rejected; it will not be proposed again.")}>Reject</button>

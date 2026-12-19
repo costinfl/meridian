@@ -5,7 +5,7 @@ import { DB_VERSION, UPGRADES } from "../storage/upgrades/index.js";
 import { createProject, createSource } from "../models/project.js";
 
 const EXPECTED_STORES = ["blobs", "projects", "settings", "evRepositories", "evSources", "evCopies", "evPages", "evRegions", "evRuns", "evRunItems", "evRawOutputs", "evTextLayers", "evPageCache",
-  "evPlaces", "evPlaceNames", "evPlaceParents", "evNameVariants", "evRecords", "evPersonas", "evAssertions", "evAssertionDecisions", "evSearchIndex"];
+  "evPlaces", "evPlaceNames", "evPlaceParents", "evNameVariants", "evRecords", "evPersonas", "evAssertions", "evAssertionDecisions", "evSearchIndex", "evEmbeddings"];
 const idbReq = (r) => new Promise((res, rej) => { r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
 
 /** Build a genuine version-1 database by hand (independent of the upgrade code). */
@@ -162,7 +162,7 @@ describe("IndexedDB upgrade framework (I8)", () => {
     await new Promise((res) => { tx.oncomplete = res; });
     db5.close();
 
-    const db = await openDB();
+    const db = await openDB({ version: 6, steps: UPGRADES.slice(0, 6) });
     expect(db.version).toBe(6);
     expect([...db.objectStoreNames]).toContain("evSearchIndex");
     for (const s of stores) {
@@ -170,6 +170,21 @@ describe("IndexedDB upgrade framework (I8)", () => {
       expect(await idbReq(db.transaction(s).objectStore(s).get(key)), s).toEqual(sample[s]);
     }
     expect(await idbReq(db.transaction("evSearchIndex").objectStore("evSearchIndex").count())).toBe(0);
+    db.close();
+  });
+
+  it("upgrades a version-6 database to version 7 losslessly and adds the embeddings store (semantic search)", async () => {
+    const db6 = await openDB({ version: 6, steps: UPGRADES.slice(0, 6) });
+    const stores = ["projects", "evTextLayers", "evSearchIndex"];
+    const sample = { projects: createProject("Six"), evTextLayers: { id: "t1", regionId: "r1", runId: "run", kind: "transcription", originalText: "a murit de holeră" }, evSearchIndex: { id: "main", schemaVersion: 2, json: "{}" } };
+    const tx = db6.transaction(stores, "readwrite");
+    for (const s of stores) tx.objectStore(s).put(sample[s]);
+    await new Promise((res) => { tx.oncomplete = res; });
+    db6.close();
+    const db = await openDB();
+    expect(db.version).toBe(7);
+    for (const s of stores) expect(await idbReq(db.transaction(s).objectStore(s).get(sample[s].id)), s).toEqual(sample[s]);
+    expect(await idbReq(db.transaction("evEmbeddings").objectStore("evEmbeddings").count())).toBe(0);
     db.close();
   });
 
@@ -192,15 +207,15 @@ describe("IndexedDB upgrade framework (I8)", () => {
     expect((await new IndexedDBAdapter().loadProject(p.id)).name).toBe("Gamma");
   });
 
-  it("a future step (v7) applies on top of the current schema and keeps existing data", async () => {
+  it("a future step (v8) applies on top of the current schema and keeps existing data", async () => {
     const adapter = new IndexedDBAdapter();
     const p = createProject("Delta");
     await adapter.saveProject(p);
     await adapter.putSetting("k", { a: 1 });
     adapter._db.close();
 
-    const v7 = { version: 7, up(db) { db.createObjectStore("evTest", { keyPath: "id" }); } };
-    const db = await openDB({ version: 7, steps: [...UPGRADES, v7] });
+    const v8 = { version: 8, up(db) { db.createObjectStore("evTest", { keyPath: "id" }); } };
+    const db = await openDB({ version: 8, steps: [...UPGRADES, v8] });
     expect([...db.objectStoreNames].sort()).toEqual([...EXPECTED_STORES, "evTest"].sort());
     const kept = await idbReq(db.transaction("projects").objectStore("projects").get(p.id));
     expect(kept.name).toBe("Delta");

@@ -633,6 +633,23 @@ export default function App() {
     laneIsPerson: descriptor.laneKey ? descriptor.laneKey.startsWith("p:") : false,
   });
 
+  /* a note found by meaning in Search (semantic search, 2026-12-18): back to the timeline, with its item open */
+  const openNote = (open) => {
+    if (!open) return;
+    goTo("timeline");
+    if (open.kind === "source") { setSourcesOpen(true); return; }
+    if (open.kind === "era") { const e = (project.eras ?? []).find((x) => x.id === open.itemId); if (e) openItem({ kind: "era", item: e, laneKey: null, laneId: null }); return; }
+    if (open.kind === "annotation") {
+      const a = (project.annotations ?? []).find((x) => x.id === open.itemId);
+      if (a) openItem({ kind: "annotation", item: a, laneKey: a.laneKey, laneId: a.laneKey?.startsWith("p:") ? a.laneKey.slice(2) : null });
+      return;
+    }
+    const person = people.find((p) => p.id === open.personId);
+    if (!person) return;
+    const item = open.kind === "birth" || open.kind === "death" ? person[open.kind] : (person[ARR_KEY[open.kind]] ?? []).find((x) => x.id === open.itemId);
+    if (item) openItem({ kind: open.kind, item, laneKey: "p:" + person.id, laneId: person.id });
+  };
+
   /* A fact that was converted to evidence stays consistent with it: an edit of its content supersedes the old
      assertion, and "verified <=> its assertions are confirmed" is kept. An edit in the item editor is a user
      decision, applied through the assertion functions (loaded lazily). */
@@ -1028,7 +1045,7 @@ export default function App() {
       {/* ------- evidence page (replaces the board while shown; the timeline keeps its state) ------- */}
       {evidenceOn && page === "evidence" && (
         <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
-          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} />
+          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} onOpenNote={openNote} />
         </Suspense>
       )}
 
