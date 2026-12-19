@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import JSZip from "jszip";
-import { parseGedcom, parseGedcomDate, gedcomTree, exportGedcom } from "../gedcom.js";
+import { parseGedcom, parseGedcomDate, gedcomTree, exportGedcom, legacyImportId } from "../gedcom.js";
 import { gedcomText, readGedcomFile, isGedcomZip, dedupeSources, leftOutLine } from "../gedcomImport.js";
 import { createSource } from "../models/project.js";
 
@@ -46,8 +46,8 @@ describe("reading a 7.0 file as another program writes it", () => {
   it("families: partners, children (@VOID@ left out), the marriage in its calendar", () => {
     expect(r.families).toHaveLength(1);
     const [f] = r.families;
-    expect([f.partner1Id, f.partner2Id]).toEqual(["imp_I1", "imp_I2"]);
-    expect(f.children.map((c) => c.personId)).toEqual(["imp_I3"]);
+    expect([f.partner1Id, f.partner2Id].map(legacyImportId)).toEqual(["imp_I1", "imp_I2"]);   // xref + a hash of the file
+    expect(f.children.map((c) => legacyImportId(c.personId))).toEqual(["imp_I3"]);
     expect(f.marriage).toEqual({ date: "JULIAN 12 OCT 1875", placeText: "Săhăteni" });
     expect(parseGedcomDate(f.marriage.date)).toMatchObject({ year: 1875, month: 10, day: 12, calendar: "julian" });
   });

@@ -335,6 +335,31 @@ function pushText7(L, level, tag, value) {
   String(value ?? "").split(/\r?\n/).forEach((para, i) => L.push(i === 0 ? `${level} ${tag}${para ? " " + para : ""}` : `${level + 1} CONT${para ? " " + para : ""}`));
 }
 
+/** A short stable hash (FNV-1a, 32 bits, base 36) of a string. */
+function shortHash(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+const normName = (n) => String(n ?? "").normalize("NFC").toLowerCase().replace(/\s+/g, " ").trim();
+const dateKey = (d) => [d?.year, d?.month, d?.day].map((x) => x ?? "").join("-");
+
+/**
+ * The id of an imported person: "imp_" + xref + "_" + a hash of the source program (HEAD SOUR) and the person's own
+ * name, birth and death dates. The same file read again gives the same ids; another file whose xrefs overlap (most
+ * programs number them I1, I2, …) gives different ones, so its people are not taken for those already here.
+ * Files imported before this change gave "imp_" + xref; mergeGedcomImport matches those (legacyImportId).
+ */
+function importId(xref, person, headSource) {
+  const key = [headSource, normName(person.name), dateKey(person.birth), dateKey(person.death)].join("|");
+  return `imp_${xref}_${shortHash(key)}`;
+}
+/** The id the same imported person had before ids included the file ("imp_I1"), or null. */
+export function legacyImportId(id) {
+  const m = /^imp_(.+)_[0-9a-z]+$/.exec(String(id ?? ""));
+  return m ? "imp_" + m[1] : null;
+}
+
 /*
  * Read a GEDCOM file, 5.5.1 or 7.0 (GEDCOM 7.0 import, 2026-12-19). The version comes from HEAD.GEDC.VERS; without
  * it the file is read as 5.5.1. The lines are first read into a tree (CONC and CONT joined into their line's value),
@@ -411,7 +436,7 @@ export function parseGedcom(text) {
   const people = [];
   for (const indi of records("INDI")) {
     use(indi);
-    const p = { id: "imp_" + (indi.xref || people.length), name: "Unnamed", sex: "U", birth: {}, death: {}, events: [], periods: [], groups: [], media: [], spouseIds: [] };
+    const p = { _xref: indi.xref || String(people.length), id: null, name: "Unnamed", sex: "U", birth: {}, death: {}, events: [], periods: [], groups: [], media: [], spouseIds: [] };
     let named = false;
     for (const n of indi.children) {
       const tag = n.tag;
@@ -470,9 +495,14 @@ export function parseGedcom(text) {
   const keep = people.filter((p) => (p.name && p.name !== "Unnamed") || p.birth?.year || p.death?.year || p.events.length || p.periods.length);
   const sources = Object.values(sourceRecords);
 
+  // ids from the xref and the file (importId); families use the same ids
+  const headSource = String(child(head, "SOUR")?.value ?? "").trim();
+  const idOf = new Map();
+  for (const p of keep) { p.id = importId(p._xref, p, headSource); idOf.set(p._xref, p.id); }
+  people.forEach((p) => delete p._xref);
+
   // families (FAM): HUSB fills partner1 (the father slot), WIFE partner2, as in the export; people not kept are left out
-  const kept = new Set(keep.map((p) => p.id));
-  const pid = (v) => { const x = ref(v); return x && kept.has("imp_" + x) ? "imp_" + x : null; };
+  const pid = (v) => { const x = ref(v); return (x && idOf.get(x)) || null; };
   const families = [];
   for (const fam of records("FAM")) {
     use(fam);
@@ -557,13 +587,27 @@ const useAll = (n) => { use(n); n.children.forEach(useAll); };
 
 /**
  * Add a parsed GEDCOM ({ people, families }) to a project. People already in the project (same id) are kept as
- * they are; a family whose two partners match an existing family gains the missing children; other families are
+ * they are. A person imported before ids included the file ("imp_I1", see importId) is the same person when the
+ * name, birth and death years match, or when most people of the file that meet such an id match (the same file,
+ * some of them edited since); their families then use that id. Other people with a colliding old id are new; a family whose two partners match an existing family gains the missing children; other families are
  * added. Re-importing the same file therefore adds missing families without duplicating anyone. Parents and
  * spouses on people are then derived from the families, as normalizeProject does.
  * Returns { project, addedPeople, addedFamilies, updatedFamilies }.
  */
 export function mergeGedcomImport(project, { people: imp = [], families: impFams = [] }) {
-  const existingIds = new Set((project.people ?? []).map((p) => p.id));
+  const existing = new Map((project.people ?? []).map((p) => [p.id, p]));
+  // people of a file imported before (old "imp_" + xref ids)
+  const yearsMatch = (a, b) => normName(a.name) === normName(b.name) && (a.birth?.year ?? null) === (b.birth?.year ?? null) && (a.death?.year ?? null) === (b.death?.year ?? null);
+  const legacy = imp.filter((p) => !existing.has(p.id)).map((p) => ({ p, old: existing.get(legacyImportId(p.id)) })).filter((x) => x.old);
+  const matching = legacy.filter((x) => yearsMatch(x.p, x.old)).length;
+  const sameFile = matching * 2 > legacy.length;
+  const remap = new Map(legacy.filter((x) => sameFile || yearsMatch(x.p, x.old)).map((x) => [x.p.id, x.old.id]));
+  if (remap.size) {
+    const m = (id) => (id && remap.get(id)) || id;
+    imp = imp.map((p) => ({ ...p, id: m(p.id), fatherId: m(p.fatherId), motherId: m(p.motherId), spouseIds: (p.spouseIds ?? []).map(m) }));
+    impFams = impFams.map((f) => ({ ...f, partner1Id: m(f.partner1Id), partner2Id: m(f.partner2Id), children: f.children.map((c) => ({ ...c, personId: m(c.personId) })) }));
+  }
+  const existingIds = new Set(existing.keys());
   const newPeople = imp.filter((p) => !existingIds.has(p.id));
   let families = [...(project.families ?? [])];
   let addedFamilies = 0, updatedFamilies = 0;
