@@ -42,7 +42,7 @@ Toolbar buttons, left to right:
 | **research mode** | Switches editing on and off |
 | **Legend** | Explains the event markers |
 | **Context source** | **Wikidata + built-in** (looks up history on Wikidata) or **Built-in only (offline)** |
-| **Import** | Loads a Meridian bundle (`.zip`) or a GEDCOM file (`.ged`) |
+| **Import** | Loads a Meridian bundle (`.zip`) or a GEDCOM file (`.ged`, or a GEDZIP `.gdz`) |
 | **Export ▾** | Saves a Meridian bundle or a GEDCOM file |
 | **Sources** | Opens the sources panel; the number is how many sources the project has |
 | **Evidence** | Only shown when the evidence preview is switched on |
@@ -210,7 +210,7 @@ You may delete large files from the `media/` folder of a bundle before sharing i
 
 ## GEDCOM
 
-GEDCOM is the common exchange format of genealogy programs. Meridian reads version 5.5.1 and writes 5.5.1 or 7.0.
+GEDCOM is the common exchange format of genealogy programs. Meridian reads and writes versions 5.5.1 and 7.0.
 
 **Export** (**Export ▾ → GEDCOM**) opens a small dialog: choose the version (**5.5.1**, read by most programs, or **7.0**, the newer standard), and whether to **Include the records' images**. It shows what will go out (*10 people · 2 facts with sources · 4 linked records · 3 record images*). The file has:
 
@@ -229,9 +229,14 @@ Only **confirmed** values and **accepted** links go out: proposed or AI-read val
 
 Roles are written as occupations with a date range, events as generic events with a type, and groups as notes. Colours, brackets, eras, media pins and unverified facts are not part of GEDCOM; use a bundle to keep them.
 
-**Import** (**Import**, choosing a `.ged` file) adds the people in the file to the open project, with their birth and death date and place (a plain day, month and year is kept; `@#DJULIAN@` and `@#DGREGORIAN@` say the calendar, and a date without either is guessed as in the editor, Julian before 1919 and Gregorian after, since many programs leave Julian dates unmarked; `ABT`, `BEF`, `AFT`, `BET … AND`, `EST` and `CAL` keep their qualifier, as **Date is** in the editor; other ranges and date phrases keep the year only), occupations, events, notes and sources, and their **families** (parents, spouses, children, and the marriage date and place). Add them to the board with **+ relative**: their relationship to the focus person is shown (father, grandparent, first cousin, husband of the aunt…).
+**Import** (**Import**, choosing a `.ged` file, 5.5.1 or 7.0, or a GEDZIP `.gdz`) adds the people in the file to the open project, with their birth and death date and place (a plain day, month and year is kept; `@#DJULIAN@` and `@#DGREGORIAN@`, or 7.0's `JULIAN` and `GREGORIAN`, say the calendar, and a date without either is guessed as in the editor, Julian before 1919 and Gregorian after, since many programs leave Julian dates unmarked; `ABT`, `BEF`, `AFT`, `BET … AND`, `EST` and `CAL` keep their qualifier, as **Date is** in the editor; `FROM … TO` keeps its first date; date phrases keep the year only), occupations, events (also baptisms, burials, censuses, residences and the other standard events that have a date), notes and sources (with the repository's name, and its call number as the reference), and their **families** (parents, spouses, children, and the marriage date and place). Add them to the board with **+ relative**: their relationship to the focus person is shown (father, grandparent, first cousin, husband of the aunt…).
 
-Importing the same file again does not duplicate anyone: people already in the project are kept as they are, and families that are missing are added. If you imported a file before families were read (they all showed "relative"), import it again to add the families. A child who already has parents in Meridian keeps them. Custom tags of other programs (those starting with `_`) are ignored. Imported facts are always unverified, even from a file that Meridian exported: tick **Verified** again once you have checked them.
+- **Citations.** A fact's source comes with **where** in it and **what it says** (`PAGE` and `TEXT`): the editor shows them under the source (*Where: f. 12v · Says: "Ion: născut la 2 mai 1850"*), and GEDCOM export writes them back. Choosing another source for the fact drops them. A file Meridian exported with its records comes back this way too: each record a fact cited, or each record exported as its own event, becomes a citation of its source; the records themselves are not added to your evidence library (the Meridian bundle carries those). When a fact has several citations, the first is kept.
+- **A source already in the project** (the same title and repository) is used again instead of being added twice.
+- **What was left out** is said after the import, for example *Left out: 5 tags not read (_UID, NOTE, OBJE…), 1 OBJE record, 1 second citation on a fact, 1 event without a date, 12 media files (not imported).* The images of a GEDZIP are not imported.
+- A `.zip` that holds a `.ged` but is not a Meridian bundle (Meridian's own 5.5.1 export with images) has to be unzipped first: import the `.ged` inside it.
+
+Importing the same file again does not duplicate anyone: people already in the project are kept as they are, and families that are missing are added. If you imported a file before families were read (they all showed "relative"), import it again to add the families. A child who already has parents in Meridian keeps them. Custom tags of other programs (those starting with `_`) are not read; they are counted in the line after the import. Imported facts are always unverified, even from a file that Meridian exported: tick **Verified** again once you have checked them.
 
 ## Evidence layer
 

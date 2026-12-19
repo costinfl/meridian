@@ -169,6 +169,16 @@ function SourceView({ source, storage }) {
   );
 }
 
+/** Where in the source and what it says, as an imported GEDCOM citation gave them (GEDCOM 7.0 import, 2026-12-19). */
+function CitationLine({ citation }) {
+  if (!citation?.page && !citation?.text) return null;
+  return (
+    <div data-testid="fact-citation" style={{ font: "400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4, whiteSpace: "pre-wrap" }}>
+      {citation.page && <span>Where: {citation.page}</span>}{citation.page && citation.text && " · "}{citation.text && <span>Says: “{citation.text}”</span>}
+    </div>
+  );
+}
+
 export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete, onClose, evidence = null }) {
   const [kind, setKind] = useState(descriptor.kind);
   const [dateError, setDateError] = useState("");
@@ -205,6 +215,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       return;
     }
     const values = { [meta2.titleField]: form.title.trim(), note: form.note.trim() || "", color: form.color, sourceId: form.sourceId || null };
+    if (descriptor.item?.citation && (form.sourceId || null) !== (descriptor.item.sourceId ?? null)) values.citation = null;   // it was where in the other source
     if (meta2.hasType) values.type = form.type;
     if (PLACED.has(kind)) values.place = form.place.trim();
     if (meta2.context) values.chip = form.chip || null;
@@ -273,6 +284,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
           <>
             <label style={labelStyle}>Source</label>
             <SourceView source={selectedSource} storage={storage} />
+            <CitationLine citation={descriptor.item?.citation} />
           </>
         ) : (
           <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: hexA(C.ink, 0.4), marginTop: 10 }}>No source linked.</div>
@@ -393,6 +405,15 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
             {linkableSources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </select>
           {selectedSource && <SourceView source={selectedSource} storage={storage} />}
+          {selectedSource && form.sourceId === (descriptor.item?.sourceId ?? "") && <CitationLine citation={descriptor.item?.citation} />}
+        </>
+      )}
+      {meta.fact && selectedSource && (
+        // a birth or death keeps the source its GEDCOM citation named (no picker here)
+        <>
+          <label style={labelStyle}>Source</label>
+          <div style={valueStyle}>{selectedSource.title}</div>
+          <CitationLine citation={descriptor.item?.citation} />
         </>
       )}
       {kind === "media" && sources.length === 0 && (

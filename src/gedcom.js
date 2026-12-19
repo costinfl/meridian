@@ -28,8 +28,9 @@ function exactGedcomDate(fact) {
 
 /**
  * Read a GEDCOM DATE value. A plain "[@#DJULIAN@|@#DGREGORIAN@] [day] [MON] year" keeps its day,
- * month and calendar; ABT, BEF, AFT, EST, CAL and BET … AND … keep that first date with its qualifier (and yearTo);
- * anything else (FROM … TO, phrases) keeps the year only, as before.
+ * month and calendar (7.0 names the calendar: JULIAN 2 MAY 1850); ABT, BEF, AFT, EST, CAL and BET … AND … keep that
+ * first date with its qualifier (and yearTo); FROM … TO keeps its first date;
+ * anything else (phrases) keeps the year only, as before.
  * Without an escape the calendar is guessed as the editor does (PR #23 review, a): Julian before the 1919 switch,
  * Gregorian after, since other programs often leave Julian dates unmarked. An impossible day keeps the year only.
  */
@@ -42,6 +43,9 @@ export function parseGedcomDate(val) {
     if (a.year != null && b.year != null && b.year >= a.year) return { ...a, qualifier: "between", yearTo: b.year };
     return a.year != null ? a : yearOnly(text);
   }
+  // FROM … TO … on a single fact: its first date (a span, not an uncertain date: F4), with day, month and calendar
+  const fromTo = text.match(/^FROM (.+?)(?: TO .+)?$/i) ?? text.match(/^TO (.+)$/i);
+  if (fromTo) { const a = exactGedcomParse(fromTo[1]); return a.year != null ? a : yearOnly(text); }
   const q = text.match(/^(ABT|BEF|AFT|EST|CAL)\.? (.+)$/i);
   if (q) {
     const a = exactGedcomParse(q[2]);
@@ -51,14 +55,16 @@ export function parseGedcomDate(val) {
 }
 
 function exactGedcomParse(text) {
-  const m = text.match(/^(?:@#D(JULIAN|GREGORIAN)@\s*)?(?:(\d{1,2})\s+)?(?:([A-Za-z]{3})\s+)?(\d{3,4})$/);
+  // the calendar as 5.5.1 escapes it (@#DJULIAN@) or as 7.0 names it (JULIAN)
+  const m = text.match(/^(?:(?:@#D(JULIAN|GREGORIAN)@|(?:(JULIAN|GREGORIAN)(?=\s)))\s*)?(?:(\d{1,2})\s+)?(?:([A-Za-z]{3})\s+)?(\d{3,4})$/i);
   if (m) {
-    const month = m[3] ? GED_MONTHS.indexOf(m[3].toUpperCase()) + 1 : 0;
-    if (m[3] && !month) return yearOnly(text);
-    if (m[2] && !month) return yearOnly(text);
-    if (!month) return { year: +m[4] };
-    const r = checkFactDate({ year: +m[4], month, day: m[2] ? +m[2] : null, calendar: m[1] === "JULIAN" ? "julian" : m[1] === "GREGORIAN" ? "gregorian" : null });
-    return r.ok ? Object.fromEntries(Object.entries(factDateFields(r.value)).filter(([, v]) => v !== undefined)) : { year: +m[4] };
+    const cal = (m[1] ?? m[2] ?? "").toUpperCase(), day = m[3], mon = m[4], year = +m[5];
+    const month = mon ? GED_MONTHS.indexOf(mon.toUpperCase()) + 1 : 0;
+    if (mon && !month) return yearOnly(text);
+    if (day && !month) return yearOnly(text);
+    if (!month) return { year };
+    const r = checkFactDate({ year, month, day: day ? +day : null, calendar: cal === "JULIAN" ? "julian" : cal === "GREGORIAN" ? "gregorian" : null });
+    return r.ok ? Object.fromEntries(Object.entries(factDateFields(r.value)).filter(([, v]) => v !== undefined)) : { year };
   }
   return yearOnly(text);
 }
@@ -131,10 +137,13 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   const famIds = new Map([...fams.keys()].map((k, i) => [k, `F${i + 1}`]));
 
   // cite a source under the current item, if both item and source are verified
-  const cite = (sourceId) => {
+  // with where in it and what it says, when the fact carries them (GEDCOM 7.0 import, 2026-12-19)
+  const cite = (sourceId, citation = null) => {
     if (sourceId && srcXref.has(sourceId)) {
       usedSources.add(sourceId);
       L.push(`2 SOUR @${srcXref.get(sourceId)}@`);
+      if (citation?.page) text(3, "PAGE", citation.page);
+      if (citation?.text) { L.push("3 DATA"); text(4, "TEXT", citation.text); }
     }
   };
   // cite a record of the library: where it is in the source, the words as written, the page image
@@ -179,11 +188,13 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     const done = new Set();
     if (p.birth?.year && out(p.birth, `${p.id}#birth`)) {
       L.push("1 BIRT", `2 DATE ${date(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`);
+      cite(p.birth.sourceId, p.birth.citation);
       citeFact(p, `${p.id}#birth`);
       for (const r of onFact(p, "birth")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
     if (p.death?.year && out(p.death, `${p.id}#death`)) {
       L.push("1 DEAT", `2 DATE ${date(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`);
+      cite(p.death.sourceId, p.death.citation);
       citeFact(p, `${p.id}#death`);
       for (const r of onFact(p, "death")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
@@ -194,7 +205,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${date(rangeEnd(r, "start"))} TO ${date(rangeEnd(r, "end"))}`);
       if (r.place) L.push(`2 PLAC ${r.place}`);
       if (r.note) text(2, "NOTE", r.note);
-      cite(r.sourceId);
+      cite(r.sourceId, r.citation);
       citeFact(p, `${p.id}#period:${r.id}`);
     });
 
@@ -203,7 +214,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${date(e)}`);
       if (e.place) L.push(`2 PLAC ${e.place}`);
       if (e.note) text(2, "NOTE", e.note);
-      cite(e.sourceId);
+      cite(e.sourceId, e.citation);
       citeFact(p, `${p.id}#event:${e.id}`);
     });
 
@@ -324,160 +335,162 @@ function pushText7(L, level, tag, value) {
   String(value ?? "").split(/\r?\n/).forEach((para, i) => L.push(i === 0 ? `${level} ${tag}${para ? " " + para : ""}` : `${level + 1} CONT${para ? " " + para : ""}`));
 }
 
+/*
+ * Read a GEDCOM file, 5.5.1 or 7.0 (GEDCOM 7.0 import, 2026-12-19). The version comes from HEAD.GEDC.VERS; without
+ * it the file is read as 5.5.1. The lines are first read into a tree (CONC and CONT joined into their line's value),
+ * then the records are read from it:
+ *   INDI  name, sex, birth and death (with their source citation), OCCU as periods, EVEN and the standard events
+ *         (BAPM, CHR, BURI, CENS, RESI, …) as timeline events, NOTE "label (start–end)" as event groups
+ *   FAM   partners, children, the marriage; SOUR (title, PUBL or a REPO record's name, TEXT); SNOTE and NOTE records
+ *         resolved into the notes that point to them
+ * A fact's first citation gives its source and `citation: { page, text }` (PAGE, DATA.TEXT). What is not read is
+ * counted in `skipped` (tags, records, second citations, events without a date) for the summary after the import.
+ * Returns { version, people, sources, families, skipped }.
+ */
 export function parseGedcom(text) {
-  const people = [];
-  const sourceRecords = {}; // xref -> createSource() object
-  let cur = null;    // current INDI person
-  let sub = null;    // current level-1 substructure { tag, ... }
-  let curSrc = null; // current level-0 SOUR record
-  let last = null;   // { obj, key } target for CONC/CONT continuation
-  const famRecords = []; // level-0 FAM records: { husb, wife, chil: [], marrDate, marrPlace }
-  let curFam = null;
-  let famSub = null;   // the level-1 tag inside a FAM (MARR)
-  const ref = (v) => String(v).replace(/@/g, "").trim();
+  const root = gedcomTree(text);
+  const head = root.find((n) => n.tag === "HEAD");
+  const version = String(child(child(head, "GEDC"), "VERS")?.value ?? "").trim() || "5.5.1";
+  const v7 = /^7/.test(version);
+  const ref = (v) => { const m = String(v ?? "").trim().match(/^@([^@]+)@$/); return m && m[1] !== "VOID" ? m[1] : null; };
+  const records = (tag) => root.filter((n) => n.tag === tag);
+  const byXref = new Map(root.filter((n) => n.xref).map((n) => [n.xref, n]));
+  const skipped = { tags: {}, records: {}, citations: 0, undated: 0, media: 0 };
 
-  const flushSub = () => {
-    if (cur && sub) {
-      if (sub.tag === "OCCU") {
-        const r = createPeriod({ start: sub.start ?? sub.year, end: sub.end ?? sub.year, ...(sub.range ?? {}), label: sub.label || "", note: sub.note || "", place: sub.place || "" });
-        r._srcXref = sub.srcXref; cur.periods.push(r);
-      } else if (sub.tag === "EVEN") {
-        const e = createEvent({ ...(sub.date ?? {}), year: sub.year, label: sub.label || "", type: sub.type || "note", note: sub.note || "", place: sub.place || "" });
-        e._srcXref = sub.srcXref; cur.events.push(e);
-      } else if (sub.tag === "NOTE") {
-        const m = String(sub.text || "").match(/^(.*?)\s*\((\d{3,4})\s*[–-]\s*(\d{3,4})\)\s*\.?\s*(.*)$/);
-        if (m) cur.groups.push(createGroup({ start: +m[2], end: +m[3], label: m[1].trim(), note: m[4].trim() }));
-      }
+  // notes: a pointer to a NOTE (5.5.1) or SNOTE (7.0) record gives that record's text
+  const noteText = (n) => {
+    use(n);
+    const to = ref(n.value);
+    if (!to) return n.value;
+    const rec = byXref.get(to);
+    if (!rec) return "";
+    use(rec); return rec.value;
+  };
+  const notesOf = (n) => n.children.filter((c) => c.tag === "NOTE" || c.tag === "SNOTE").map(noteText).filter(Boolean).join("\n");
+
+  // repositories (REPO records): their name
+  const repoName = (xref) => { const r = byXref.get(xref); if (!r) return ""; use(r); return use(child(r, "NAME"))?.value ?? ""; };
+
+  // sources
+  const sourceRecords = {};
+  for (const s of records("SOUR")) {
+    if (!s.xref) continue;
+    use(s);
+    const src = createSource({ title: use(child(s, "TITL"))?.value || "Untitled source" });
+    const publ = use(child(s, "PUBL"))?.value;
+    const repo = use(child(s, "REPO"));
+    const repoXref = repo && ref(repo.value);
+    src.repository = publ || (repoXref ? repoName(repoXref) : "") || "";
+    const caln = repo && use(child(repo, "CALN"))?.value;
+    const textNode = use(child(s, "TEXT"));
+    if (textNode) src.citation = textNode.value;
+    const notes = notesOf(s);
+    const reference = caln || (notes.match(/^Reference: (.+)$/m)?.[1] ?? "");
+    if (reference) src.description = `Reference: ${reference}`;
+    sourceRecords[s.xref] = src;
+  }
+
+  // a fact's citations: the first gives its source and where/what; the others are counted
+  const citeOn = (fact, node) => {
+    const cites = node.children.filter((c) => c.tag === "SOUR");
+    let first = true;
+    for (const c of cites) {
+      const to = ref(c.value);
+      if (!to || !sourceRecords[to]) continue;
+      if (!first) { skipped.citations++; useAll(c); continue; }   // counted once, as a second citation
+      first = false;
+      use(c);
+      fact.sourceId = sourceRecords[to].id;
+      const page = use(child(c, "PAGE"))?.value ?? "";
+      const data = use(child(c, "DATA"));
+      const says = use(child(data, "TEXT"))?.value ?? use(child(c, "TEXT"))?.value ?? "";
+      if (page || says) fact.citation = { page, text: says };
     }
-    sub = null;
   };
 
-  text.split(/\r?\n/).forEach((line) => {
-    const m = line.match(/^(\d+)\s+(@[^@]+@\s+)?(\S+)(\s+(.*))?$/);
-    if (!m) return;
-    const lvl = +m[1], xref = m[2]?.trim().replace(/@/g, ""), tag = m[3], val = m[5] || "";
-
-    if (lvl === 0) {
-      flushSub();
-      if (cur) { people.push(cur); cur = null; }
-      curSrc = null; last = null; curFam = null; famSub = null;
-      if (tag === "FAM") {
-        curFam = { husb: null, wife: null, chil: [], marrDate: null, marrPlace: "" };
-        famRecords.push(curFam);
-      } else if (tag === "INDI") {
-        cur = { id: "imp_" + (xref || people.length), name: "Unnamed", sex: "U", birth: {}, death: {}, events: [], periods: [], groups: [], media: [], spouseIds: [] };
-      } else if (tag === "SOUR" && xref) {
-        curSrc = createSource({ title: "Untitled source" });
-        sourceRecords[xref] = curSrc;
-      }
-      return;
+  const people = [];
+  for (const indi of records("INDI")) {
+    use(indi);
+    const p = { id: "imp_" + (indi.xref || people.length), name: "Unnamed", sex: "U", birth: {}, death: {}, events: [], periods: [], groups: [], media: [], spouseIds: [] };
+    let named = false;
+    for (const n of indi.children) {
+      const tag = n.tag;
+      if (tag === "NAME") {
+        use(n); n.children.filter((c) => NAME_PARTS.has(c.tag)).forEach(use);
+        if (named) continue;   // the first name is the person's name; other names (married, aliases) are not read
+        const parts = n.value ? n.value.replace(/\//g, " ") : [use(child(n, "GIVN"))?.value, use(child(n, "SURN"))?.value].filter(Boolean).join(" ");
+        const name = parts.replace(/\s+/g, " ").trim();
+        if (name) { p.name = name; named = true; }
+      } else if (tag === "SEX") { use(n); p.sex = n.value.trim() || p.sex; }
+      else if (tag === "BIRT" || tag === "DEAT") {
+        use(n);
+        const fact = p[tag === "BIRT" ? "birth" : "death"];
+        const d = parseGedcomDate(use(child(n, "DATE"))?.value);
+        if (d.year) Object.assign(fact, d);
+        const place = use(child(n, "PLAC"))?.value;
+        if (place) fact.place = place;
+        citeOn(fact, n);
+      } else if (tag === "OCCU") {
+        use(n);
+        const r = { label: n.value };
+        const dv = use(child(n, "DATE"))?.value ?? "";
+        // FROM <date> TO <date>, each side read like a birth date (day, month, calendar kept)
+        const both = dv.match(/FROM\s+(.+?)\s+TO\s+(.+)$/i);
+        const a = both && parseGedcomDate(both[1]), b = both && parseGedcomDate(both[2]);
+        const range = dv.match(/FROM\s+\D*?(\d{3,4}).*?TO\s+\D*?(\d{3,4})/i);
+        if (a?.year && b?.year) {
+          r.start = a.year; r.end = b.year;
+          r.range = Object.fromEntries(Object.entries({ ...rangeEndFields("start", a), ...rangeEndFields("end", b) }).filter(([k, v]) => v !== undefined && k !== "start" && k !== "end"));
+        } else if (range) { r.start = +range[1]; r.end = +range[2]; }
+        else { const y = dv.match(/\d{3,4}/); if (y) { r.start = +y[0]; r.end = +y[0]; } }
+        const period = createPeriod({ start: r.start, end: r.end, ...(r.range ?? {}), label: r.label || "", note: notesOf(n), place: use(child(n, "PLAC"))?.value?.trim() || "" });
+        citeOn(period, n);
+        p.periods.push(period);
+      } else if (tag === "EVEN" || STANDARD_EVENTS[tag]) {
+        use(n);
+        const std = STANDARD_EVENTS[tag];
+        const typeVal = use(child(n, "TYPE"))?.value?.trim() ?? "";
+        const d = parseGedcomDate(use(child(n, "DATE"))?.value);
+        if (std && !d.year) { skipped.undated++; useAll(n); continue; }   // needs a year to sit on the timeline; counted once
+        const label = tag === "EVEN" ? (n.value || typeVal) : `${std.label}${n.value ? `: ${n.value}` : ""}`;
+        const e = createEvent({ ...d, year: d.year, label, type: tag === "EVEN" ? (typeVal || "note") : std.type, note: notesOf(n), place: use(child(n, "PLAC"))?.value?.trim() || "" });
+        citeOn(e, n);
+        p.events.push(e);
+      } else if (tag === "NOTE" || tag === "SNOTE") {
+        const t = String(noteText(n) || "");
+        const m = t.match(/^(.*?)\s*\((\d{3,4})\s*[–-]\s*(\d{3,4})\)\s*\.?\s*(.*)$/s);
+        if (m) p.groups.push(createGroup({ start: +m[2], end: +m[3], label: m[1].trim(), note: m[4].trim() }));
+        else n.used = false;   // a note that is not an event band: not read (counted)
+      } else if (tag === "FAMC" || tag === "FAMS") use(n);   // relationships are read from the FAM records
     }
-
-    // ---- inside a FAM record: partners, children, marriage ----
-    if (curFam) {
-      if (lvl === 1) {
-        famSub = tag;
-        if (tag === "HUSB") curFam.husb = ref(val);
-        else if (tag === "WIFE") curFam.wife = ref(val);
-        else if (tag === "CHIL") curFam.chil.push(ref(val));
-      } else if (lvl === 2 && famSub === "MARR") {
-        if (tag === "DATE") curFam.marrDate = val.trim() || null;
-        else if (tag === "PLAC") curFam.marrPlace = val.trim();
-      }
-      return;
-    }
-
-    // ---- inside a SOUR record ----
-    if (curSrc) {
-      if (tag === "TITL") { curSrc.title = val; last = { obj: curSrc, key: "title" }; }
-      else if (tag === "PUBL") { curSrc.repository = val; last = { obj: curSrc, key: "repository" }; }
-      else if (tag === "TEXT") { curSrc.citation = val; last = { obj: curSrc, key: "citation" }; }
-      else if (tag === "CONT" && last) { last.obj[last.key] = (last.obj[last.key] || "") + "\n" + val; }
-      else if (tag === "CONC" && last) { last.obj[last.key] = (last.obj[last.key] || "") + val; }
-      return;
-    }
-
-    if (!cur) return;
-
-    if (lvl === 1) {
-      flushSub();
-      last = null;
-      if (tag === "NAME") { cur.name = val.replace(/\//g, "").trim() || cur.name; }
-      else if (tag === "SEX") { cur.sex = val.trim() || cur.sex; }
-      else if (tag === "BIRT") sub = { tag: "BIRT" };
-      else if (tag === "DEAT") sub = { tag: "DEAT" };
-      else if (tag === "OCCU") sub = { tag: "OCCU", label: val };
-      else if (tag === "EVEN") sub = { tag: "EVEN", label: val };
-      else if (tag === "NOTE") { sub = { tag: "NOTE", text: val }; last = { obj: sub, key: "text" }; }
-      // FAMC / FAMS are ignored here: relationships are read from the FAM records (HUSB / WIFE / CHIL)
-      return;
-    }
-
-    if (lvl >= 2 && sub) {
-      if (tag === "DATE") {
-        if (sub.tag === "BIRT" || sub.tag === "DEAT") {
-          const d = parseGedcomDate(val);
-          if (d.year) Object.assign(cur[sub.tag === "BIRT" ? "birth" : "death"], d);
-        } else if (sub.tag === "OCCU") {
-          // FROM <date> TO <date>, each side read like a birth date (day, month, calendar kept)
-          const both = val.match(/FROM\s+(.+?)\s+TO\s+(.+)$/i);
-          const a = both && parseGedcomDate(both[1]), b = both && parseGedcomDate(both[2]);
-          const range = val.match(/FROM\s+(\d{3,4}).*?TO\s+(\d{3,4})/i);
-          if (a?.year && b?.year) {
-            sub.start = a.year; sub.end = b.year;
-            sub.range = Object.fromEntries(Object.entries({ ...rangeEndFields("start", a), ...rangeEndFields("end", b) }).filter(([k, v]) => v !== undefined && k !== "start" && k !== "end"));
-          } else if (range) { sub.start = +range[1]; sub.end = +range[2]; }
-          else { const y = val.match(/\d{3,4}/); if (y) { sub.start = +y[0]; sub.end = +y[0]; } }
-        } else if (sub.tag === "EVEN") {
-          const d = parseGedcomDate(val);
-          if (d.year) { sub.year = d.year; sub.date = d; }
-        }
-      } else if (tag === "PLAC") {
-        if (sub.tag === "BIRT" || sub.tag === "DEAT") cur[sub.tag === "BIRT" ? "birth" : "death"].place = val;
-        else if (sub.tag === "OCCU" || sub.tag === "EVEN") sub.place = val.trim();
-      } else if (tag === "TYPE" && sub.tag === "EVEN") { sub.type = val.trim(); }
-      else if (tag === "NOTE") { sub.note = val; last = { obj: sub, key: "note" }; }
-      else if (tag === "SOUR") { sub.srcXref = val.replace(/@/g, "").trim(); }
-      else if (tag === "CONT" && last) { last.obj[last.key] = (last.obj[last.key] || "") + "\n" + val; }
-      else if (tag === "CONC" && last) { last.obj[last.key] = (last.obj[last.key] || "") + val; }
-      return;
-    }
-  });
-  flushSub();
-  if (cur) people.push(cur);
-
-  // resolve source citations (xref -> source.id) and collect referenced sources
-  const usedSources = new Set();
-  people.forEach((p) => {
-    [...(p.events || []), ...(p.periods || []), ...(p.groups || [])].forEach((it) => {
-      if (it._srcXref && sourceRecords[it._srcXref]) {
-        it.sourceId = sourceRecords[it._srcXref].id;
-        usedSources.add(sourceRecords[it._srcXref]);
-      }
-      delete it._srcXref;
-    });
-  });
-  const sources = [...new Set([...Object.values(sourceRecords), ...usedSources])];
+    people.push(p);
+  }
 
   // keep genuine individuals (a real name or any dated fact)
   const keep = people.filter((p) => (p.name && p.name !== "Unnamed") || p.birth?.year || p.death?.year || p.events.length || p.periods.length);
+  const sources = Object.values(sourceRecords);
 
   // families (FAM): HUSB fills partner1 (the father slot), WIFE partner2, as in the export; people not kept are left out
   const kept = new Set(keep.map((p) => p.id));
-  const pid = (xref) => (xref && kept.has("imp_" + xref) ? "imp_" + xref : null);
+  const pid = (v) => { const x = ref(v); return x && kept.has("imp_" + x) ? "imp_" + x : null; };
   const families = [];
-  for (const f of famRecords) {
-    const partner1Id = pid(f.husb), partner2Id = pid(f.wife);
-    const children = [...new Set(f.chil.map(pid).filter(Boolean))];
+  for (const fam of records("FAM")) {
+    use(fam);
+    const husb = use(child(fam, "HUSB")), wife = use(child(fam, "WIFE"));
+    const chil = fam.children.filter((c) => c.tag === "CHIL").map((c) => { use(c); return pid(c.value); }).filter(Boolean);
+    const marr = use(child(fam, "MARR"));
+    const marrDate = use(child(marr, "DATE"))?.value?.trim() || null, marrPlace = use(child(marr, "PLAC"))?.value?.trim() || "";
+    const partner1Id = pid(husb?.value), partner2Id = pid(wife?.value);
+    const children = [...new Set(chil)];
     if (!children.length && !(partner1Id && partner2Id)) continue;         // nothing to relate
-    families.push(createFamily({ partner1Id, partner2Id, children, marriage: { date: f.marrDate, placeText: f.marrPlace }, rationale: "Imported from GEDCOM" }));
+    families.push(createFamily({ partner1Id, partner2Id, children, marriage: { date: marrDate, placeText: marrPlace }, rationale: "Imported from GEDCOM" }));
   }
   // the legacy fields, consistent with the families (normalizeProject derives them again from families)
   const byId = new Map(keep.map((p) => [p.id, p]));
   for (const f of families) {
     for (const c of f.children) {
-      const child = byId.get(c.personId);
-      if (child && !child.fatherId && !child.motherId) { child.fatherId = f.partner1Id; child.motherId = f.partner2Id; }
+      const kid = byId.get(c.personId);
+      if (kid && !kid.fatherId && !kid.motherId) { kid.fatherId = f.partner1Id; kid.motherId = f.partner2Id; }
     }
     if (f.partner1Id && f.partner2Id) {
       const a = byId.get(f.partner1Id), b = byId.get(f.partner2Id);
@@ -485,8 +498,62 @@ export function parseGedcom(text) {
       if (!b.spouseIds.includes(a.id)) b.spouseIds.push(a.id);
     }
   }
-  return { people: keep, sources, families };
+
+  // what was not read: records, and tags inside the records that were
+  const QUIET = new Set(["HEAD", "TRLR"]);
+  for (const n of root) {
+    if (QUIET.has(n.tag)) continue;
+    if (!n.used) { skipped.records[n.tag] = (skipped.records[n.tag] ?? 0) + 1; continue; }
+    const walk = (x) => { for (const c of x.children) { if (!c.used) skipped.tags[c.tag] = (skipped.tags[c.tag] ?? 0) + 1; else walk(c); } };
+    walk(n);
+  }
+  return { version: v7 ? "7.0" : version, people: keep, sources, families, skipped };
 }
+
+// the parts of a name: the NAME line itself is read
+const NAME_PARTS = new Set(["GIVN", "SURN", "NPFX", "NSFX", "SPFX", "NICK", "TYPE"]);
+
+// standard individual events read as timeline events (the type is one of the event kinds of the timeline)
+const STANDARD_EVENTS = {
+  BAPM: { label: "Baptism", type: "birth" }, CHR: { label: "Baptism", type: "birth" }, BURI: { label: "Burial", type: "death-note" },
+  CREM: { label: "Cremation", type: "death-note" }, CENS: { label: "Census", type: "note" }, RESI: { label: "Residence", type: "note" },
+  EMIG: { label: "Emigration", type: "note" }, IMMI: { label: "Immigration", type: "note" }, NATU: { label: "Naturalisation", type: "note" },
+  CONF: { label: "Confirmation", type: "note" }, FCOM: { label: "First communion", type: "note" }, ORDN: { label: "Ordination", type: "office" },
+  GRAD: { label: "Graduation", type: "note" }, RETI: { label: "Retirement", type: "note" }, EDUC: { label: "Education", type: "note" },
+  RELI: { label: "Religion", type: "note" }, PROP: { label: "Property", type: "property" }, TITL: { label: "Title", type: "office" },
+  WILL: { label: "Will", type: "property" }, PROB: { label: "Probate", type: "property" }, ADOP: { label: "Adoption", type: "note" },
+};
+
+/**
+ * The lines of a GEDCOM file as a tree: [{ level, xref, tag, value, children }] for the level-0 records. CONT adds a
+ * new line to its line's value, CONC (5.5.1) continues it; a leading "@@" stands for "@". A byte-order mark and
+ * blank or broken lines are skipped.
+ */
+export function gedcomTree(text) {
+  const root = [], stack = [];
+  for (const raw of String(text ?? "").replace(/^\uFEFF/, "").split(/\r\n|\r|\n/)) {
+    const m = raw.match(/^\s*(\d+)\s+(?:(@[^@\s]+@)\s+)?(\S+)(?:\s(.*))?$/);
+    if (!m) continue;
+    const level = +m[1], tag = m[3];
+    let value = tag === "CONC" || tag === "CONT" ? (m[4] ?? "") : (m[4] ?? "").trimStart();
+    if (value.startsWith("@@")) value = value.slice(1);
+    if (tag === "CONT" || tag === "CONC") {
+      const parent = stack[level - 1];
+      if (parent) parent.value += (tag === "CONT" ? "\n" : "") + value;
+      continue;
+    }
+    const node = { level, xref: m[2] ? m[2].slice(1, -1) : null, tag, value, children: [] };
+    stack.length = level;
+    if (level === 0) root.push(node);
+    else if (stack[level - 1]) stack[level - 1].children.push(node);
+    else continue;
+    stack[level] = node;
+  }
+  return root;
+}
+const child = (n, tag) => n?.children.find((c) => c.tag === tag) ?? null;
+const use = (n) => { if (n) n.used = true; return n; };
+const useAll = (n) => { use(n); n.children.forEach(useAll); };
 
 /**
  * Add a parsed GEDCOM ({ people, families }) to a project. People already in the project (same id) are kept as
