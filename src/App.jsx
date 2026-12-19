@@ -22,7 +22,7 @@ import { storage } from "./storage/StorageService.js";
 import { useProject } from "./hooks/useProject.js";
 import { Modal } from "./components/Modal.jsx";
 import { ItemModal } from "./components/ItemModal.jsx";
-import GedcomExport, { exportPageImage } from "./components/GedcomExport.jsx";
+import GedcomExport, { exportRecordImage } from "./components/GedcomExport.jsx";
 import { ProjectManager } from "./components/ProjectManager.jsx";
 import { SourcesPanel } from "./components/SourcesPanel.jsx";
 import { isEvidenceEnabled } from "./evidenceFlag.js";
@@ -836,7 +836,7 @@ export default function App() {
   const loadGedcomEvidence = evidenceOn && storage?.dbTransact
     ? async () => (await import("./conclusions/gedcomEvidence.js")).gedcomEvidence(await evidenceLibrary(), project)
     : null;
-  const loadGedcomImage = async (page) => exportPageImage({ library: await evidenceLibrary(), storage, pageId: page.pageId });
+  const loadGedcomImage = async (image) => exportRecordImage({ library: await evidenceLibrary(), storage, image });
   const doExportZip = async () => {
     try {
       const blob = await exportProjectZip(project, storage);

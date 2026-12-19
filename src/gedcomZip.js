@@ -2,11 +2,11 @@ import JSZip from "jszip";
 import { exportGedcom } from "./gedcom.js";
 
 /*
- * GEDCOM export with sources (2026-12-19): the .ged alone, or with the cited page images in a zip.
+ * GEDCOM export with sources (2026-12-19): the .ged alone, or with the cited records' images in a zip.
  *   · 5.5.1: <name>.zip with <name>.ged and media/…
  *   · 7.0:   <name>.gdz (GEDZIP) with gedcom.ged at the root and media/…
- * `loadImage(page)` gives a page's image ({ bytes, mimeType } or null); a page without one keeps its citation as
- * text and is counted in `missing`.
+ * `loadImage(image)` gives a record's image, its box cut from the page ({ bytes, mimeType } or null); a citation
+ * without one keeps its text (PAGE names the whole page) and is counted in `missing`.
  */
 
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/tiff": "tif" };
@@ -21,17 +21,18 @@ export async function gedcomPackage({ people, sources = [], version = "5.5.1", e
   const media = new Map();
   let missing = 0;
   const files = [];
-  if (withImages && evidence?.pages?.length && loadImage) {
+  if (withImages && evidence?.images?.length && loadImage) {
     const used = new Set();
-    for (const page of evidence.pages) {
+    for (const image of evidence.images) {
       let img = null;
-      try { img = await loadImage(page); } catch { img = null; }
+      try { img = await loadImage(image); } catch { img = null; }
       if (!img?.bytes) { missing++; continue; }
       const ext = EXT[img.mimeType] ?? "jpg";
-      let path = `media/${slug(page.title)}-${String(page.pageId).slice(0, 8)}.${ext}`;
-      for (let i = 2; used.has(path); i++) path = `media/${slug(page.title)}-${String(page.pageId).slice(0, 8)}-${i}.${ext}`;
+      const id = String(image.regionId ?? image.pageId).slice(0, 8);
+      let path = `media/${slug(image.title)}-${id}.${ext}`;
+      for (let i = 2; used.has(path); i++) path = `media/${slug(image.title)}-${id}-${i}.${ext}`;
       used.add(path);
-      media.set(page.pageId, { path, format: ext, mime: img.mimeType || "image/jpeg", title: page.title });
+      media.set(image.key, { path, format: ext, mime: img.mimeType || "image/jpeg", title: image.title });
       files.push([path, img.bytes]);
     }
   }

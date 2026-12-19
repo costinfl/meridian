@@ -8,8 +8,10 @@
  *   { sources: [{ id, title, repository, reference, citation }],
  *     factCitations: { "<personId>#birth" | "<personId>#<event|period|group>:<id>": [citation] },
  *     linkedRecords: { personId: [{ recordId, kind, event (FuzzyDate), years, place, linkedPersonIds, citation }] },
- *     pages: [{ pageId, copyId, title }] }
- *   citation: { sourceId, page, text, pageId, recordId }
+ *     images: [{ key, pageId, regionId, box, title }] }
+ *   citation: { sourceId, page, text, pageId, recordId, imageKey }
+ * A fact goes out when it is verified or has confirmed evidence behind it (PR #52 review, a). An image is the
+ * record's box cut from its page, not the whole page: the citation's PAGE names the page (PR #52 review, b).
  */
 import { factEvidence } from "./factEvidence.js";
 import { currentLinks } from "./personaLinks.js";
@@ -42,7 +44,7 @@ const reference = (source) => {
 };
 
 export async function gedcomEvidence(library, project) {
-  const sources = new Map(), pages = new Map();
+  const sources = new Map(), images = new Map();
   const repoName = new Map();
   const noteSource = async (source) => {
     if (!source || sources.has(source.id)) return;
@@ -53,8 +55,17 @@ export async function gedcomEvidence(library, project) {
     }
     sources.set(source.id, { id: source.id, title: source.title ?? "", repository, reference: reference(source), citation: source.citation ?? "" });
   };
-  const notePage = (page, copy, source) => {
-    if (page && !pages.has(page.id)) pages.set(page.id, { pageId: page.id, copyId: copy?.id ?? page.copyId, title: [source?.title, pageText(copy, page)].filter(Boolean).join(", ") });
+  // the image of a citation: the box it was read in, else the record's box (a value read on the whole page)
+  const noteImage = async (region, record, page, copy, source, what) => {
+    if (!page) return null;
+    let box = region && region.kind !== "page" ? region : null;
+    if (!box && record?.regionIds?.[0]) {
+      const r = await library.pages.currentRegion(record.regionIds[0]).catch(() => null);
+      if (r && r.kind !== "page" && r.pageId === page.id) box = r;
+    }
+    const key = box?.id ?? `page:${page.id}`;
+    if (!images.has(key)) images.set(key, { key, pageId: page.id, regionId: box?.id ?? null, box: box?.box ?? { x0: 0, y0: 0, x1: 1, y1: 1 }, title: [source?.title, pageText(copy, page), what].filter(Boolean).join(", ") });
+    return key;
   };
   const withdrawn = new Map();
   const gone = async (recordId) => {
@@ -63,15 +74,15 @@ export async function gedcomEvidence(library, project) {
     return withdrawn.get(recordId);
   };
 
-  // the facts that are exported (verified, as exportGedcom writes them) and their confirmed values
+  // the facts and their confirmed values (a fact with confirmed evidence goes out even when not ticked Verified)
   const factCitations = {};
   for (const p of project.people ?? []) {
     const facts = [
-      ...(p.birth?.year && p.birth.verified ? [[`${p.id}#birth`, p.birth]] : []),
-      ...(p.death?.year && p.death.verified ? [[`${p.id}#death`, p.death]] : []),
-      ...(p.periods ?? []).filter((f) => f.verified).map((f) => [`${p.id}#period:${f.id}`, f]),
-      ...(p.events ?? []).filter((f) => f.verified).map((f) => [`${p.id}#event:${f.id}`, f]),
-      ...(p.groups ?? []).filter((f) => f.verified).map((f) => [`${p.id}#group:${f.id}`, f]),
+      ...(p.birth?.year ? [[`${p.id}#birth`, p.birth]] : []),
+      ...(p.death?.year ? [[`${p.id}#death`, p.death]] : []),
+      ...(p.periods ?? []).map((f) => [`${p.id}#period:${f.id}`, f]),
+      ...(p.events ?? []).map((f) => [`${p.id}#event:${f.id}`, f]),
+      ...(p.groups ?? []).map((f) => [`${p.id}#group:${f.id}`, f]),
     ];
     for (const [ref, fact] of facts) {
       if (!fact.assertionIds?.length) continue;
@@ -80,9 +91,10 @@ export async function gedcomEvidence(library, project) {
         const a = ev.assertion;
         if (a.status !== "confirmed" || HIDDEN_PROPERTIES.includes(a.property) || !ev.source) continue;
         if (await gone(ev.record?.id)) continue;
-        await noteSource(ev.source); notePage(ev.page, ev.copy, ev.source);
+        await noteSource(ev.source);
+        const imageKey = await noteImage(ev.region, ev.record, ev.page, ev.copy, ev.source, ev.record?.kind ? `${ev.record.kind} record` : "");
         const who = ev.persona?.nameAsWritten ? `${ev.persona.nameAsWritten}: ` : "";
-        out.push({ sourceId: ev.source.id, page: pageText(ev.copy, ev.page), text: `${who}${a.originalValue ?? ""}`.trim(), pageId: ev.page?.id ?? null, recordId: ev.record?.id ?? null });
+        out.push({ sourceId: ev.source.id, page: pageText(ev.copy, ev.page), text: `${who}${a.originalValue ?? ""}`.trim(), pageId: ev.page?.id ?? null, recordId: ev.record?.id ?? null, imageKey });
       }
       if (out.length) factCitations[ref] = out;
     }
@@ -102,7 +114,8 @@ export async function gedcomEvidence(library, project) {
     const copy = page ? await library.copies.get(page.copyId).catch(() => null) : null;
     const source = copy?.sourceId ? await library.sources.get(copy.sourceId).catch(() => null) : null;
     if (!source) continue;
-    await noteSource(source); notePage(page, copy, source);
+    await noteSource(source);
+    const imageKey = await noteImage(region, record, page, copy, source, record.kind ? `${record.kind} record` : "");
     const recA = (await library.assertions.listCurrentBySubject(record.id)).filter((a) => a.status === "confirmed");
     const ev = record.event ?? recA.find((a) => a.property === "event.date" && a.normalizedValue?.earliest)?.normalizedValue ?? null;
     const place = recA.find((a) => a.property === "event.place")?.originalValue ?? "";
@@ -113,22 +126,22 @@ export async function gedcomEvidence(library, project) {
     personsOfRecord.get(record.id).add(l.personId);
     (linkedRecords[l.personId] ??= []).push({
       recordId: record.id, kind, kindLabel: KIND_LABEL[kind] ?? kind, event: ev, years, place,
-      citation: { sourceId: source.id, page: pageText(copy, page), text: [`${persona.nameAsWritten}, ${persona.role}`, [kind, when].filter(Boolean).join(" "), place].filter(Boolean).join(" · "), pageId: page?.id ?? null, recordId: record.id },
+      citation: { sourceId: source.id, page: pageText(copy, page), text: [`${persona.nameAsWritten}, ${persona.role}`, [kind, when].filter(Boolean).join(" "), place].filter(Boolean).join(" · "), pageId: page?.id ?? null, recordId: record.id, imageKey },
     });
   }
   // who else of the tree is linked to the same record (a marriage goes on the couple's family)
   for (const list of Object.values(linkedRecords)) for (const r of list) r.linkedPersonIds = [...(personsOfRecord.get(r.recordId) ?? [])];
   for (const list of Object.values(linkedRecords)) list.sort((a, b) => (a.years?.[0] ?? 0) - (b.years?.[0] ?? 0) || (a.recordId < b.recordId ? -1 : 1));
 
-  return { sources: [...sources.values()], factCitations, linkedRecords, pages: [...pages.values()] };
+  return { sources: [...sources.values()], factCitations, linkedRecords, images: [...images.values()] };
 }
 
-/** What an export will carry, for the dialog: { people, facts, records, pages }. */
+/** What an export will carry, for the dialog: { people, facts, records, images }. */
 export function gedcomEvidenceCounts(project, evidence) {
   return {
     people: (project.people ?? []).length,
     facts: Object.keys(evidence?.factCitations ?? {}).length,
     records: Object.values(evidence?.linkedRecords ?? {}).reduce((n, l) => n + l.length, 0),
-    pages: (evidence?.pages ?? []).length,
+    images: (evidence?.images ?? []).length,
   };
 }

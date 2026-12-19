@@ -212,18 +212,18 @@ You may delete large files from the `media/` folder of a bundle before sharing i
 
 GEDCOM is the common exchange format of genealogy programs. Meridian reads version 5.5.1 and writes 5.5.1 or 7.0.
 
-**Export** (**Export ▾ → GEDCOM**) opens a small dialog: choose the version (**5.5.1**, read by most programs, or **7.0**, the newer standard), and whether to **Include page images**. It shows what will go out (*10 people · 1 fact with sources · 4 linked records · 3 page images*). The file has:
+**Export** (**Export ▾ → GEDCOM**) opens a small dialog: choose the version (**5.5.1**, read by most programs, or **7.0**, the newer standard), and whether to **Include the records' images**. It shows what will go out (*10 people · 2 facts with sources · 4 linked records · 3 record images*). The file has:
 
 - every person with name and sex;
 - family links (parents, spouses, children);
 - **only verified** births, deaths, events, roles and groups; a day and month are written as GEDCOM dates (a role as `FROM @#DJULIAN@ 12 MAR 1900 TO JUN 1925`; a group keeps its years in brackets and adds its exact dates to the note) (`@#DJULIAN@ 12 MAR 1850` for a Julian date, `@#DGREGORIAN@ 12 MAR 1850` for a Gregorian date before 1919, plain `12 MAR 1925` after; `MAR 1850` for a month alone; a qualified date as `ABT 1850`, `BEF 1850`, `AFT 1850`, `BET 1850 AND 1855`, `EST 1850` or `CAL 1850`), so other programs and Meridian read them the same way;
 - source records for verified sources cited by those facts;
-- with the evidence layer, **the records behind your facts**: each fact cites the confirmed values it was read from, as a citation of the library source with where it is (`PAGE registru-1850.jpg, f. 12v`) and the words as written (`TEXT Ion: născut la 2 mai 1850`);
+- with the evidence layer, **the records behind your facts**, and also any fact not ticked **Verified** that has a confirmed record behind it (the record counts as its verification): each fact cites the confirmed values it was read from, as a citation of the library source with where it is (`PAGE registru-1850.jpg, f. 12v`) and the words as written (`TEXT Ion: născut la 2 mai 1850`);
 - **the records you accepted in Matches**: a record of the same event as a fact whose date agrees is cited on that fact (a death record on the death); a marriage of a couple of your tree goes on their family (`MARR`); any other record becomes its own event (`BAPM` for a baptism, `BURI`, `CENS`, or an event with its type), with its date and place, citing the record (*Iohannes Hariton, father · baptism 20 Feb 1877 (Julian)*). A record already cited by a fact is not repeated.
 
 Only **confirmed** values and **accepted** links go out: proposed or AI-read values, candidates, waiting or rejected links, and withdrawn records never do.
 
-**Page images.** With **Include page images**, the export is a zip: for 5.5.1 a `.zip` with the `.ged` and a `media` folder, for 7.0 a GEDZIP (`.gdz`) with `gedcom.ged` and `media`. Each cited page is in it once (turned as you see it), and its citations point to it (`OBJE`/`FILE`). A page Meridian cannot read now (a folder document without permission) is left out and keeps its citation as text; the message says how many. Without the option, a single `.ged` is saved.
+**Record images.** With **Include the records' images**, the export is a zip: for 5.5.1 a `.zip` with the `.ged` and a `media` folder, for 7.0 a GEDZIP (`.gdz`) with `gedcom.ged` and `media`. Each cited record is in it once, as its box cut from the page with a small margin and turned as you see it (a record drawn on the whole page gives the whole page); its citations point to it (`OBJE`/`FILE`), and the citation's `PAGE` names the whole page. A record Meridian cannot read now (a folder document without permission) is left out and keeps its citation as text; the message says how many. Without the option, a single `.ged` is saved.
 
 **7.0** differs from 5.5.1 only where the standard does: calendars are written `JULIAN 2 MAY 1850`, long text has no `CONC`, page images and repositories are their own records, and identifiers use letters, digits and `_` only.
 

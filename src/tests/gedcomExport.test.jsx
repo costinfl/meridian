@@ -60,7 +60,7 @@ describe("GEDCOM export with sources", () => {
     expect(ev.linkedRecords.t3.map((r) => r.kind)).toEqual(["baptism", "marriage", "baptism"]);
     expect(ev.linkedRecords.t3.find((r) => r.kind === "marriage").linkedPersonIds.sort()).toEqual(["t3", "t4"]);
     expect(ev.sources).toEqual([expect.objectContaining({ id: fx.src.id, title: "Registre Craiova" })]);
-    expect(ev.pages.length).toBe(4);
+    expect(ev.images.length).toBe(4);   // whole-page records here: one image per page
     expect(pageText({ fileName: "reg.pdf" }, { label: "f. 23v", pageIndex: 3 })).toBe("reg.pdf, f. 23v");
     expect(pageText({ fileName: "reg.pdf" }, { label: "", pageIndex: 3 })).toBe("reg.pdf, page 4");
     expect(ev.linkedRecords.t3[2].citation.text).toBe("Iohannes Hariton, father · baptism 20 Feb 1877 (Julian)");
@@ -120,6 +120,50 @@ describe("GEDCOM export with sources", () => {
     expect(ged).toMatch(/0 @A_B_C@ INDI/);
   });
 
+  it("a fact not ticked Verified goes out when confirmed evidence stands behind it, not otherwise (PR #52 review, a)", async () => {
+    const { fx, project } = await setup();
+    const unverified = (p) => ({ ...p, birth: p.birth?.year ? { ...p.birth, verified: false } : p.birth, death: p.death?.year ? { ...p.death, verified: false } : p.death });
+    const people = project.people.map(unverified);
+    const ev = await gedcomEvidence(fx.library, { ...project, people });
+    const ged = exportGedcom(people, { evidence: ev });
+    expect(block(ged, "0 @T3@ INDI")).toMatch(/1 BIRT\n2 DATE @#DJULIAN@ 2 MAY 1850\n2 SOUR @S1@/);   // confirmed evidence
+    expect(block(ged, "0 @T6@ INDI")).not.toMatch(/BIRT/);                                     // no evidence: as before
+    // only a proposed value behind it: not exported
+    const ai = await fx.library.runs.startRun({ processor: "llm-extraction" });
+    const region = (await fx.library.records.getRecord(fx.personas["b1852.child"].recordId)).regionIds[0];
+    const prop = await fx.library.assertions.propose({ runId: ai.id, subjectType: "persona", subjectId: fx.personas["b1852.child"].id, property: "birth.date",
+      originalValue: "1851", normalizedValue: fuzzyDate({ year: 1851 }), citation: { regionId: region } });
+    const people2 = people.map((p) => (p.id === "t6" ? { ...p, birth: { ...p.birth, assertionIds: [prop.id] } } : p));
+    expect(block(exportGedcom(people2, { evidence: await gedcomEvidence(fx.library, { ...project, people: people2 }) }), "0 @T6@ INDI")).not.toMatch(/BIRT/);
+    // without evidence the export is as before: verified facts only
+    expect(exportGedcom(people)).not.toMatch(/BIRT|DEAT/);
+  });
+
+  it("an image is the record's box cut from its page; the citation names the whole page (PR #52 review, b)", async () => {
+    const fx = await resolveFixture();
+    const { library } = fx;
+    const pg = await library.pages.addPage({ copyId: fx.copy.id, pageIndex: 60, label: "f. 23v", width: 1000, height: 1400 });
+    const entry = await library.pages.addRegion({ pageId: pg.page.id, parentRegionId: pg.wholePageRegion.id, box: { x0: 0.1, y0: 0.2, x1: 0.9, y1: 0.4 }, kind: "block", label: "Entry 4" });
+    const rec = await library.records.createRecord({ kind: "baptism", regionIds: [entry.id], runId: fx.run.id, event: fuzzyDate({ year: 1880, month: 1, day: 3, calendar: "julian" }),
+      personas: [{ nameAsWritten: "Ana", role: "child" }, { nameAsWritten: "Ion Hariton", role: "father" }] });
+    // a value read on the whole page still points to the record's box
+    const a = await library.assertions.enterAsUser({ runId: fx.run.id, subjectType: "persona", subjectId: rec.personas[1].id, property: "occupation", originalValue: "plugar", citation: { regionId: pg.wholePageRegion.id } });
+    let project = { ...createProject("T"), people: [{ id: "t3", name: "Ion Hariton", sex: "M", events: [{ id: "e1", label: "Farmer", type: "work", year: 1880, assertionIds: [a.id] }] }] };
+    const r = addLink(project, { personId: "t3", personaId: rec.personas[1].id });
+    project = decideLink(r.project, r.link.id, "accepted", { decidedBy: "user" }).project;
+    const ev = await gedcomEvidence(library, project);
+    expect(ev.images).toEqual([expect.objectContaining({ key: entry.id, regionId: entry.id, pageId: pg.page.id, box: expect.objectContaining({ x0: 0.1, y1: 0.4 }) })]);
+    expect(ev.images[0].title).toMatch(/Registre Craiova, .*f\. 23v, baptism record$/);
+    const seen = [];
+    const z = await gedcomPackage({ people: project.people, evidence: ev, withImages: true, baseName: "t", loadImage: async (im) => { seen.push(im.box); return { bytes: new Uint8Array([9]), mimeType: "image/jpeg" }; } });
+    expect(seen).toEqual([expect.objectContaining({ x0: 0.1, y0: 0.2, x1: 0.9, y1: 0.4 })]);   // one image: the entry, for both citations
+    const ged = await (await JSZip.loadAsync(z.bytes)).file("t.ged").async("string");
+    expect(ged).toMatch(/1 EVEN Farmer\n2 TYPE work\n2 DATE 1880\n2 SOUR @S1@\n3 PAGE [^\n]*\n3 DATA\n4 TEXT Ion Hariton: plugar\n3 OBJE\n4 FILE media\/[\w-]+\.jpg/);   // not ticked, confirmed
+    expect(ged).not.toMatch(/BAPM/);                                  // the record is already the event's evidence
+    expect(ged.match(/4 FILE \S+/g)).toHaveLength(1);
+    expect(ged).toMatch(/3 PAGE [^\n]*f\. 23v\n/);   // PAGE names the whole page
+  });
+
   it("record dates: day, month, year, about, before, after and ranges", () => {
     const d = (x) => fuzzyGedcomDate(fuzzyDate(x));
     expect(d({ year: 1850, month: 5, day: 2, calendar: "julian" })).toBe("@#DJULIAN@ 2 MAY 1850");
@@ -139,19 +183,19 @@ describe("GEDCOM export with sources", () => {
     const done = vi.fn();
     render(<GedcomExport people={project.people} sources={[]} baseName="tree" loadEvidence={async () => ev}
       loadImage={async () => ({ bytes: new Uint8Array([1]), mimeType: "image/jpeg" })} onDownload={(b, n) => saved.push([b, n])} onDone={done} onClose={() => {}} />);
-    await waitFor(() => expect(screen.getByTestId("gedcom-counts").textContent).toBe("6 people · 1 fact with sources · 5 linked records · 4 page images"));
-    expect(screen.getByLabelText(/Include page images/).checked).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("gedcom-counts").textContent).toBe("6 people · 1 fact with sources · 5 linked records · 4 record images"));
+    expect(screen.getByLabelText(/Include the records/).checked).toBe(true);
     fireEvent.click(screen.getByLabelText(/7\.0/));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(saved).toHaveLength(1));
     expect(saved[0][1]).toBe("tree.gdz");
-    expect(done).toHaveBeenCalledWith("Exported GEDCOM 7.0 with 1 fact cited and 5 linked records, 4 page images");
+    expect(done).toHaveBeenCalledWith("Exported GEDCOM 7.0 with 1 fact cited and 5 linked records, 4 record images");
     cleanup();
     // without the evidence layer: the .ged as before, images not offered
     const saved2 = [];
     render(<GedcomExport people={project.people} sources={[]} baseName="tree" loadEvidence={null} onDownload={(b, n) => saved2.push([b, n])} onDone={() => {}} onClose={() => {}} />);
-    await waitFor(() => expect(screen.getByTestId("gedcom-counts").textContent).toMatch(/0 page images/));
-    expect(screen.getByLabelText(/Include page images/).disabled).toBe(true);
+    await waitFor(() => expect(screen.getByTestId("gedcom-counts").textContent).toMatch(/0 record images/));
+    expect(screen.getByLabelText(/Include the records/).disabled).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     await waitFor(() => expect(saved2.map((x) => x[1])).toEqual(["tree.ged"]));
   });
@@ -159,8 +203,8 @@ describe("GEDCOM export with sources", () => {
   it("zip (5.5.1) and GEDZIP (7.0): the .ged and the page images, FILE paths that exist; a page without an image keeps its text", async () => {
     const { fx, project } = await setup();
     const ev = await gedcomEvidence(fx.library, project);
-    const noImage = ev.pages[0].pageId;
-    const loadImage = async (p) => (p.pageId === noImage ? null : { bytes: new Uint8Array([1, 2, 3]), mimeType: "image/jpeg" });
+    const noImage = ev.images[0].key;
+    const loadImage = async (p) => (p.key === noImage ? null : { bytes: new Uint8Array([1, 2, 3]), mimeType: "image/jpeg" });
     const z5 = await gedcomPackage({ people: project.people, evidence: ev, withImages: true, loadImage, baseName: "tree" });
     expect(z5).toMatchObject({ fileName: "tree.zip", images: 3, missing: 1 });
     const zip5 = await JSZip.loadAsync(z5.bytes);

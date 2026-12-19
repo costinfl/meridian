@@ -112,7 +112,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   const libSources = new Map((evidence?.sources ?? []).map((s) => [s.id, s]));
   const libXref = new Map();
   const repoXref = new Map();
-  const objXref = new Map();   // 7.0: one OBJE record per page image
+  const objXref = new Map();   // 7.0: one OBJE record per record image
 
   const famKey = (f, m) => `${f || ""}|${m || ""}`;
   const fams = new Map();
@@ -144,11 +144,11 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     L.push(`${level} SOUR @${libXref.get(c.sourceId)}@`);
     if (c.page) text(level + 1, "PAGE", c.page);
     if (c.text) { L.push(`${level + 1} DATA`); text(level + 2, "TEXT", c.text); }
-    const file = c.pageId ? media?.get(c.pageId) : null;
+    const file = c.imageKey ? media?.get(c.imageKey) : null;
     if (file) {
       if (v7) {
-        if (!objXref.has(c.pageId)) objXref.set(c.pageId, { id: `O${objXref.size + 1}`, ...file });
-        L.push(`${level + 1} OBJE @${objXref.get(c.pageId).id}@`);
+        if (!objXref.has(c.imageKey)) objXref.set(c.imageKey, { id: `O${objXref.size + 1}`, ...file });
+        L.push(`${level + 1} OBJE @${objXref.get(c.imageKey).id}@`);
       } else {
         L.push(`${level + 1} OBJE`, `${level + 2} FILE ${file.path}`, `${level + 3} FORM ${file.format}`);
         if (file.title) text(level + 2, "TITL", file.title);
@@ -164,9 +164,11 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     }
   };
   // a linked record (an accepted Matches link) of the same event as a fact whose date agrees is cited on that fact
+  // a fact goes out when verified, or when confirmed evidence stands behind it (PR #52 review, a)
+  const out = (f, ref) => !!f?.verified || !!factCitations[ref]?.length;
   const linksOf = (p) => (evidence?.linkedRecords?.[p.id] ?? []);
   const agrees = (fact, r) => fact?.year && r.years && fact.year >= r.years[0] - 1 && fact.year <= r.years[1] + 1;
-  const onFact = (p, kind) => linksOf(p).filter((r) => r.kind === kind && agrees(p[kind === "birth" ? "birth" : "death"], r) && !citedRecords.get(p.id)?.has(r.recordId));
+  const onFact = (p, kind) => linksOf(p).filter((r) => r.kind === kind && agrees(p[kind], r) && !citedRecords.get(p.id)?.has(r.recordId));
   const famMarriages = new Map();   // family key -> [linked marriage records of the couple]
 
   people.forEach((p) => {
@@ -175,19 +177,19 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     L.push(`0 @${xref(p.id)}@ INDI`, `1 NAME ${parts.join(" ")} /${surname}/`, `1 SEX ${p.sex || "U"}`);
 
     const done = new Set();
-    if (p.birth?.year && p.birth.verified) {
+    if (p.birth?.year && out(p.birth, `${p.id}#birth`)) {
       L.push("1 BIRT", `2 DATE ${date(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`);
       citeFact(p, `${p.id}#birth`);
       for (const r of onFact(p, "birth")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
-    if (p.death?.year && p.death.verified) {
+    if (p.death?.year && out(p.death, `${p.id}#death`)) {
       L.push("1 DEAT", `2 DATE ${date(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`);
       citeFact(p, `${p.id}#death`);
       for (const r of onFact(p, "death")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
 
     // roles / occupations → OCCU with a date range
-    (p.periods || []).filter((r) => r.verified).forEach((r) => {
+    (p.periods || []).filter((r) => out(r, `${p.id}#period:${r.id}`)).forEach((r) => {
       // each end with its day, month and calendar when known (reviewer decision, 2026-12-16)
       L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${date(rangeEnd(r, "start"))} TO ${date(rangeEnd(r, "end"))}`);
       if (r.place) L.push(`2 PLAC ${r.place}`);
@@ -197,7 +199,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     });
 
     // events → generic EVEN + TYPE
-    (p.events || []).filter((e) => e.verified).forEach((e) => {
+    (p.events || []).filter((e) => out(e, `${p.id}#event:${e.id}`)).forEach((e) => {
       L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${date(e)}`);
       if (e.place) L.push(`2 PLAC ${e.place}`);
       if (e.note) text(2, "NOTE", e.note);
@@ -206,7 +208,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     });
 
     // event-group bands → standard NOTE (no standard tag exists)
-    (p.groups || []).filter((g) => g.verified).forEach((g) => {
+    (p.groups || []).filter((g) => out(g, `${p.id}#group:${g.id}`)).forEach((g) => {
       // years in brackets, as before (the import reads them back); a day or month is added to the note text
       const exact = [g.startMonth, g.endMonth].some((m) => m != null) ? formatRange(g) : "";
       text(1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}`);

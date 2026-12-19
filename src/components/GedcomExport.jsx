@@ -2,7 +2,8 @@ import React, { useEffect, useState } from "react";
 import { C, btnStyle } from "../theme.js";
 import { gedcomPackage } from "../gedcomZip.js";
 
-// Export GEDCOM with sources (2026-12-19): the version (5.5.1 or 7.0), the page images in a zip, and what goes out.
+// Export GEDCOM with sources (2026-12-19): the version (5.5.1 or 7.0), the records' images in a zip, and what goes out.
+// An image is the record's box cut from its page; the citation's PAGE names the whole page (PR #52 review, b).
 // With the evidence layer on, each fact cites the confirmed values it was read from and each record accepted in
 // Matches is cited (on the fact it agrees with, or as its own event); only confirmed values and accepted links.
 
@@ -33,20 +34,48 @@ export async function exportPageImage({ library, storage, pageId }) {
   return page.rotation ? turned(img, page.rotation) : img;
 }
 
-// the stored image turned as the page is shown (90, 180, 270 degrees), as a JPEG
-async function turned(img, rotation) {
+/** A record's image for the export: its box (a little margin around it) cut from the page, turned like the page. */
+export async function exportRecordImage({ library, storage, image }) {
+  const page = await library.pages.getPage(image.pageId);
+  if (!page) return null;
+  let img = null;
+  for (const v of ["max2000", "max1600"]) { img = await library.pageCache.get(page.id, v); if (img) break; }
+  if (!img) {
+    // rendered now from the stored copy, which also caches it: cut from the cached (unturned) image
+    if (!(await exportPageImage({ library, storage, pageId: page.id }))) return null;
+    img = await library.pageCache.get(page.id, "max2000");
+    if (!img) return null;
+  }
+  return cut(img, image.box, page.rotation ?? 0);
+}
+
+const MARGIN = 0.01;   // of the page, around the box
+async function cut(img, box, rotation) {
+  const whole = !box || (box.x0 <= 0 && box.y0 <= 0 && box.x1 >= 1 && box.y1 >= 1);
+  if (whole) return rotation ? turned(img, rotation) : img;
   try {
     const bmp = await createImageBitmap(new Blob([img.bytes], { type: img.mimeType }));
-    const side = rotation % 180 !== 0;
-    const canvas = document.createElement("canvas");
-    canvas.width = side ? bmp.height : bmp.width; canvas.height = side ? bmp.width : bmp.height;
-    const g = canvas.getContext("2d");
-    g.translate(canvas.width / 2, canvas.height / 2); g.rotate((rotation * Math.PI) / 180); g.drawImage(bmp, -bmp.width / 2, -bmp.height / 2);
-    const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
-    return blob ? { bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: "image/jpeg" } : img;
+    const x0 = Math.max(0, box.x0 - MARGIN), y0 = Math.max(0, box.y0 - MARGIN), x1 = Math.min(1, box.x1 + MARGIN), y1 = Math.min(1, box.y1 + MARGIN);
+    const sx = Math.round(x0 * bmp.width), sy = Math.round(y0 * bmp.height), sw = Math.max(1, Math.round((x1 - x0) * bmp.width)), sh = Math.max(1, Math.round((y1 - y0) * bmp.height));
+    return await draw(bmp, rotation, { sx, sy, sw, sh }) ?? img;
   } catch { return img; }
 }
 
+// draw (a part of) an image turned by 0, 90, 180 or 270 degrees, as a JPEG
+async function draw(bmp, rotation, { sx = 0, sy = 0, sw = bmp.width, sh = bmp.height } = {}) {
+  const side = rotation % 180 !== 0;
+  const canvas = document.createElement("canvas");
+  canvas.width = side ? sh : sw; canvas.height = side ? sw : sh;
+  const g = canvas.getContext("2d");
+  g.translate(canvas.width / 2, canvas.height / 2); g.rotate((rotation * Math.PI) / 180); g.drawImage(bmp, sx, sy, sw, sh, -sw / 2, -sh / 2, sw, sh);
+  const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
+  return blob ? { bytes: new Uint8Array(await blob.arrayBuffer()), mimeType: "image/jpeg" } : null;
+}
+
+// the stored image turned as the page is shown (90, 180, 270 degrees), as a JPEG
+async function turned(img, rotation) {
+  try { return (await draw(await createImageBitmap(new Blob([img.bytes], { type: img.mimeType })), rotation)) ?? img; } catch { return img; }
+}
 /**
  * The dialog. `loadEvidence()` gives the evidence of the export (gedcomEvidence) or null without the evidence layer;
  * `loadImage(page)` a page's image; `onDownload(blob, fileName)` saves the file.
@@ -65,14 +94,14 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
 
   const facts = Object.keys(evidence?.factCitations ?? {}).length;
   const records = Object.values(evidence?.linkedRecords ?? {}).reduce((n, l) => n + l.length, 0);
-  const pages = evidence?.pages?.length ?? 0;
+  const pages = evidence?.images?.length ?? 0;
   const images = withImages && pages > 0;
   const go = async () => {
     setBusy(true); setError("");
     try {
       const out = await gedcomPackage({ people, sources, version, evidence, withImages: images, loadImage, baseName });
       onDownload(out.bytes ? new Blob([out.bytes], { type: out.mimeType }) : new Blob([out.text], { type: out.mimeType }), out.fileName);
-      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "page image")}` : ""}${out.missing ? ` (${plural(out.missing, "page")} without an image)` : ""}`);
+      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}`);
     } catch (e) { setError(`Export failed: ${e.message}`); setBusy(false); }
   };
 
@@ -80,17 +109,17 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
     <div role="dialog" aria-label="Export GEDCOM" data-testid="gedcom-export" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.25)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div style={{ background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4, padding: 16, width: "min(440px, calc(100vw - 32px))" }}>
         <div style={{ font: "700 14px Archivo, sans-serif", color: C.ink, marginBottom: 6 }}>Export GEDCOM</div>
-        <div style={small}>Verified facts of your tree, for other genealogy programs. With the evidence layer, each fact cites the records it was read from, and the records you accepted in Matches are cited too (confirmed values and accepted links only).</div>
+        <div style={small}>Verified facts of your tree, and facts with confirmed records behind them, for other genealogy programs. With the evidence layer, each fact cites the records it was read from, and the records you accepted in Matches are cited too (confirmed values and accepted links only).</div>
         <fieldset style={{ border: "none", padding: 0, margin: "10px 0" }}>
           <legend style={{ ...small, color: C.ink, fontWeight: 700 }}>Version</legend>
           <label style={{ ...small, display: "block" }}><input type="radio" name="gedver" checked={version === "5.5.1"} onChange={() => setVersion("5.5.1")} /> 5.5.1 — read by most programs</label>
           <label style={{ ...small, display: "block" }}><input type="radio" name="gedver" checked={version === "7.0"} onChange={() => setVersion("7.0")} /> 7.0 — the newer standard (a GEDZIP with images)</label>
         </fieldset>
         <label style={{ ...small, display: "block", opacity: pages ? 1 : 0.6 }}>
-          <input type="checkbox" checked={images} disabled={!pages} onChange={(e) => setWithImages(e.target.checked)} /> Include page images ({version === "7.0" ? ".gdz" : ".zip"})
+          <input type="checkbox" checked={images} disabled={!pages} onChange={(e) => setWithImages(e.target.checked)} /> Include the records' images ({version === "7.0" ? ".gdz" : ".zip"}; each record cut from its page)
         </label>
         <div data-testid="gedcom-counts" style={{ ...small, color: C.ink, margin: "8px 0" }}>
-          {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "page image")}`}
+          {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "record image")}`}
         </div>
         {error && <div role="alert" style={{ ...small, color: C.accent ?? C.ink }}>{error}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
