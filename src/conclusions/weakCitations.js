@@ -11,6 +11,12 @@ export const WEAK_QUALITY = 1;
 
 const KIND_LABEL = { birth: "Birth", death: "Death" };
 
+/** Every citation of the fact has a quality, and none is better than questionable. */
+export function isWeakFact(fact) {
+  const list = citationsOf(fact);
+  return list.length > 0 && list.every((c) => Number.isInteger(c.quality) && c.quality <= WEAK_QUALITY);
+}
+
 /**
  * @param {object} project
  * @returns {{ personId: string, person: string, kind: string, itemId: string|null, label: string, when: string,
@@ -19,8 +25,8 @@ const KIND_LABEL = { birth: "Birth", death: "Death" };
 export function weakCitationFacts(project) {
   const out = [];
   const consider = (p, kind, fact, label, when) => {
+    if (!isWeakFact(fact)) return;
     const list = citationsOf(fact);
-    if (!list.length || !list.every((c) => Number.isInteger(c.quality) && c.quality <= WEAK_QUALITY)) return;
     out.push({ personId: p.id, person: displayName(p), kind, itemId: fact.id ?? null, label, when, verified: !!fact.verified, citations: list });
   };
   for (const p of project?.people ?? []) {

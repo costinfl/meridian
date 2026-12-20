@@ -5,6 +5,7 @@ import { createEvidenceLibrary, noteSubjects, recordsToReview } from "../../evid
 import { dryRunLegacyConversion, formatDryRun, convertLegacyFacts, confirmLegacyVerified, countLegacyVerifiedPending, LEGACY_METHOD } from "../../conclusions/legacyFacts.js";
 import { currentLinks, decideLink } from "../../conclusions/personaLinks.js";
 import { displayName } from "../../models/project.js";
+import { weakCitationFacts } from "../../conclusions/weakCitations.js";
 import DocumentsSection from "./DocumentsSection.jsx";
 import AiSettings from "./AiSettings.jsx";
 import DateConverter from "./DateConverter.jsx";
@@ -76,6 +77,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
 
   // records with values still proposed (the To review counter), counted again when a section opens
   const [toReview, setToReview] = useState(0);
+  const weakFacts = useMemo(() => weakCitationFacts(project).length, [project]);   // counted with the records (PR #56 review, b)
   const [reviewTick, setReviewTick] = useState(0);   // bumped when Documents finds proposals changed
   useEffect(() => {
     let alive = true;
@@ -151,7 +153,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         <div style={{ ...small, marginBottom: 12 }}>Documents, their text, and the records and facts read from them. Your timeline changes only when you attach evidence to a fact.</div>
         {navItem("search", "Search")}
         {navItem("documents", "Documents")}
-        {navItem("review", "To review", toReview > 0 ? <span aria-label="records to review" style={{ font: "500 11px Archivo, sans-serif" }}>{toReview}</span> : null)}
+        {navItem("review", "To review", toReview + weakFacts > 0 ? <span aria-label="records and facts to review" title={`${toReview} records, ${weakFacts} facts on weak citations`} style={{ font: "500 11px Archivo, sans-serif" }}>{toReview + weakFacts}</span> : null)}
         {project?.people?.length > 0 && navItem("people", "People")}
         {project?.people?.length > 0 && navItem("matches", "Matches", waitingMatches(currentLinks(project)).length + openGroups(project).length > 0 ? <span aria-label="matches waiting">•</span> : null)}
         {navItem("archives", "Archives indexes")}

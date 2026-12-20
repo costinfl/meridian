@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback, Suspense, lazy } from "react";
-import { C, hexA, clamp, btnStyle, EVENT_TYPES, eventType, verifiedTick, verifiedBorderStyle, verifiedMarker, VERIFIED_MARK } from "./theme.js";
+import { C, hexA, clamp, btnStyle, EVENT_TYPES, eventType, verifiedTick, verifiedBorderStyle, verifiedMarker, VERIFIED_MARK, weakRing, WEAK_LINE } from "./theme.js";
+import { isWeakFact, weakCitationFacts } from "./conclusions/weakCitations.js";
 import { SAMPLE_PEOPLE, SAMPLE_ANNOTATIONS, SAMPLE_ERAS } from "./sampleData.js";
 import { LANES } from "./context/lanes.js";
 import { useContextLanes } from "./hooks/useContextLanes.js";
@@ -89,7 +90,8 @@ function PeriodBar({ p, x, ppy, color, top, onOpen }) {
   const w = Math.max(2, (p.x1 - p.x0) * ppy);
   const c = p.color || color;
   return (
-    <div data-testid="period-bar" onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${formatRange(p)}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}`} style={{
+    <div data-testid="period-bar" onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${formatRange(p)}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}${isWeakFact(p) ? ` · ${WEAK_LINE}` : ""}`} data-weak={isWeakFact(p) || undefined} style={{
+      ...weakRing(isWeakFact(p)),
       position: "absolute", left: x(p.x0), top, width: w, height: 13, cursor: "pointer",
       background: hexA(c, 0.16), border: `1px ${verifiedBorderStyle(p.verified)} ${hexA(c, 0.6)}`, borderRadius: 3,
       font: "600 9.5px Archivo, sans-serif", color: C.ink, lineHeight: "12px",
@@ -128,8 +130,9 @@ function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOp
   return (
     <React.Fragment>
       <DateSpan fact={e} x={x} cy={cy - 10} color={c} />
-      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : [])])} onMouseLeave={onLeave}
-        style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }) }} />
+      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : []), ...(isWeakFact(e) ? [WEAK_LINE] : [])])} onMouseLeave={onLeave}
+        data-testid="event-dot" data-weak={isWeakFact(e) || undefined}
+        style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...weakRing(isWeakFact(e)) }} />
       {showLabel && (
         <div style={{ position: "absolute", left: px + 6, top: cy + 7 + labelRow * 13, font: "500 9.5px Archivo, sans-serif", color: C.inkSoft, whiteSpace: "nowrap", zIndex: 2 }}>
           <span style={{ font: "500 9px 'IBM Plex Mono', monospace", color: c, marginRight: 3 }}>{e.year}</span>{e.label}
@@ -205,7 +208,7 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
             position: "absolute", left: x(g.x0), top: braceZone - 4, width: Math.max(4, (g.x1 - g.x0) * ppy),
             height: height - braceZone - 6, border: `1px dashed ${hexA(gc, 0.5)}`, background: hexA(gc, 0.05), borderRadius: 4, zIndex: 0,
           }}>
-            <span onPointerDown={stopPD} onClick={() => open("group", g)} title={`${g.label} · ${formatRange(g)}`} style={{ position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
+            <span onPointerDown={stopPD} onClick={() => open("group", g)} title={`${g.label} · ${formatRange(g)}${isWeakFact(g) ? ` · ${WEAK_LINE}` : ""}`} data-weak={isWeakFact(g) || undefined} style={{ ...weakRing(isWeakFact(g)), position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
           </div>
         );
       })}
@@ -225,12 +228,12 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
       {person.birth?.year && <DateSpan fact={person.birth} x={x} cy={lifeY + 13} color={color} />}
       {person.death?.year && <DateSpan fact={person.death} x={x} cy={lifeY + 13} color={color} />}
       {person.birth?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth")])} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }) }} />
+        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth"), ...(isWeakFact(person.birth) ? [WEAK_LINE] : [])])} data-weak={isWeakFact(person.birth) || undefined} onMouseLeave={onLeave}
+          style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }), ...weakRing(isWeakFact(person.birth)) }} />
       )}
       {person.death?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || "", ...idxLine("death")])} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }) }} />
+        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || "", ...idxLine("death"), ...(isWeakFact(person.death) ? [WEAK_LINE] : [])])} data-weak={isWeakFact(person.death) || undefined} onMouseLeave={onLeave}
+          style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }), ...weakRing(isWeakFact(person.death)) }} />
       )}
 
       {placed.filter((p) => visible(p.x0, p.x1)).map((p) => (
@@ -451,6 +454,8 @@ export default function App() {
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
   // records with values still proposed (records to review, PR #42 review, a): counted when the timeline shows
   const [toReview, setToReview] = useState(0);
+  // and the facts on weak citations (PR #56 review, b): counted with them
+  const weakFacts = useMemo(() => (evidenceOn ? weakCitationFacts(project).length : 0), [evidenceOn, project]);
   useEffect(() => {
     if (!evidenceOn || page !== "timeline" || !storage) return undefined;
     let alive = true;
@@ -1046,11 +1051,11 @@ export default function App() {
             Evidence
           </button>
         )}
-        {evidenceOn && page === "timeline" && toReview > 0 && (
+        {evidenceOn && page === "timeline" && toReview + weakFacts > 0 && (
           <button data-testid="to-review-chip" style={{ ...btnStyle(false), color: C.rel[1], borderColor: C.rel[1] }}
             onClick={() => { setEvidenceOpen({ section: "review" }); goTo("evidence"); }}
-            title="Records with values read by the AI or OCR that you have not confirmed or rejected yet">
-            {toReview} to review
+            title={`Records with values read by the AI or OCR that you have not confirmed or rejected yet (${toReview}), and facts on weak citations only (${weakFacts})`}>
+            {toReview + weakFacts} to review
           </button>
         )}
 
@@ -1338,6 +1343,11 @@ export default function App() {
               <span style={{ width: 18 }} />
               <span style={{ width: 12, height: 12, transform: "rotate(45deg)", display: "inline-block", ...verifiedMarker(true, C.slate, { width: 1.8, fill: true, borderAlpha: 0.6 }) }} />
               <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>Verified {VERIFIED_MARK} — solid, filled</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ width: 18 }} />
+              <span style={{ width: 12, height: 12, transform: "rotate(45deg)", display: "inline-block", ...verifiedMarker(true, C.slate, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...weakRing(true) }} />
+              <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>On weak citations only — dotted ring (every citation questionable or unreliable; listed in To review)</span>
             </div>
             {evidenceOn && (
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>

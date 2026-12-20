@@ -47,6 +47,10 @@ export const verifiedMarker = (verified, color, { width = 1.5, fill = false, bor
   border: `${width}px ${verified ? "solid" : "dashed"} ${borderAlpha == null ? color : hexA(color, verified ? 1 : borderAlpha)}`,
 });
 
+/* A fact on weak citations only (PR #56 review, a): a dotted ring around its marker, apart from the verified border. */
+export const weakRing = (weak) => (weak ? { outline: `1.5px dotted ${C.focus}`, outlineOffset: 2 } : {});
+export const WEAK_LINE = "On weak citations only (questionable or unreliable)";
+
 /* Event marker types — icon + color per `event.type`. `note` is the neutral
    fallback for unknown/legacy types. */
 export const EVENT_TYPES = {
