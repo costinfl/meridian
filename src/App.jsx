@@ -465,6 +465,13 @@ export default function App() {
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
   // records with values still proposed (records to review, PR #42 review, a): counted when the timeline shows
   const [toReview, setToReview] = useState(0);
+  // the grey ring on facts without a source: the Legend's switch, for this device (PR #56 review, 2026-12-20)
+  const [noSourceRing, setNoSourceRing] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve(storage?.getSetting?.("noSourceRing")).then((v) => { if (alive && v === false) setNoSourceRing(false); }).catch(() => {});
+    return () => { alive = false; };
+  }, [storage]);
   // and the facts on weak citations (PR #56 review, b): counted with them
   const weakFacts = useMemo(() => (evidenceOn ? weakCitationFacts(project).length : 0), [evidenceOn, project]);
   useEffect(() => {
@@ -976,7 +983,7 @@ export default function App() {
   }
 
   return (
-    <NoSourceRing.Provider value={project?.settings?.noSourceRing !== false}>
+    <NoSourceRing.Provider value={noSourceRing}>
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: C.paper, color: C.ink, fontFamily: "Archivo, system-ui, sans-serif", overflow: "hidden" }}>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
 
@@ -1366,8 +1373,8 @@ export default function App() {
               <span style={{ width: 12, height: 12, transform: "rotate(45deg)", display: "inline-block", ...verifiedMarker(false, C.slate, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...factRing("none") }} />
               <label style={{ font: "500 12px Archivo, sans-serif", color: C.ink, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
                 No source yet — grey dotted ring
-                <input type="checkbox" aria-label="Show the ring on facts without a source" checked={project?.settings?.noSourceRing !== false}
-                  onChange={(e) => updateProject((prev) => ({ ...prev, settings: { ...prev.settings, noSourceRing: e.target.checked } }))} />
+                <input type="checkbox" aria-label="Show the ring on facts without a source" checked={noSourceRing}
+                  onChange={(e) => { const on = e.target.checked; setNoSourceRing(on); storage?.putSetting?.("noSourceRing", on)?.catch?.(() => {}); }} />
                 <span style={{ color: C.inkSoft }}>show</span>
               </label>
             </div>
@@ -1381,7 +1388,7 @@ export default function App() {
           </div>
 
           <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: C.inkSoft, marginTop: 12 }}>
-            Facts start unverified; mark an item Verified in its editor once you've sourced it. Only verified facts are written to standard GEDCOM export. In research mode, drag across a lane to add roles, groups, brackets, or eras; click any item to edit.
+            Facts start unverified; mark an item Verified in its editor once you've sourced it. Only verified facts are written to standard GEDCOM export, and the weak facts you checked in To review (no better source). In research mode, drag across a lane to add roles, groups, brackets, or eras; click any item to edit.
           </div>
         </Modal>
       )}

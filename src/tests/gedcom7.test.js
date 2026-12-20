@@ -172,6 +172,18 @@ describe("a family's marriage, a citation's quality, the pictures of people and 
       expect(back.skipped.tags.NOTE).toBeUndefined();
     }
   });
+  it("a checked weak fact is exported even when it and its sources are unverified; an unchecked one is not", () => {
+    const papers = createSource({ title: "Family papers" });                 // not verified
+    const weak = (over) => ({ label: "Marries Elena", type: "marriage", year: 1875, sourceId: papers.id, citations: [{ sourceId: papers.id, page: "the invitation", text: "", quality: 1 }], ...over });
+    const people = [{ id: "p1", name: "Ion Hariton", sex: "M", birth: {}, death: {}, periods: [], groups: [], spouseIds: [],
+      events: [weak({ id: "e1", weakChecked: true }), weak({ id: "e2", year: 1876 }), weak({ id: "e3", year: 1877, weakChecked: true, citations: [{ sourceId: papers.id, page: "", text: "", quality: 3 }] })] }];
+    const ged = exportGedcom(people, { sources: [papers], version: "7.0" });
+    expect(ged.match(/1 EVEN Marries Elena/g)).toHaveLength(1);              // e2 unchecked, e3 not weak (a stale mark)
+    expect(ged).toMatch(/0 @S1@ SOUR\n1 TITL Family papers/);
+    const back = parseGedcom(ged);
+    expect(back.people[0].events).toHaveLength(1);
+    expect(back.people[0].events[0]).toMatchObject({ year: 1875, weakChecked: true, citations: [{ page: "the invitation", quality: 1 }] });
+  });
   it("dedupeSources remaps the marriage's citations too", () => {
     const mine = createSource({ title: "Marriages 1875" });
     const { parsed } = dedupeSources(r, [mine]);

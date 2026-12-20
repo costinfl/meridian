@@ -82,8 +82,11 @@ describe("on the timeline", () => {
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.getAllByTestId("event-dot").filter((d) => d.dataset.ring === "none")).toHaveLength(0));
     expect(screen.getAllByTestId("event-dot").filter((d) => d.dataset.ring === "weak")).toHaveLength(1);   // the red one stays
+    await waitFor(async () => expect(await storage.getSetting("noSourceRing")).toBe(false));   // this device's setting
+    expect((await storage.loadProject((await storage.listProjects())[0].id)).settings.noSourceRing).toBeUndefined();   // not the project's
     fireEvent.click(screen.getByLabelText("Show the ring on facts without a source"));
     await waitFor(() => expect(screen.getAllByTestId("event-dot").filter((d) => d.dataset.ring === "none").length).toBeGreaterThan(0));
+    await waitFor(async () => expect(await storage.getSetting("noSourceRing")).toBe(true));
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(chip);
     await screen.findByTestId("weak-citation-fact", {}, { timeout: 8000 });

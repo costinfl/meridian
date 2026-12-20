@@ -1,4 +1,5 @@
 import { createEvent, createPeriod, createGroup, createSource, citationsOf } from "./models/project.js";
+import { isWeakFact } from "./conclusions/weakCitations.js";
 import { createFamily, derivePeopleFromFamilies } from "./models/families.js";
 import { factDateOf, checkFactDate, factDateFields, rangeEnd, rangeEndFields, formatRange, qualifierOf } from "./models/factDate.js";
 import { likelyCalendar } from "./evidence/domain/calendar.js";
@@ -109,10 +110,16 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   const xref = (id) => (v7 ? String(id).toUpperCase().replace(/[^A-Z0-9_]/g, "_") : String(id).toUpperCase());
   const sourceById = Object.fromEntries(sources.map((s) => [s.id, s]));
 
-  // xref for every verified source (records emitted only if actually cited)
+  // a weak fact checked with no better source is exported even when unverified, with its sources (PR #56 review, a):
+  // the check is the researcher's decision about it
+  const checkedWeak = (f) => !!f?.weakChecked && isWeakFact(f);
+  const checkedSources = new Set(people.flatMap((p) => [p.birth, p.death, ...(p.events ?? []), ...(p.periods ?? []), ...(p.groups ?? [])])
+    .filter(checkedWeak).flatMap((f) => citationsOf(f).map((c) => c.sourceId)));
+
+  // xref for every verified source, and the sources of checked weak facts (records emitted only if actually cited)
   const srcXref = new Map();
   let sn = 0;
-  sources.forEach((s) => { if (s.verified) srcXref.set(s.id, `S${++sn}`); });
+  sources.forEach((s) => { if (s.verified || checkedSources.has(s.id)) srcXref.set(s.id, `S${++sn}`); });
   const usedSources = new Set();
   // the evidence layer's sources, records and pages (GEDCOM export with sources, 2026-12-19): confirmed only
   const libSources = new Map((evidence?.sources ?? []).map((s) => [s.id, s]));
@@ -182,7 +189,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   };
   // a linked record (an accepted Matches link) of the same event as a fact whose date agrees is cited on that fact
   // a fact goes out when verified, or when confirmed evidence stands behind it (PR #52 review, a)
-  const out = (f, ref) => !!f?.verified || !!factCitations[ref]?.length;
+  const out = (f, ref) => !!f?.verified || !!factCitations[ref]?.length || checkedWeak(f);
   const linksOf = (p) => (evidence?.linkedRecords?.[p.id] ?? []);
   const agrees = (fact, r) => fact?.year && r.years && fact.year >= r.years[0] - 1 && fact.year <= r.years[1] + 1;
   const onFact = (p, kind) => linksOf(p).filter((r) => r.kind === kind && agrees(p[kind], r) && !citedRecords.get(p.id)?.has(r.recordId));
