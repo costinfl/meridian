@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import React from "react";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
-import { isWeakFact } from "../conclusions/weakCitations.js";
-import { weakRing } from "../theme.js";
+import { isWeakFact, ringOf, ringLine, weakCitationFacts, setWeakChecked } from "../conclusions/weakCitations.js";
+import { factRing } from "../theme.js";
 
 // PR #56 review (2026-12-20): a fact on weak citations only has a dotted ring on the timeline (a), and the facts are
 // counted in To review with the records (b).
@@ -15,8 +15,30 @@ describe("isWeakFact and the ring", () => {
     expect(isWeakFact({ sourceId: "s", citations: [{ sourceId: "s", quality: 1 }, { sourceId: "t" }] })).toBe(false);
     expect(isWeakFact({ sourceId: "s" })).toBe(false);
     expect(isWeakFact({})).toBe(false);
-    expect(weakRing(true)).toMatchObject({ outline: expect.stringMatching(/dotted/) });
-    expect(weakRing(false)).toEqual({});
+  });
+  it("the ring: red on weak citations, grey without a source; what it says (PR #56 review, a)", () => {
+    const weak = { sourceId: "s", citations: [{ sourceId: "s", quality: 1 }] };
+    expect([ringOf(weak), ringOf({ year: 1900 }), ringOf({ sourceId: "s" }), ringOf(null)]).toEqual(["weak", "none", null, null]);
+    expect(ringLine(weak)).toBe("On weak citations only (questionable or unreliable)");
+    expect(ringLine({ ...weak, weakChecked: true })).toBe("On weak citations only; checked: no better source found");
+    expect(ringLine({ year: 1900 })).toBe("No source yet");
+    expect(ringLine({ sourceId: "s" })).toBe("");
+    expect(factRing("weak").outline).toMatch(/dotted #8A3033/);
+    expect(factRing("none").outline).toMatch(/dotted rgba/);
+    expect(factRing(null)).toEqual({});
+  });
+  it("checked, no better source: off the list, on the checked list; Look again undoes it (PR #56 review, b)", () => {
+    const weak = (id) => ({ id, label: "Marries Elena", year: 1875, sourceId: "s", citations: [{ sourceId: "s", quality: 1 }] });
+    const project = { people: [{ id: "p1", name: "Ion", birth: { year: 1850, sourceId: "s", citations: [{ sourceId: "s", quality: 0 }] }, death: {}, events: [weak("e1"), weak("e2")], periods: [], groups: [] }] };
+    const a = setWeakChecked(project, { personId: "p1", kind: "event", itemId: "e1" }, true);
+    expect(weakCitationFacts(a).map((f) => f.itemId)).toEqual([null, "e2"]);
+    expect(weakCitationFacts(a, { checked: true }).map((f) => f.itemId)).toEqual(["e1"]);
+    const b = setWeakChecked(a, { personId: "p1", kind: "birth" }, true);
+    expect(b.people[0].birth.weakChecked).toBe(true);
+    const c = setWeakChecked(b, { personId: "p1", kind: "event", itemId: "e1" }, false);
+    expect("weakChecked" in c.people[0].events[0]).toBe(false);
+    expect(weakCitationFacts(c).map((f) => f.itemId)).toEqual(["e1", "e2"]);
+    expect(project.people[0].events[0].weakChecked).toBeUndefined();          // pure
   });
 });
 
@@ -46,7 +68,8 @@ describe("on the timeline", () => {
     const chip = await screen.findByTestId("to-review-chip", {}, { timeout: 6000 });
     expect(chip.textContent).toBe("1 to review");                    // no records: the weak fact
     const dots = await screen.findAllByTestId("event-dot");
-    const weak = dots.filter((d) => d.dataset.weak);
+    const weak = dots.filter((d) => d.dataset.ring === "weak");
+    expect(dots.filter((d) => d.dataset.ring === "none").length).toBeGreaterThan(0);   // the sample's facts without a source
     expect(weak).toHaveLength(1);
     expect(weak[0].style.outline).toMatch(/dotted/);
     fireEvent.mouseEnter(weak[0]);
@@ -55,5 +78,13 @@ describe("on the timeline", () => {
     fireEvent.click(chip);
     await screen.findByTestId("weak-citation-fact", {}, { timeout: 8000 });
     expect(screen.getByLabelText("records and facts to review").textContent).toBe("1");
+    // checked: off the list and the count, still listed as checked
+    fireEvent.click(screen.getByRole("button", { name: "Checked: no better source" }));
+    await waitFor(() => expect(screen.queryByTestId("weak-citation-fact")).toBeNull());
+    expect(screen.queryByLabelText("records and facts to review")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show checked (1)" }));
+    expect(screen.getByTestId("weak-checked-fact").textContent).toMatch(/checked, no better source/);
+    fireEvent.click(screen.getByRole("button", { name: "Look again" }));
+    await waitFor(() => expect(screen.getByTestId("weak-citation-fact")).toBeInTheDocument());
   }, 20000);
 });

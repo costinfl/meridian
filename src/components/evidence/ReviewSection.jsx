@@ -6,7 +6,7 @@ import { HitCrop } from "./SearchSection.jsx";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
 import LatinHint from "./LatinHint.jsx";
 import WithdrawAsk from "./WithdrawRecord.jsx";
-import { weakCitationFacts } from "../../conclusions/weakCitations.js";
+import { weakCitationFacts, setWeakChecked } from "../../conclusions/weakCitations.js";
 
 // To review (2026-12-17): every record with values still proposed, across documents and pages. Nothing is decided
 // here but by your click: Confirm all (as on the page), or open the page to confirm, reject or correct each value.
@@ -41,9 +41,13 @@ const LIST_PAGE = 20;
 const QUALITY_WORD = { 0: "unreliable", 1: "questionable" };
 
 /** Facts whose every citation is questionable or unreliable (PR #56 review, b): a better source may be worth looking for. */
-function WeakCitationFacts({ project, onOpenFact }) {
+function WeakCitationFacts({ project, onOpenFact, onProjectChange }) {
   const facts = useMemo(() => weakCitationFacts(project), [project]);
-  if (!facts.length) return null;
+  const checked = useMemo(() => weakCitationFacts(project, { checked: true }), [project]);
+  const [showChecked, setShowChecked] = useState(false);
+  // "checked, no better source exists" (PR #56 review, b, 2026-12-20): off the list and the count; Look again undoes it
+  const mark = (f, value) => onProjectChange?.((prev) => setWeakChecked(prev, { personId: f.personId, kind: f.kind, itemId: f.itemId }, value));
+  if (!facts.length && !checked.length) return null;
   const titleOf = (id) => project.sources?.find((s) => s.id === id)?.title ?? "a source";
   return (
     <div data-testid="weak-citations" style={{ marginTop: 16 }}>
@@ -56,9 +60,23 @@ function WeakCitationFacts({ project, onOpenFact }) {
         <div key={`${f.personId}:${f.kind}:${f.itemId}`} data-testid="weak-citation-fact" style={{ ...card, display: "block" }}>
           <div style={{ font: "600 13px Archivo, sans-serif", color: C.ink }}>{f.person} · {[f.label, f.when].filter(Boolean).join(" ")}{f.verified && <span style={{ ...small, color: C.focus }}> · marked verified</span>}</div>
           <div style={small}>{f.citations.map((c) => `${titleOf(c.sourceId)}${c.page ? `, ${c.page}` : ""} (${QUALITY_WORD[c.quality]})`).join("; ")}</div>
-          {onOpenFact && <button style={{ ...mini, marginTop: 4 }} onClick={() => onOpenFact({ kind: f.kind, personId: f.personId, itemId: f.itemId })}>Open the fact</button>}
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+            {onOpenFact && <button style={mini} onClick={() => onOpenFact({ kind: f.kind, personId: f.personId, itemId: f.itemId })}>Open the fact</button>}
+            {onProjectChange && <button style={mini} onClick={() => mark(f, true)} title="You looked and no better source exists: it leaves this list and the count (its ring on the timeline stays)">Checked: no better source</button>}
+          </div>
         </div>
       ))}
+      {checked.length > 0 && (
+        <div data-testid="weak-checked" style={{ marginTop: 4 }}>
+          <button style={mini} onClick={() => setShowChecked((v) => !v)} aria-expanded={showChecked}>{showChecked ? "Hide" : "Show"} checked ({checked.length})</button>
+          {showChecked && checked.map((f) => (
+            <div key={`${f.personId}:${f.kind}:${f.itemId}`} data-testid="weak-checked-fact" style={{ ...small, display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
+              <span>{f.person} · {[f.label, f.when].filter(Boolean).join(" ")}: checked, no better source</span>
+              {onProjectChange && <button style={mini} onClick={() => mark(f, false)}>Look again</button>}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -149,7 +167,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
         ))}
         {shown.length > count && <button data-testid="review-more" style={mini} onClick={() => setCount((n) => n + LIST_PAGE)}>Show more ({shown.length - count})</button>}
       </>}
-      {project && <WeakCitationFacts project={project} onOpenFact={onOpenFact} />}
+      {project && <WeakCitationFacts project={project} onOpenFact={onOpenFact} onProjectChange={onProjectChange} />}
     </div>
   );
 }

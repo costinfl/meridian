@@ -11,6 +11,21 @@ export const WEAK_QUALITY = 1;
 
 const KIND_LABEL = { birth: "Birth", death: "Death" };
 
+/** The ring of a fact on the timeline (PR #56 review, 2026-12-20): "weak" on weak citations only, "none" without
+ *  any citation or source yet, else null. */
+export function ringOf(fact) {
+  if (!fact) return null;
+  if (isWeakFact(fact)) return "weak";
+  return citationsOf(fact).length ? null : "none";
+}
+
+/** What the ring means, for the marker's hover. */
+export function ringLine(fact) {
+  const r = ringOf(fact);
+  if (r === "weak") return fact.weakChecked ? "On weak citations only; checked: no better source found" : "On weak citations only (questionable or unreliable)";
+  return r === "none" ? "No source yet" : "";
+}
+
 /** Every citation of the fact has a quality, and none is better than questionable. */
 export function isWeakFact(fact) {
   const list = citationsOf(fact);
@@ -19,13 +34,14 @@ export function isWeakFact(fact) {
 
 /**
  * @param {object} project
+ * @param {{ checked?: boolean }} [opts]  checked: true lists the ones marked "checked, no better source exists" instead
  * @returns {{ personId: string, person: string, kind: string, itemId: string|null, label: string, when: string,
  *   verified: boolean, citations: object[] }[]}  in the order of the people and their facts
  */
-export function weakCitationFacts(project) {
+export function weakCitationFacts(project, { checked = false } = {}) {
   const out = [];
   const consider = (p, kind, fact, label, when) => {
-    if (!isWeakFact(fact)) return;
+    if (!isWeakFact(fact) || !!fact.weakChecked !== checked) return;
     const list = citationsOf(fact);
     out.push({ personId: p.id, person: displayName(p), kind, itemId: fact.id ?? null, label, when, verified: !!fact.verified, citations: list });
   };
@@ -36,4 +52,21 @@ export function weakCitationFacts(project) {
     for (const g of p.groups ?? []) consider(p, "group", g, g.label || "Group", g.start != null ? `${g.start}–${g.end ?? ""}` : "");
   }
   return out;
+}
+
+/**
+ * Mark a weak fact "checked, no better source exists" (or take the mark away): it leaves To review and its count; the
+ * ring stays, saying so. Pure: returns the new project. `ref`: { personId, kind, itemId }.
+ */
+export function setWeakChecked(project, { personId, kind, itemId }, checked) {
+  const mark = (f) => (checked ? { ...f, weakChecked: true } : (({ weakChecked, ...rest }) => rest)(f));   // eslint-disable-line no-unused-vars
+  const ARR = { event: "events", period: "periods", group: "groups" };
+  return {
+    ...project,
+    people: (project.people ?? []).map((p) => {
+      if (p.id !== personId) return p;
+      if (kind === "birth" || kind === "death") return { ...p, [kind]: mark(p[kind] ?? {}) };
+      return { ...p, [ARR[kind]]: (p[ARR[kind]] ?? []).map((x) => (x.id === itemId ? mark(x) : x)) };
+    }),
+  };
 }

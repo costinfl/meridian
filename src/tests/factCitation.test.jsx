@@ -85,6 +85,15 @@ describe("a fact's citation in the editor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(saved[1].values).toMatchObject({ sourceId: other.id, citations: [{ sourceId: other.id }] });
   });
+  it("changing the citations of a fact checked as weak takes the check away", () => {
+    const saved = [];
+    open("event", { id: "e9", label: "Marries Elena", type: "marriage", year: 1875, sourceId: reg.id, weakChecked: true, citations: [{ ...citation, quality: 1 }] }, "edit", saved);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saved[0].values.weakChecked).toBeUndefined();
+    fireEvent.change(screen.getByLabelText("Citation quality"), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saved[1].values).toMatchObject({ weakChecked: false, citations: [{ quality: 3 }] });
+  });
   it("a citation's quality is shown (GEDCOM QUAY; PR #56 review)", () => {
     open("event", { id: "e5", label: "Marries Elena", type: "marriage", year: 1875, sourceId: reg.id, citations: [{ sourceId: reg.id, page: "", text: "", quality: 3 }, { sourceId: other.id, page: "the invitation", text: "", quality: 1 }] }, "view");
     expect(screen.getAllByTestId("fact-citation").map((n) => n.textContent)).toEqual(["Quality: direct evidence", "Letters — Where: the invitation · Quality: questionable"]);

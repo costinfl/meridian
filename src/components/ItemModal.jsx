@@ -268,7 +268,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     }
     // the citations, when changed; a fact cited and without a source takes the first citation's (as on import)
     const citations = cleanCitations(form.citations);
-    const citationValues = JSON.stringify(citations) !== JSON.stringify(cleanCitations(descriptor.item?.citations)) ? { citations } : {};
+    const citationValues = JSON.stringify(citations) !== JSON.stringify(cleanCitations(descriptor.item?.citations))
+      ? { citations, ...(descriptor.item?.weakChecked ? { weakChecked: false } : {}) } : {};   // "checked" was for the citations as they were
     const sourceOf = (picked) => picked || citations[0]?.sourceId || null;
     if (meta2.fact) { // birth / death — date + place + verified, and its citations
       emit({ ...date, place: form.title.trim(), verified: form.verified, ...citationValues, ...(citationValues.citations && !descriptor.item?.sourceId && citations[0] ? { sourceId: citations[0].sourceId } : {}) });
