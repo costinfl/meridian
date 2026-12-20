@@ -138,7 +138,11 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
 
   // cite a source under the current item, if both item and source are verified
   // with where in it and what it says, when the fact carries them (GEDCOM 7.0 import, 2026-12-19); every citation
-  const citeAll = (fact) => { for (const c of citationsOf(fact)) cite(c.sourceId, c); };
+  // a weak fact checked with no better source (PR #56 review, b): a NOTE on its first citation written, read back
+  const citeAll = (fact) => {
+    let noted = !fact?.weakChecked;
+    for (const c of citationsOf(fact)) if (cite(c.sourceId, c) && !noted) { L.push(`3 NOTE ${WEAK_CHECKED_NOTE}`); noted = true; }
+  };
   const cite = (sourceId, citation = null) => {
     if (sourceId && srcXref.has(sourceId)) {
       usedSources.add(sourceId);
@@ -146,7 +150,9 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       if (citation?.page) text(3, "PAGE", citation.page);
       if (citation?.text) { L.push("3 DATA"); text(4, "TEXT", citation.text); }
       if (Number.isInteger(citation?.quality) && citation.quality >= 0 && citation.quality <= 3) L.push(`3 QUAY ${citation.quality}`);
+      return true;
     }
+    return false;
   };
   // cite a record of the library: where it is in the source, the words as written, the page image
   const citeRecord = (level, c) => {
@@ -449,6 +455,8 @@ export function parseGedcom(text) {
       list.push({ sourceId: sourceRecords[to].id, page, text: says, ...(/^[0-3]$/.test(quay ?? "") ? { quality: +quay } : {}), ...(media.length ? { mediaFiles: media } : {}) });
     }
     if (list.length) { fact.sourceId = list[0].sourceId; fact.citations = list; }
+    // Meridian's "checked: no better source exists" (a NOTE on a citation)
+    for (const c of node.children.filter((x) => x.tag === "SOUR" && x.used)) for (const n of c.children.filter((x) => x.tag === "NOTE" && x.value.trim() === WEAK_CHECKED_NOTE)) { use(n); fact.weakChecked = true; }
   };
 
   const people = [];
@@ -577,6 +585,9 @@ export function parseGedcom(text) {
   // own pictures of the people and families kept (their files, for a GEDZIP)
   return { version: v7 ? "7.0" : version, people: keep, sources, families, skipped, ownMedia };
 }
+
+/** The note a citation carries when its fact was checked and no better source exists (Meridian; PR #56 review, b). */
+export const WEAK_CHECKED_NOTE = "Meridian: checked, no better source exists";
 
 // the parts of a name: the NAME line itself is read
 const NAME_PARTS = new Set(["GIVN", "SURN", "NPFX", "NSFX", "SPFX", "NICK", "TYPE"]);

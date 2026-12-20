@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import JSZip from "jszip";
-import { parseGedcom, parseGedcomDate, gedcomTree, exportGedcom, legacyImportId } from "../gedcom.js";
+import { parseGedcom, parseGedcomDate, gedcomTree, exportGedcom, legacyImportId, WEAK_CHECKED_NOTE } from "../gedcom.js";
 import { gedcomText, readGedcomFile, isGedcomZip, dedupeSources, leftOutLine, missingMediaCount, mediaPath } from "../gedcomImport.js";
 import { createSource, citationsOf } from "../models/project.js";
 
@@ -158,6 +158,19 @@ describe("a family's marriage, a citation's quality, the pictures of people and 
     const back = parseGedcom(exportGedcom(r.people.map((p) => ({ ...p, events: p.events.map((e) => ({ ...e, verified: true })) })), { sources: r.sources.map((s) => ({ ...s, verified: true })), version: "7.0" }));
     expect(named(back, "Ion Hariton").events[0].citations.map((c) => c.quality)).toEqual([3, 1]);
     expect(parseGedcom(GED.replace("3 QUAY 3", "3 QUAY high")).families[0].marriage.citations[0].quality).toBeUndefined();
+  });
+  it("a weak fact checked with no better source keeps the mark through export and import (a NOTE on its first citation)", () => {
+    const papers = { ...createSource({ title: "Family papers" }), verified: true };
+    const fact = (over) => ({ id: "e1", label: "Marries Elena", type: "marriage", year: 1875, verified: true, sourceId: papers.id, citations: [{ sourceId: papers.id, page: "the invitation", text: "", quality: 1 }, { sourceId: papers.id, page: "a message", text: "", quality: 0 }], ...over });
+    const people = [{ id: "p1", name: "Ion Hariton", sex: "M", birth: {}, death: {}, periods: [], groups: [], spouseIds: [], events: [fact({ weakChecked: true }), fact({ id: "e2", year: 1876 })] }];
+    for (const version of ["5.5.1", "7.0"]) {
+      const ged = exportGedcom(people, { sources: [papers], version });
+      expect(ged.split(WEAK_CHECKED_NOTE)).toHaveLength(2);                           // once, for the checked fact
+      expect(ged).toMatch(new RegExp(`3 PAGE the invitation\\n3 QUAY 1\\n3 NOTE ${WEAK_CHECKED_NOTE}\\n`));
+      const back = parseGedcom(ged);
+      expect(back.people[0].events.map((e) => !!e.weakChecked)).toEqual([true, false]);
+      expect(back.skipped.tags.NOTE).toBeUndefined();
+    }
   });
   it("dedupeSources remaps the marriage's citations too", () => {
     const mine = createSource({ title: "Marriages 1875" });

@@ -75,6 +75,16 @@ describe("on the timeline", () => {
     fireEvent.mouseEnter(weak[0]);
     await waitFor(() => expect(document.body.textContent).toMatch(/On weak citations only \(questionable or unreliable\)/));
     expect(document.body.textContent).toMatch(new RegExp(weakLabel.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    // the Legend's switch hides the grey rings, and shows them again
+    fireEvent.click(screen.getByRole("button", { name: "Legend" }));
+    const toggle = await screen.findByLabelText("Show the ring on facts without a source");
+    expect(toggle.checked).toBe(true);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(screen.getAllByTestId("event-dot").filter((d) => d.dataset.ring === "none")).toHaveLength(0));
+    expect(screen.getAllByTestId("event-dot").filter((d) => d.dataset.ring === "weak")).toHaveLength(1);   // the red one stays
+    fireEvent.click(screen.getByLabelText("Show the ring on facts without a source"));
+    await waitFor(() => expect(screen.getAllByTestId("event-dot").filter((d) => d.dataset.ring === "none").length).toBeGreaterThan(0));
+    fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(chip);
     await screen.findByTestId("weak-citation-fact", {}, { timeout: 8000 });
     expect(screen.getByLabelText("records and facts to review").textContent).toBe("1");

@@ -86,12 +86,21 @@ function pickStep(ppy) {
 
 /* ---------------- lane sub-components ---------------- */
 
+// whether facts without a source get their grey ring (the Legend's switch, PR #56 review, 2026-12-20; on by default)
+const NoSourceRing = React.createContext(true);
+function useRing() {
+  const show = React.useContext(NoSourceRing);
+  const of = (f) => { const r = ringOf(f); return r === "none" && !show ? null : r; };
+  return { of, line: (f) => (of(f) ? ringLine(f) : "") };
+}
+
 function PeriodBar({ p, x, ppy, color, top, onOpen }) {
+  const ring = useRing();
   const w = Math.max(2, (p.x1 - p.x0) * ppy);
   const c = p.color || color;
   return (
-    <div data-testid="period-bar" onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${formatRange(p)}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}${ringLine(p) ? ` · ${ringLine(p)}` : ""}`} data-ring={ringOf(p) || undefined} style={{
-      ...factRing(ringOf(p)),
+    <div data-testid="period-bar" onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${formatRange(p)}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}${ring.line(p) ? ` · ${ring.line(p)}` : ""}`} data-ring={ring.of(p) || undefined} style={{
+      ...factRing(ring.of(p)),
       position: "absolute", left: x(p.x0), top, width: w, height: 13, cursor: "pointer",
       background: hexA(c, 0.16), border: `1px ${verifiedBorderStyle(p.verified)} ${hexA(c, 0.6)}`, borderRadius: 3,
       font: "600 9.5px Archivo, sans-serif", color: C.ink, lineHeight: "12px",
@@ -124,15 +133,16 @@ function DateSpan({ fact, x, cy, color }) {
 // an evidence line for the hover of a fact resting on Archives index entries only (part C)
 const INDEX_ONLY_LINE = "Evidence: an Archives index entry only (not the register itself)";
 function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOpen, indexOnly = false }) {
+  const ring = useRing();
   const px = x(boardYearOf(e));
   const et = eventType(e.type);
   const c = e.color || et.color || color;
   return (
     <React.Fragment>
       <DateSpan fact={e} x={x} cy={cy - 10} color={c} />
-      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : []), ...(ringLine(e) ? [ringLine(e)] : [])])} onMouseLeave={onLeave}
-        data-testid="event-dot" data-ring={ringOf(e) || undefined}
-        style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...factRing(ringOf(e)) }} />
+      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : []), ...(ring.line(e) ? [ring.line(e)] : [])])} onMouseLeave={onLeave}
+        data-testid="event-dot" data-ring={ring.of(e) || undefined}
+        style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...factRing(ring.of(e)) }} />
       {showLabel && (
         <div style={{ position: "absolute", left: px + 6, top: cy + 7 + labelRow * 13, font: "500 9.5px Archivo, sans-serif", color: C.inkSoft, whiteSpace: "nowrap", zIndex: 2 }}>
           <span style={{ font: "500 9px 'IBM Plex Mono', monospace", color: c, marginRight: 3 }}>{e.year}</span>{e.label}
@@ -183,6 +193,7 @@ function Brace({ a, x, ppy, research, onOpen, onDelete }) {
 }
 
 function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, annotations, sourcesById, storage, research, onOpenItem, onDeleteAnn, onHover, onLeave, records = null, onOpenRecords }) {
+  const ring = useRing();
   // records waiting in Matches show only in research mode (review answer b on PR #34)
   const waiting = research ? records?.waitingMarks ?? [] : [];
   const braceZone = 30;
@@ -208,7 +219,7 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
             position: "absolute", left: x(g.x0), top: braceZone - 4, width: Math.max(4, (g.x1 - g.x0) * ppy),
             height: height - braceZone - 6, border: `1px dashed ${hexA(gc, 0.5)}`, background: hexA(gc, 0.05), borderRadius: 4, zIndex: 0,
           }}>
-            <span onPointerDown={stopPD} onClick={() => open("group", g)} title={`${g.label} · ${formatRange(g)}${ringLine(g) ? ` · ${ringLine(g)}` : ""}`} data-ring={ringOf(g) || undefined} style={{ ...factRing(ringOf(g)), position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
+            <span onPointerDown={stopPD} onClick={() => open("group", g)} title={`${g.label} · ${formatRange(g)}${ring.line(g) ? ` · ${ring.line(g)}` : ""}`} data-ring={ring.of(g) || undefined} style={{ ...factRing(ring.of(g)), position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
           </div>
         );
       })}
@@ -228,12 +239,12 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
       {person.birth?.year && <DateSpan fact={person.birth} x={x} cy={lifeY + 13} color={color} />}
       {person.death?.year && <DateSpan fact={person.death} x={x} cy={lifeY + 13} color={color} />}
       {person.birth?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth"), ...(ringLine(person.birth) ? [ringLine(person.birth)] : [])])} data-ring={ringOf(person.birth) || undefined} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }), ...factRing(ringOf(person.birth)) }} />
+        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth"), ...(ring.line(person.birth) ? [ring.line(person.birth)] : [])])} data-ring={ring.of(person.birth) || undefined} onMouseLeave={onLeave}
+          style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }), ...factRing(ring.of(person.birth)) }} />
       )}
       {person.death?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || "", ...idxLine("death"), ...(ringLine(person.death) ? [ringLine(person.death)] : [])])} data-ring={ringOf(person.death) || undefined} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }), ...factRing(ringOf(person.death)) }} />
+        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || "", ...idxLine("death"), ...(ring.line(person.death) ? [ring.line(person.death)] : [])])} data-ring={ring.of(person.death) || undefined} onMouseLeave={onLeave}
+          style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }), ...factRing(ring.of(person.death)) }} />
       )}
 
       {placed.filter((p) => visible(p.x0, p.x1)).map((p) => (
@@ -965,6 +976,7 @@ export default function App() {
   }
 
   return (
+    <NoSourceRing.Provider value={project?.settings?.noSourceRing !== false}>
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: C.paper, color: C.ink, fontFamily: "Archivo, system-ui, sans-serif", overflow: "hidden" }}>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
 
@@ -1352,7 +1364,12 @@ export default function App() {
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <span style={{ width: 18 }} />
               <span style={{ width: 12, height: 12, transform: "rotate(45deg)", display: "inline-block", ...verifiedMarker(false, C.slate, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...factRing("none") }} />
-              <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>No source yet — grey dotted ring</span>
+              <label style={{ font: "500 12px Archivo, sans-serif", color: C.ink, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                No source yet — grey dotted ring
+                <input type="checkbox" aria-label="Show the ring on facts without a source" checked={project?.settings?.noSourceRing !== false}
+                  onChange={(e) => updateProject((prev) => ({ ...prev, settings: { ...prev.settings, noSourceRing: e.target.checked } }))} />
+                <span style={{ color: C.inkSoft }}>show</span>
+              </label>
             </div>
             {evidenceOn && (
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -1477,5 +1494,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </NoSourceRing.Provider>
   );
 }
