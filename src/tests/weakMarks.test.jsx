@@ -2,7 +2,10 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import React from "react";
 import { render, screen, cleanup, waitFor, fireEvent } from "@testing-library/react";
 import { IDBFactory } from "fake-indexeddb";
-import { isWeakFact, ringOf, ringLine, weakCitationFacts, setWeakChecked } from "../conclusions/weakCitations.js";
+import { isWeakFact, ringOf, ringLine, weakCitationFacts, setWeakChecked, checkedWeakUnverified } from "../conclusions/weakCitations.js";
+import GedcomExport from "../components/GedcomExport.jsx";
+import { ItemModal } from "../components/ItemModal.jsx";
+import { createSource } from "../models/project.js";
 import { factRing } from "../theme.js";
 
 // PR #56 review (2026-12-20): a fact on weak citations only has a dotted ring on the timeline (a), and the facts are
@@ -39,6 +42,54 @@ describe("isWeakFact and the ring", () => {
     expect("weakChecked" in c.people[0].events[0]).toBe(false);
     expect(weakCitationFacts(c).map((f) => f.itemId)).toEqual(["e1", "e2"]);
     expect(project.people[0].events[0].weakChecked).toBeUndefined();          // pure
+  });
+});
+
+describe("the export dialog and the editor (PR #56 review, 2026-12-21)", () => {
+  afterEach(() => cleanup());
+  const papers = { ...createSource({ title: "Family papers" }), verified: false };
+  const weakEvent = (over) => ({ id: "e1", label: "Marries Elena", type: "marriage", year: 1875, sourceId: papers.id, citations: [{ sourceId: papers.id, page: "the invitation", text: "", quality: 1 }], ...over });
+  const people = [{ id: "p1", name: "Ion Hariton", sex: "M", birth: {}, death: {}, periods: [], groups: [], spouseIds: [],
+    events: [weakEvent({ weakChecked: true }), weakEvent({ id: "e2", year: 1876, weakChecked: true, verified: true }), weakEvent({ id: "e3", year: 1877 })] }];
+
+  it("the export dialog says how many checked weak facts it writes that are not verified (a)", async () => {
+    expect(checkedWeakUnverified(people)).toBe(1);
+    expect(checkedWeakUnverified([])).toBe(0);
+    const saved = [], done = [];
+    render(<GedcomExport people={people} sources={[papers]} baseName="tree" loadEvidence={null} onDownload={(b, n) => saved.push([b, n])} onDone={(m) => done.push(m)} onClose={() => {}} />);
+    await waitFor(() => expect(screen.getByTestId("gedcom-counts").textContent).toMatch(/ · 1 fact on weak citations, checked, included \(not verified\)$/));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    await waitFor(() => expect(done).toHaveLength(1));
+    expect(done[0]).toMatch(/; 1 fact on weak citations, checked, included \(not verified\)$/);
+    expect((await saved[0][0].text()).match(/1 EVEN Marries Elena/g)).toHaveLength(2);   // e1 checked, e2 verified; e3 neither
+  });
+
+  it("the editor shows the check and sets or clears it (b)", () => {
+    const saved = [];
+    const show = (item, mode) => render(<ItemModal descriptor={{ mode, kind: "event", laneKey: "p:p1", laneId: "p1", laneIsPerson: true, item, id: item.id }}
+      sources={[papers]} onSave={(x) => saved.push(x)} onDelete={() => {}} onClose={() => {}} />);
+    show(weakEvent({ weakChecked: true }), "view");
+    expect(screen.getByTestId("weak-checked-mark").textContent).toBe("Checked: no better source exists");
+    cleanup();
+    show(weakEvent({ id: "e3" }), "edit");
+    const box = screen.getByLabelText("Checked: no better source exists");
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saved[0].values.weakChecked).toBe(true);
+    expect(saved[0].values.citations).toBeUndefined();
+    cleanup();
+    show(weakEvent({ weakChecked: true }), "edit");
+    expect(screen.getByLabelText("Checked: no better source exists").checked).toBe(true);
+    fireEvent.click(screen.getByLabelText("Checked: no better source exists"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(saved[1].values.weakChecked).toBe(false);
+    // a better citation: no longer weak, the box goes
+    fireEvent.change(screen.getByLabelText("Citation quality"), { target: { value: "3" } });
+    expect(screen.queryByLabelText("Checked: no better source exists")).toBeNull();
+    cleanup();
+    show(weakEvent({ id: "e4", citations: [{ sourceId: papers.id, page: "", text: "", quality: 2 }] }), "edit");
+    expect(screen.queryByLabelText("Checked: no better source exists")).toBeNull();   // not weak
   });
 });
 

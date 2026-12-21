@@ -70,3 +70,9 @@ export function setWeakChecked(project, { personId, kind, itemId }, checked) {
     }),
   };
 }
+
+/** The weak facts checked with no better source that are not verified: GEDCOM export writes them all the same. */
+export function checkedWeakUnverified(people) {
+  return (people ?? []).flatMap((p) => [p.birth, p.death, ...(p.events ?? []), ...(p.periods ?? []), ...(p.groups ?? [])])
+    .filter((f) => f && !f.verified && f.weakChecked && isWeakFact(f)).length;
+}

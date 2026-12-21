@@ -4,6 +4,7 @@ import { C, btnStyle, hexA, ITEM_COLORS, EVENT_TYPES, eventType } from "../theme
 import { MONTH_NAMES, QUALIFIERS, qualifierOf, checkFactDate, factDateFields, formatFactDate, factDateOf, rangeEnd, rangeEndFields, formatRange, checkRange } from "../models/factDate.js";
 import { likelyCalendar } from "../evidence/domain/calendar.js";
 import { citationsOf } from "../models/project.js";
+import { isWeakFact } from "../conclusions/weakCitations.js";
 
 /* Metadata per timeline-item kind. `point` items live at a single year;
    the rest span start→end. `titleField` is where the display name is stored. */
@@ -56,6 +57,7 @@ function initForm(kind, item) {
     color: item?.color ?? null,
     sourceId: item?.sourceId ?? "",
     citations: Array.isArray(item?.citations) ? item.citations.map((c) => ({ ...c })) : [],   // edited in place (PR #56 review, a)
+    weakChecked: !!item?.weakChecked,   // "checked: no better source exists" (PR #56 review, b)
     verified: !!item?.verified,
     place: item?.place ?? "",
     chip: item?.chip ?? "",
@@ -204,7 +206,7 @@ const cleanCitations = (list) => (list ?? []).filter((c) => c.sourceId).map(({ q
 }));
 
 /** The citations of a fact, to change: source, where, what it says, quality; add one, take one away (PR #56 review, a). */
-function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId }) {
+function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId, weak = false, checked = false, onCheck = null }) {
   const put = (i, patch) => onChange(list.map((c, k) => (k === i ? { ...c, ...patch } : c)));
   const small = { ...fieldStyle, marginTop: 0, padding: "3px 6px", fontSize: 12 };
   return (
@@ -230,6 +232,13 @@ function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId 
         </div>
       ))}
       <button type="button" onClick={() => onChange([...list, { sourceId: defaultSourceId || sources[0]?.id, page: "", text: "" }])} style={{ ...btnStyle, marginTop: 6, padding: "2px 8px", fontSize: 11 }}>+ Add a citation</button>
+      {weak && onCheck && (
+        // every citation questionable or unreliable: the researcher may say no better source exists (as in To review)
+        <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, font: "400 11.5px Archivo, sans-serif", color: C.inkSoft }}
+          title="You looked and no better source exists: the fact leaves To review and its count, and GEDCOM export writes it">
+          <input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} /> Checked: no better source exists
+        </label>
+      )}
     </div>
   );
 }
@@ -268,8 +277,10 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     }
     // the citations, when changed; a fact cited and without a source takes the first citation's (as on import)
     const citations = cleanCitations(form.citations);
-    const citationValues = JSON.stringify(citations) !== JSON.stringify(cleanCitations(descriptor.item?.citations))
-      ? { citations, ...(descriptor.item?.weakChecked ? { weakChecked: false } : {}) } : {};   // "checked" was for the citations as they were
+    const changedCitations = JSON.stringify(citations) !== JSON.stringify(cleanCitations(descriptor.item?.citations));
+    // the check: as set in the form (changing the citations clears it there), and only while the citations are weak
+    const checkedNow = !!form.weakChecked && isWeakFact({ sourceId: form.sourceId || citations[0]?.sourceId, citations });
+    const citationValues = { ...(changedCitations ? { citations } : {}), ...(checkedNow !== !!descriptor.item?.weakChecked ? { weakChecked: checkedNow } : {}) };
     const sourceOf = (picked) => picked || citations[0]?.sourceId || null;
     if (meta2.fact) { // birth / death — date + place + verified, and its citations
       emit({ ...date, place: form.title.trim(), verified: form.verified, ...citationValues, ...(citationValues.citations && !descriptor.item?.sourceId && citations[0] ? { sourceId: citations[0].sourceId } : {}) });
@@ -346,6 +357,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
             <label style={labelStyle}>Source</label>
             <SourceView source={selectedSource} storage={storage} />
             <Citations item={descriptor.item} sources={sources} onOpenPage={openPage} />
+            {descriptor.item?.weakChecked && isWeakFact(descriptor.item) && <div data-testid="weak-checked-mark" style={{ font: "italic 400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4 }}>Checked: no better source exists</div>}
           </>
         ) : (
           <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: hexA(C.ink, 0.4), marginTop: 10 }}>No source linked.</div>
@@ -461,12 +473,13 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       {!meta.fact && sources.length > 0 && (
         <>
           <label style={labelStyle}>Source{kind === "media" ? " *" : " (optional)"}</label>
-          <select value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value, citations: form.citations.filter((c) => !form.sourceId || c.sourceId !== form.sourceId) })} style={fieldStyle}>
+          <select value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value, weakChecked: false, citations: form.citations.filter((c) => !form.sourceId || c.sourceId !== form.sourceId) })} style={fieldStyle}>
             <option value="">— none —</option>
             {linkableSources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </select>
           {selectedSource && <SourceView source={selectedSource} storage={storage} />}
-          {VERIFIABLE.has(kind) && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations })} onOpenPage={openPage} defaultSourceId={form.sourceId} />}
+          {VERIFIABLE.has(kind) && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
+            weak={isWeakFact({ sourceId: form.sourceId || form.citations[0]?.sourceId, citations: cleanCitations(form.citations) })} checked={!!form.weakChecked} onCheck={(weakChecked) => set({ weakChecked })} />}
         </>
       )}
       {meta.fact && (selectedSource || sources.length > 0) && (
@@ -474,7 +487,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         <>
           <label style={labelStyle}>Source</label>
           {selectedSource && <div style={valueStyle}>{selectedSource.title}</div>}
-          {sources.length > 0 && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations })} onOpenPage={openPage} defaultSourceId={form.sourceId} />}
+          {sources.length > 0 && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
+            weak={isWeakFact({ sourceId: form.sourceId || form.citations[0]?.sourceId, citations: cleanCitations(form.citations) })} checked={!!form.weakChecked} onCheck={(weakChecked) => set({ weakChecked })} />}
         </>
       )}
       {kind === "media" && sources.length === 0 && (
