@@ -96,6 +96,17 @@ export function createEra({ start, end, label = "", color = null, note = "", sou
 }
 
 // Pinned media (person.media) — references an existing image/document source at a year.
+/**
+ * A fact's citations (GEDCOM 7.0 import and its review, 2026-12-19): [{ sourceId, page, text, copyId?, pageId? }] in
+ * order, where in the source and what it says, and the imported page. `fact.sourceId` stays the first citation's
+ * source (what the editor's Source picker shows); a source chosen there without a citation is listed first.
+ */
+export function citationsOf(fact) {
+  const list = Array.isArray(fact?.citations) ? fact.citations.filter((c) => c?.sourceId) : [];
+  if (fact?.sourceId && !list.some((c) => c.sourceId === fact.sourceId)) return [{ sourceId: fact.sourceId, page: "", text: "" }, ...list];
+  return list;
+}
+
 export function createMediaPin({ year, sourceId = null, label = "", color = null } = {}) {
   return { id: crypto.randomUUID(), year, sourceId, label, color };
 }

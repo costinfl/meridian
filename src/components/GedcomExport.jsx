@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { checkedWeakUnverified } from "../conclusions/weakCitations.js";
 import { C, btnStyle } from "../theme.js";
 import { gedcomPackage } from "../gedcomZip.js";
 
@@ -95,13 +96,15 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
   const facts = Object.keys(evidence?.factCitations ?? {}).length;
   const records = Object.values(evidence?.linkedRecords ?? {}).reduce((n, l) => n + l.length, 0);
   const pages = evidence?.images?.length ?? 0;
+  const checkedWeak = checkedWeakUnverified(people);   // written though not verified (PR #56 review, a)
+  const checkedLine = checkedWeak ? `${plural(checkedWeak, "fact")} on weak citations, checked, included (not verified)` : "";
   const images = withImages && pages > 0;
   const go = async () => {
     setBusy(true); setError("");
     try {
       const out = await gedcomPackage({ people, sources, version, evidence, withImages: images, loadImage, baseName });
       onDownload(out.bytes ? new Blob([out.bytes], { type: out.mimeType }) : new Blob([out.text], { type: out.mimeType }), out.fileName);
-      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}`);
+      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${checkedLine ? `; ${checkedLine}` : ""}`);
     } catch (e) { setError(`Export failed: ${e.message}`); setBusy(false); }
   };
 
@@ -109,7 +112,7 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
     <div role="dialog" aria-label="Export GEDCOM" data-testid="gedcom-export" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.25)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div style={{ background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4, padding: 16, width: "min(440px, calc(100vw - 32px))" }}>
         <div style={{ font: "700 14px Archivo, sans-serif", color: C.ink, marginBottom: 6 }}>Export GEDCOM</div>
-        <div style={small}>Verified facts of your tree, and facts with confirmed records behind them, for other genealogy programs. With the evidence layer, each fact cites the records it was read from, and the records you accepted in Matches are cited too (confirmed values and accepted links only).</div>
+        <div style={small}>Verified facts of your tree, facts with confirmed records behind them, and facts on weak citations you checked (no better source), for other genealogy programs. With the evidence layer, each fact cites the records it was read from, and the records you accepted in Matches are cited too (confirmed values and accepted links only).</div>
         <fieldset style={{ border: "none", padding: 0, margin: "10px 0" }}>
           <legend style={{ ...small, color: C.ink, fontWeight: 700 }}>Version</legend>
           <label style={{ ...small, display: "block" }}><input type="radio" name="gedver" checked={version === "5.5.1"} onChange={() => setVersion("5.5.1")} /> 5.5.1 — read by most programs</label>
@@ -119,7 +122,7 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
           <input type="checkbox" checked={images} disabled={!pages} onChange={(e) => setWithImages(e.target.checked)} /> Include the records' images ({version === "7.0" ? ".gdz" : ".zip"}; each record cut from its page)
         </label>
         <div data-testid="gedcom-counts" style={{ ...small, color: C.ink, margin: "8px 0" }}>
-          {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "record image")}`}
+          {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "record image")}${checkedLine ? ` · ${checkedLine}` : ""}`}
         </div>
         {error && <div role="alert" style={{ ...small, color: C.accent ?? C.ink }}>{error}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>

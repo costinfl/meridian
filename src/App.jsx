@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo, useCallback, Suspense, lazy } from "react";
-import { C, hexA, clamp, btnStyle, EVENT_TYPES, eventType, verifiedTick, verifiedBorderStyle, verifiedMarker, VERIFIED_MARK } from "./theme.js";
+import { C, hexA, clamp, btnStyle, EVENT_TYPES, eventType, verifiedTick, verifiedBorderStyle, verifiedMarker, VERIFIED_MARK, factRing } from "./theme.js";
+import { ringOf, ringLine, weakCitationFacts } from "./conclusions/weakCitations.js";
 import { SAMPLE_PEOPLE, SAMPLE_ANNOTATIONS, SAMPLE_ERAS } from "./sampleData.js";
 import { LANES } from "./context/lanes.js";
 import { useContextLanes } from "./hooks/useContextLanes.js";
@@ -12,7 +13,7 @@ import PlaceRecords from "./components/PlaceRecords.jsx";
 import { currentLinks } from "./conclusions/personaLinks.js";
 import { createEvent, createPeriod, createGroup, createAnnotation, createEra, createMediaPin, displayName } from "./models/project.js";
 import { mergeGedcomImport } from "./gedcom.js";
-import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip } from "./gedcomImport.js";
+import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip, dropMediaFiles, factsOf, missingMediaCount } from "./gedcomImport.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange, boardQualifiedSpan } from "./models/factDate.js";
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
@@ -85,11 +86,21 @@ function pickStep(ppy) {
 
 /* ---------------- lane sub-components ---------------- */
 
+// whether facts without a source get their grey ring (the Legend's switch, PR #56 review, 2026-12-20; on by default)
+const NoSourceRing = React.createContext(true);
+function useRing() {
+  const show = React.useContext(NoSourceRing);
+  const of = (f) => { const r = ringOf(f); return r === "none" && !show ? null : r; };
+  return { of, line: (f) => (of(f) ? ringLine(f) : "") };
+}
+
 function PeriodBar({ p, x, ppy, color, top, onOpen }) {
+  const ring = useRing();
   const w = Math.max(2, (p.x1 - p.x0) * ppy);
   const c = p.color || color;
   return (
-    <div data-testid="period-bar" onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${formatRange(p)}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}`} style={{
+    <div data-testid="period-bar" onPointerDown={stopPD} onClick={onOpen} title={`${p.label} · ${formatRange(p)}${verifiedTick(p.verified, "suffix")}${p.verified ? " verified" : ""}${ring.line(p) ? ` · ${ring.line(p)}` : ""}`} data-ring={ring.of(p) || undefined} style={{
+      ...factRing(ring.of(p)),
       position: "absolute", left: x(p.x0), top, width: w, height: 13, cursor: "pointer",
       background: hexA(c, 0.16), border: `1px ${verifiedBorderStyle(p.verified)} ${hexA(c, 0.6)}`, borderRadius: 3,
       font: "600 9.5px Archivo, sans-serif", color: C.ink, lineHeight: "12px",
@@ -122,14 +133,16 @@ function DateSpan({ fact, x, cy, color }) {
 // an evidence line for the hover of a fact resting on Archives index entries only (part C)
 const INDEX_ONLY_LINE = "Evidence: an Archives index entry only (not the register itself)";
 function EventDot({ e, x, color, cy, showLabel, labelRow, onHover, onLeave, onOpen, indexOnly = false }) {
+  const ring = useRing();
   const px = x(boardYearOf(e));
   const et = eventType(e.type);
   const c = e.color || et.color || color;
   return (
     <React.Fragment>
       <DateSpan fact={e} x={x} cy={cy - 10} color={c} />
-      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : [])])} onMouseLeave={onLeave}
-        style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }) }} />
+      <div onPointerDown={stopPD} onClick={onOpen} onMouseEnter={(ev) => onHover(ev, [`${et.icon} ${e.label}${verifiedTick(e.verified, "suffix")}`, `${formatFactDate(e)} · ${et.label}`, ...(indexOnly ? [INDEX_ONLY_LINE] : []), ...(ring.line(e) ? [ring.line(e)] : [])])} onMouseLeave={onLeave}
+        data-testid="event-dot" data-ring={ring.of(e) || undefined}
+        style={{ position: "absolute", left: px - 5, top: cy - 5, width: 10, height: 10, transform: "rotate(45deg)", zIndex: 3, cursor: "pointer", ...verifiedMarker(e.verified, c, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...factRing(ring.of(e)) }} />
       {showLabel && (
         <div style={{ position: "absolute", left: px + 6, top: cy + 7 + labelRow * 13, font: "500 9.5px Archivo, sans-serif", color: C.inkSoft, whiteSpace: "nowrap", zIndex: 2 }}>
           <span style={{ font: "500 9px 'IBM Plex Mono', monospace", color: c, marginRight: 3 }}>{e.year}</span>{e.label}
@@ -180,6 +193,7 @@ function Brace({ a, x, ppy, research, onOpen, onDelete }) {
 }
 
 function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, annotations, sourcesById, storage, research, onOpenItem, onDeleteAnn, onHover, onLeave, records = null, onOpenRecords }) {
+  const ring = useRing();
   // records waiting in Matches show only in research mode (review answer b on PR #34)
   const waiting = research ? records?.waitingMarks ?? [] : [];
   const braceZone = 30;
@@ -205,7 +219,7 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
             position: "absolute", left: x(g.x0), top: braceZone - 4, width: Math.max(4, (g.x1 - g.x0) * ppy),
             height: height - braceZone - 6, border: `1px dashed ${hexA(gc, 0.5)}`, background: hexA(gc, 0.05), borderRadius: 4, zIndex: 0,
           }}>
-            <span onPointerDown={stopPD} onClick={() => open("group", g)} title={`${g.label} · ${formatRange(g)}`} style={{ position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
+            <span onPointerDown={stopPD} onClick={() => open("group", g)} title={`${g.label} · ${formatRange(g)}${ring.line(g) ? ` · ${ring.line(g)}` : ""}`} data-ring={ring.of(g) || undefined} style={{ ...factRing(ring.of(g)), position: "absolute", top: -1, left: 6, font: "700 8.5px Archivo, sans-serif", letterSpacing: ".08em", textTransform: "uppercase", color: hexA(gc, 0.95), background: C.paper, padding: "0 4px", transform: "translateY(-55%)", cursor: "pointer", pointerEvents: "auto" }}>{verifiedTick(g.verified)}{g.label}</span>
           </div>
         );
       })}
@@ -225,12 +239,12 @@ function PersonLane({ person, color, height, x, ppy, viewRange, crosshairYear, a
       {person.birth?.year && <DateSpan fact={person.birth} x={x} cy={lifeY + 13} color={color} />}
       {person.death?.year && <DateSpan fact={person.death} x={x} cy={lifeY + 13} color={color} />}
       {person.birth?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth")])} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }) }} />
+        <div onPointerDown={stopPD} onClick={() => open("birth", person.birth)} onMouseEnter={(ev) => onHover(ev, [`Born ${formatFactDate(person.birth)}${verifiedTick(person.birth.verified, "suffix")}`, person.birth.place || "", ...idxLine("birth"), ...(ring.line(person.birth) ? [ring.line(person.birth)] : [])])} data-ring={ring.of(person.birth) || undefined} onMouseLeave={onLeave}
+          style={{ position: "absolute", left: x(birthAt) - 5, top: lifeY - 2.5, width: 10, height: 10, borderRadius: "50%", zIndex: 3, cursor: "pointer", ...verifiedMarker(person.birth.verified, color, { width: 2 }), ...factRing(ring.of(person.birth)) }} />
       )}
       {person.death?.year && (
-        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || "", ...idxLine("death")])} onMouseLeave={onLeave}
-          style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }) }} />
+        <div onPointerDown={stopPD} onClick={() => open("death", person.death)} onMouseEnter={(ev) => onHover(ev, [`Died ${formatFactDate(person.death)}${verifiedTick(person.death.verified, "suffix")}`, person.death.place || "", ...idxLine("death"), ...(ring.line(person.death) ? [ring.line(person.death)] : [])])} data-ring={ring.of(person.death) || undefined} onMouseLeave={onLeave}
+          style={{ position: "absolute", left: x(lifeEnd) - 4, top: lifeY - 2, width: 9, height: 9, zIndex: 3, cursor: "pointer", ...verifiedMarker(person.death.verified, color, { width: 1.5, fill: true }), ...factRing(ring.of(person.death)) }} />
       )}
 
       {placed.filter((p) => visible(p.x0, p.x1)).map((p) => (
@@ -451,6 +465,15 @@ export default function App() {
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
   // records with values still proposed (records to review, PR #42 review, a): counted when the timeline shows
   const [toReview, setToReview] = useState(0);
+  // the grey ring on facts without a source: the Legend's switch, for this device (PR #56 review, 2026-12-20)
+  const [noSourceRing, setNoSourceRing] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    Promise.resolve(storage?.getSetting?.("noSourceRing")).then((v) => { if (alive && v === false) setNoSourceRing(false); }).catch(() => {});
+    return () => { alive = false; };
+  }, [storage]);
+  // and the facts on weak citations (PR #56 review, b): counted with them
+  const weakFacts = useMemo(() => (evidenceOn ? weakCitationFacts(project).length : 0), [evidenceOn, project]);
   useEffect(() => {
     if (!evidenceOn || page !== "timeline" || !storage) return undefined;
     let alive = true;
@@ -865,6 +888,20 @@ export default function App() {
       } else {
         // 5.5.1 or 7.0, a .ged or a GEDZIP (GEDCOM 7.0 import, 2026-12-19); a source already in the project is reused
         const { parsed } = dedupeSources(await readGedcomFile(f), project?.sources ?? []);
+        // a GEDZIP's images: documents in the evidence library, the citations pointing to their pages (PR #54 review, b)
+        let images = null;
+        parsed.skipped.missingMedia = missingMediaCount(parsed);
+        if (parsed.media?.length && evidenceOn && storage?.dbTransact && parsed.people.length) {
+          const { importGedcomMedia, browserImageSize } = await import("./gedcomMedia.js");
+          images = await importGedcomMedia({ library: await evidenceLibrary(), storage, parsed, sources: [...(project?.sources ?? []), ...parsed.sources], media: parsed.media, imageSize: browserImageSize });
+          parsed.skipped.media = images.notRead;
+          parsed.sources = parsed.sources.map((s) => ({ ...s, ...(images.sourcePatches.get(s.id) ?? {}) }));
+          for (const s of project?.sources ?? []) if (images.sourcePatches.has(s.id) && !s.librarySourceId) updateSource(s.id, images.sourcePatches.get(s.id));
+        } else {
+          parsed.skipped.media = parsed.media?.length ?? 0;
+          dropMediaFiles(parsed);
+        }
+        delete parsed.media;
         const { people: imp, sources: impSrc } = parsed;
         if (!imp.length) { flash("No individuals found in that file."); }
         else {
@@ -874,7 +911,10 @@ export default function App() {
           impSrc.forEach((s) => addSource(s));
           const fams = counts.addedFamilies + counts.updatedFamilies;
           const known = imp.length - counts.addedPeople;
-          const left = leftOutLine(parsed.skipped);
+          // the citations that show a page, of the people added (a person already here keeps their facts)
+          const here = new Set((project?.people ?? people).map((p) => p.id));
+          const shown = factsOf({ people: imp.filter((p) => !here.has(p.id)) }).flatMap((f) => f.citations ?? []).filter((c) => c.copyId).length;
+          const left = [images && images.added + images.known ? `Images: ${images.added} added to Documents${images.known ? ` (${images.known} already there)` : ""}${shown ? `, ${shown} shown by citations` : ""}.` : "", leftOutLine(parsed.skipped)].filter(Boolean).join(" ");
           flash(`Imported ${counts.addedPeople} people${known ? ` (${known} already here)` : ""}, ${fams} famil${fams === 1 ? "y" : "ies"}${impSrc.length ? ` and ${impSrc.length} source${impSrc.length === 1 ? "" : "s"}` : ""} — add them from "+ relative".${left ? ` ${left}` : ""}`, left ? 10000 : undefined);
         }
       }
@@ -943,6 +983,7 @@ export default function App() {
   }
 
   return (
+    <NoSourceRing.Provider value={noSourceRing}>
     <div style={{ height: "100vh", display: "flex", flexDirection: "column", background: C.paper, color: C.ink, fontFamily: "Archivo, system-ui, sans-serif", overflow: "hidden" }}>
       <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Archivo:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" />
 
@@ -1029,11 +1070,11 @@ export default function App() {
             Evidence
           </button>
         )}
-        {evidenceOn && page === "timeline" && toReview > 0 && (
+        {evidenceOn && page === "timeline" && toReview + weakFacts > 0 && (
           <button data-testid="to-review-chip" style={{ ...btnStyle(false), color: C.rel[1], borderColor: C.rel[1] }}
             onClick={() => { setEvidenceOpen({ section: "review" }); goTo("evidence"); }}
-            title="Records with values read by the AI or OCR that you have not confirmed or rejected yet">
-            {toReview} to review
+            title={`Records with values read by the AI or OCR that you have not confirmed or rejected yet (${toReview}), and facts on weak citations only (${weakFacts})`}>
+            {toReview + weakFacts} to review
           </button>
         )}
 
@@ -1322,6 +1363,21 @@ export default function App() {
               <span style={{ width: 12, height: 12, transform: "rotate(45deg)", display: "inline-block", ...verifiedMarker(true, C.slate, { width: 1.8, fill: true, borderAlpha: 0.6 }) }} />
               <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>Verified {VERIFIED_MARK} — solid, filled</span>
             </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ width: 18 }} />
+              <span style={{ width: 12, height: 12, transform: "rotate(45deg)", display: "inline-block", ...verifiedMarker(true, C.slate, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...factRing("weak") }} />
+              <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>On weak citations only — red dotted ring (every citation questionable or unreliable; listed in To review until checked)</span>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ width: 18 }} />
+              <span style={{ width: 12, height: 12, transform: "rotate(45deg)", display: "inline-block", ...verifiedMarker(false, C.slate, { width: 1.8, fill: true, borderAlpha: 0.6 }), ...factRing("none") }} />
+              <label style={{ font: "500 12px Archivo, sans-serif", color: C.ink, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                No source yet — grey dotted ring
+                <input type="checkbox" aria-label="Show the ring on facts without a source" checked={noSourceRing}
+                  onChange={(e) => { const on = e.target.checked; setNoSourceRing(on); storage?.putSetting?.("noSourceRing", on)?.catch?.(() => {}); }} />
+                <span style={{ color: C.inkSoft }}>show</span>
+              </label>
+            </div>
             {evidenceOn && (
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <span style={{ width: 18 }} />
@@ -1332,7 +1388,7 @@ export default function App() {
           </div>
 
           <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: C.inkSoft, marginTop: 12 }}>
-            Facts start unverified; mark an item Verified in its editor once you've sourced it. Only verified facts are written to standard GEDCOM export. In research mode, drag across a lane to add roles, groups, brackets, or eras; click any item to edit.
+            Facts start unverified; mark an item Verified in its editor once you've sourced it. GEDCOM export writes verified facts, facts with confirmed records behind them, and facts on weak citations you checked (no better source). In research mode, drag across a lane to add roles, groups, brackets, or eras; click any item to edit.
           </div>
         </Modal>
       )}
@@ -1445,5 +1501,6 @@ export default function App() {
         </div>
       )}
     </div>
+    </NoSourceRing.Provider>
   );
 }

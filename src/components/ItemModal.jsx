@@ -3,6 +3,8 @@ import { Modal } from "./Modal.jsx";
 import { C, btnStyle, hexA, ITEM_COLORS, EVENT_TYPES, eventType } from "../theme.js";
 import { MONTH_NAMES, QUALIFIERS, qualifierOf, checkFactDate, factDateFields, formatFactDate, factDateOf, rangeEnd, rangeEndFields, formatRange, checkRange } from "../models/factDate.js";
 import { likelyCalendar } from "../evidence/domain/calendar.js";
+import { citationsOf } from "../models/project.js";
+import { isWeakFact } from "../conclusions/weakCitations.js";
 
 /* Metadata per timeline-item kind. `point` items live at a single year;
    the rest span start→end. `titleField` is where the display name is stored. */
@@ -54,6 +56,8 @@ function initForm(kind, item) {
     note: item?.note ?? "",
     color: item?.color ?? null,
     sourceId: item?.sourceId ?? "",
+    citations: Array.isArray(item?.citations) ? item.citations.map((c) => ({ ...c })) : [],   // edited in place (PR #56 review, a)
+    weakChecked: !!item?.weakChecked,   // "checked: no better source exists" (PR #56 review, b)
     verified: !!item?.verified,
     place: item?.place ?? "",
     chip: item?.chip ?? "",
@@ -169,12 +173,72 @@ function SourceView({ source, storage }) {
   );
 }
 
-/** Where in the source and what it says, as an imported GEDCOM citation gave them (GEDCOM 7.0 import, 2026-12-19). */
-function CitationLine({ citation }) {
-  if (!citation?.page && !citation?.text) return null;
+// GEDCOM's QUAY: how far a citation can be trusted (PR #56 review: an invitation or a message proves less than a register)
+const QUALITY = { 0: "unreliable", 1: "questionable", 2: "secondary evidence", 3: "direct evidence" };
+
+/** Every citation of a fact: its source, where in it, what it says, and the page of the document when a GEDZIP brought one (GEDCOM 7.0 import, 2026-12-19). */
+function Citations({ item, sources, onOpenPage }) {
+  // the fact's own source is shown above, so a citation of it that adds nothing is not repeated
+  const list = citationsOf(item).filter((c) => c.page || c.text || c.copyId || QUALITY[c.quality] || c.sourceId !== item?.sourceId);
+  if (!list.length) return null;
   return (
-    <div data-testid="fact-citation" style={{ font: "400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4, whiteSpace: "pre-wrap" }}>
-      {citation.page && <span>Where: {citation.page}</span>}{citation.page && citation.text && " · "}{citation.text && <span>Says: “{citation.text}”</span>}
+    <div>
+      {list.map((c, i) => {
+        const src = c.sourceId !== item?.sourceId ? sources.find((s) => s.id === c.sourceId) : null;   // another source is named
+        return (
+          <div key={i} data-testid="fact-citation" style={{ font: "400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4, whiteSpace: "pre-wrap" }}>
+            {src && <span style={{ fontWeight: 600 }}>{src.title}{(c.page || c.text) ? " — " : ""}</span>}
+            {c.page && <span>Where: {c.page}</span>}{c.page && c.text && " · "}{c.text && <span>Says: “{c.text}”</span>}
+            {QUALITY[c.quality] && <span>{(c.page || c.text) ? " · " : ""}Quality: {QUALITY[c.quality]}</span>}
+            {c.copyId && onOpenPage && (
+              <button type="button" onClick={() => onOpenPage({ copyId: c.copyId, pageId: c.pageId ?? null })} style={{ ...btnStyle, marginLeft: 8, padding: "1px 6px", fontSize: 10 }}>Open the page</button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// a citation as saved: with a source; where and what trimmed; a quality only when given
+const cleanCitations = (list) => (list ?? []).filter((c) => c.sourceId).map(({ quality, ...c }) => ({
+  ...c, page: String(c.page ?? "").trim(), text: String(c.text ?? "").trim(), ...(QUALITY[quality] ? { quality: Number(quality) } : {}),
+}));
+
+/** The citations of a fact, to change: source, where, what it says, quality; add one, take one away (PR #56 review, a). */
+function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId, weak = false, checked = false, onCheck = null }) {
+  const put = (i, patch) => onChange(list.map((c, k) => (k === i ? { ...c, ...patch } : c)));
+  const small = { ...fieldStyle, marginTop: 0, padding: "3px 6px", fontSize: 12 };
+  return (
+    <div data-testid="citations-editor" style={{ marginTop: 6 }}>
+      <label style={labelStyle}>Citations{list.length ? ` (${list.length})` : ""}</label>
+      {list.map((c, i) => (
+        <div key={i} data-testid="citation-row" style={{ border: `1px solid ${hexA(C.ink, 0.12)}`, borderRadius: 3, padding: 6, marginTop: 4, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
+          <select aria-label="Citation source" value={c.sourceId ?? ""} onChange={(e) => put(i, { sourceId: e.target.value })} style={small}>
+            {!sources.some((s) => s.id === c.sourceId) && <option value={c.sourceId ?? ""}>(source not in this project)</option>}
+            {sources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+          </select>
+          <select aria-label="Citation quality" value={QUALITY[c.quality] ? String(c.quality) : ""} onChange={(e) => put(i, { quality: e.target.value === "" ? undefined : Number(e.target.value) })} style={small}
+            title="How far it can be trusted: a register is direct evidence; an invitation or a message may be questionable">
+            <option value="">Quality not given</option>
+            {[3, 2, 1, 0].map((q) => <option key={q} value={q}>{QUALITY[q][0].toUpperCase() + QUALITY[q].slice(1)}</option>)}
+          </select>
+          <input aria-label="Where in the source" placeholder="Where (page, entry…)" value={c.page ?? ""} onChange={(e) => put(i, { page: e.target.value })} style={small} />
+          <input aria-label="What it says" placeholder="What it says" value={c.text ?? ""} onChange={(e) => put(i, { text: e.target.value })} style={small} />
+          <div style={{ gridColumn: "1 / -1", display: "flex", gap: 6, justifyContent: "flex-end" }}>
+            {c.copyId && onOpenPage && <button type="button" onClick={() => onOpenPage({ copyId: c.copyId, pageId: c.pageId ?? null })} style={{ ...btnStyle, padding: "1px 6px", fontSize: 10 }}>Open the page</button>}
+            <button type="button" aria-label="Remove this citation" onClick={() => onChange(list.filter((_, k) => k !== i))} style={{ ...btnStyle, padding: "1px 6px", fontSize: 10 }}>Remove</button>
+          </div>
+        </div>
+      ))}
+      <button type="button" onClick={() => onChange([...list, { sourceId: defaultSourceId || sources[0]?.id, page: "", text: "" }])} style={{ ...btnStyle, marginTop: 6, padding: "2px 8px", fontSize: 11 }}>+ Add a citation</button>
+      {weak && onCheck && (
+        // every citation questionable or unreliable: the researcher may say no better source exists (as in To review)
+        <label style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 6, font: "400 11.5px Archivo, sans-serif", color: C.inkSoft }}
+          title="You looked and no better source exists: the fact leaves To review and its count, and GEDCOM export writes it">
+          <input type="checkbox" checked={checked} onChange={(e) => onCheck(e.target.checked)} /> Checked: no better source exists
+        </label>
+      )}
     </div>
   );
 }
@@ -193,6 +257,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     ? sources.filter((s) => s.blobKey || s.url)
     : sources;
   const selectedSource = sources.find((s) => s.id === form.sourceId) || null;
+  const openPage = evidence?.onOpenRecord ?? null;
 
   const doSave = () => {
     const meta2 = KIND_META[kind];
@@ -210,12 +275,19 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       }
       setDateError("");
     }
-    if (meta2.fact) { // birth / death — date + place + verified only
-      emit({ ...date, place: form.title.trim(), verified: form.verified });
+    // the citations, when changed; a fact cited and without a source takes the first citation's (as on import)
+    const citations = cleanCitations(form.citations);
+    const changedCitations = JSON.stringify(citations) !== JSON.stringify(cleanCitations(descriptor.item?.citations));
+    // the check: as set in the form (changing the citations clears it there), and only while the citations are weak
+    const checkedNow = !!form.weakChecked && isWeakFact({ sourceId: form.sourceId || citations[0]?.sourceId, citations });
+    const citationValues = { ...(changedCitations ? { citations } : {}), ...(checkedNow !== !!descriptor.item?.weakChecked ? { weakChecked: checkedNow } : {}) };
+    const sourceOf = (picked) => picked || citations[0]?.sourceId || null;
+    if (meta2.fact) { // birth / death — date + place + verified, and its citations
+      emit({ ...date, place: form.title.trim(), verified: form.verified, ...citationValues, ...(citationValues.citations && !descriptor.item?.sourceId && citations[0] ? { sourceId: citations[0].sourceId } : {}) });
       return;
     }
-    const values = { [meta2.titleField]: form.title.trim(), note: form.note.trim() || "", color: form.color, sourceId: form.sourceId || null };
-    if (descriptor.item?.citation && (form.sourceId || null) !== (descriptor.item.sourceId ?? null)) values.citation = null;   // it was where in the other source
+    const values = { [meta2.titleField]: form.title.trim(), note: form.note.trim() || "", color: form.color, sourceId: VERIFIABLE.has(kind) ? sourceOf(form.sourceId) : form.sourceId || null };
+    if (VERIFIABLE.has(kind)) Object.assign(values, citationValues);
     if (meta2.hasType) values.type = form.type;
     if (PLACED.has(kind)) values.place = form.place.trim();
     if (meta2.context) values.chip = form.chip || null;
@@ -284,7 +356,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
           <>
             <label style={labelStyle}>Source</label>
             <SourceView source={selectedSource} storage={storage} />
-            <CitationLine citation={descriptor.item?.citation} />
+            <Citations item={descriptor.item} sources={sources} onOpenPage={openPage} />
+            {descriptor.item?.weakChecked && isWeakFact(descriptor.item) && <div data-testid="weak-checked-mark" style={{ font: "italic 400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4 }}>Checked: no better source exists</div>}
           </>
         ) : (
           <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: hexA(C.ink, 0.4), marginTop: 10 }}>No source linked.</div>
@@ -400,20 +473,22 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       {!meta.fact && sources.length > 0 && (
         <>
           <label style={labelStyle}>Source{kind === "media" ? " *" : " (optional)"}</label>
-          <select value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value })} style={fieldStyle}>
+          <select value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value, weakChecked: false, citations: form.citations.filter((c) => !form.sourceId || c.sourceId !== form.sourceId) })} style={fieldStyle}>
             <option value="">— none —</option>
             {linkableSources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
           </select>
           {selectedSource && <SourceView source={selectedSource} storage={storage} />}
-          {selectedSource && form.sourceId === (descriptor.item?.sourceId ?? "") && <CitationLine citation={descriptor.item?.citation} />}
+          {VERIFIABLE.has(kind) && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
+            weak={isWeakFact({ sourceId: form.sourceId || form.citations[0]?.sourceId, citations: cleanCitations(form.citations) })} checked={!!form.weakChecked} onCheck={(weakChecked) => set({ weakChecked })} />}
         </>
       )}
-      {meta.fact && selectedSource && (
-        // a birth or death keeps the source its GEDCOM citation named (no picker here)
+      {meta.fact && (selectedSource || sources.length > 0) && (
+        // a birth or death: its source (no picker here; the first citation's) and its citations
         <>
           <label style={labelStyle}>Source</label>
-          <div style={valueStyle}>{selectedSource.title}</div>
-          <CitationLine citation={descriptor.item?.citation} />
+          {selectedSource && <div style={valueStyle}>{selectedSource.title}</div>}
+          {sources.length > 0 && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
+            weak={isWeakFact({ sourceId: form.sourceId || form.citations[0]?.sourceId, citations: cleanCitations(form.citations) })} checked={!!form.weakChecked} onCheck={(weakChecked) => set({ weakChecked })} />}
         </>
       )}
       {kind === "media" && sources.length === 0 && (
@@ -431,10 +506,10 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       {VERIFIABLE.has(kind) && (
         <>
           <label style={labelStyle}>Verification</label>
-          <button onClick={() => set({ verified: !form.verified })} title="Only verified facts are written to standard GEDCOM export"
+          <button onClick={() => set({ verified: !form.verified })} title="You have checked this fact against its source. GEDCOM export writes verified facts, facts with confirmed records behind them, and facts on weak citations checked with no better source."
             style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer", background: "none", border: "none", padding: 0 }}>
             <span style={{ width: 16, height: 16, borderRadius: 3, border: `1.5px solid ${form.verified ? "#34635C" : C.rule}`, background: form.verified ? "#34635C" : "#fff", color: C.paperHi, font: "700 11px Archivo", display: "flex", alignItems: "center", justifyContent: "center" }}>{form.verified ? "✓" : ""}</span>
-            <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>Verified — include in GEDCOM export</span>
+            <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>Verified</span>
           </button>
         </>
       )}
