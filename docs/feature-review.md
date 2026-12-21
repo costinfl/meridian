@@ -1,6 +1,8 @@
 # Feature review, December 2026
 
-Are Meridian's features complete, do they fit together, and do they serve genealogical research? Reviewed on 2026-12-21 at `849810d` (after PR #56). Nothing has been built or removed: the last section lists the choices to make.
+Are Meridian's features complete, do they fit together, and do they serve genealogical research? Reviewed on 2026-12-21 at `849810d` (after PR #56). No code was changed by the review itself.
+
+**Decided 2026-12-21:** start with Round 1; the *Merge or drop* table is accepted as proposed.
 
 ## In short
 
