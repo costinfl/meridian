@@ -9,5 +9,6 @@
 | [Evidence layer: design](evidence-layer/evidence-model.md) | You are working on evidence features (the design contract) |
 | [Evidence layer: plan](evidence-layer/IMPLEMENTATION_PLAN.md) | You need the phases, tasks and invariants |
 | [Evidence layer: progress](evidence-layer/PROGRESS.md) | You need the current status, decisions and open questions |
+| [Feature review](feature-review.md) | You want to know what is missing, and what is proposed next |
 
 The project overview and quick start are in the [README](../README.md).
