@@ -506,10 +506,10 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       {VERIFIABLE.has(kind) && (
         <>
           <label style={labelStyle}>Verification</label>
-          <button onClick={() => set({ verified: !form.verified })} title="Only verified facts are written to standard GEDCOM export"
+          <button onClick={() => set({ verified: !form.verified })} title="You have checked this fact against its source. GEDCOM export writes verified facts, facts with confirmed records behind them, and facts on weak citations checked with no better source."
             style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer", background: "none", border: "none", padding: 0 }}>
             <span style={{ width: 16, height: 16, borderRadius: 3, border: `1.5px solid ${form.verified ? "#34635C" : C.rule}`, background: form.verified ? "#34635C" : "#fff", color: C.paperHi, font: "700 11px Archivo", display: "flex", alignItems: "center", justifyContent: "center" }}>{form.verified ? "✓" : ""}</span>
-            <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>Verified — include in GEDCOM export</span>
+            <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>Verified</span>
           </button>
         </>
       )}

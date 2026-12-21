@@ -1388,7 +1388,7 @@ export default function App() {
           </div>
 
           <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: C.inkSoft, marginTop: 12 }}>
-            Facts start unverified; mark an item Verified in its editor once you've sourced it. Only verified facts are written to standard GEDCOM export, and the weak facts you checked in To review (no better source). In research mode, drag across a lane to add roles, groups, brackets, or eras; click any item to edit.
+            Facts start unverified; mark an item Verified in its editor once you've sourced it. GEDCOM export writes verified facts, facts with confirmed records behind them, and facts on weak citations you checked (no better source). In research mode, drag across a lane to add roles, groups, brackets, or eras; click any item to edit.
           </div>
         </Modal>
       )}
