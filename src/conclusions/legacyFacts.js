@@ -28,6 +28,7 @@
 import { linkProjectSourceToLibrary } from "./linkLegacySource.js";
 import { addLink, linksOfPerson } from "./personaLinks.js";
 import { fuzzyDate } from "../evidence/domain/fuzzyDate.js";
+import { coupleRef, patchFact } from "../models/coupleFacts.js";
 import { factDateOf, formatFactDate, fuzzyOfFact, rangeEnd, formatRange } from "../models/factDate.js";
 
 export const FACT_KINDS = ["birth", "death", "event", "period", "group"];
@@ -45,7 +46,8 @@ function factsOf(person) {
     if (f && typeof f === "object" && (f.year != null || text(f.place).trim())) out.push({ kind, fact: f, key: `${person.id}#${kind}` });
   }
   for (const [kind, list] of [["event", person.events], ["period", person.periods], ["group", person.groups]]) {
-    for (const f of list ?? []) out.push({ kind, fact: f, key: `${person.id}#${kind}:${f.id ?? out.length}` });
+    // a couple's marriage or divorce is one fact on two timelines: one key, from either partner
+    for (const f of list ?? []) out.push({ kind, fact: f, key: coupleRef(f.id) ? f.id : `${person.id}#${kind}:${f.id ?? out.length}` });
   }
   return out;
 }
@@ -81,7 +83,8 @@ function specsOf(kind, f, key) {
   if (kind === "event") {
     const d = factDateOf(f);
     const date = d.month != null ? { month: d.month, ...(d.day != null ? { day: d.day } : {}), calendar: d.calendar } : {};
-    return [keyed(PROPERTY.event, text(f.label), { year: f.year ?? null, ...date, label: text(f.label), type: f.type ?? "note", note: text(f.note) })];
+    const label = f.familyId ? (f.type === "divorce" ? "Divorce" : "Marriage") : text(f.label);   // the same words from either partner
+    return [keyed(PROPERTY.event, label, { year: f.year ?? null, ...date, label, type: f.type ?? "note", note: text(f.note) })];
   }
   // a role or group: each end may have a day and month (reviewer decision, 2026-12-16); a year-only range keeps its
   // old text and value, so existing assertions are not superseded
@@ -104,7 +107,7 @@ export function dryRunLegacyConversion(project) {
   const sourceIds = new Set((project.sources ?? []).map((s) => s.id));
   const facts = Object.fromEntries(FACT_KINDS.map((k) => [k, { total: 0, alreadyConverted: 0, toConvert: 0, withSource: 0, withoutSource: 0, verified: 0, unverified: 0 }]));
   const anomalies = [];
-  const sourcesToLink = new Set();
+  const sourcesToLink = new Set(), couples = new Set();
   let personsToConvert = 0, verifiedToConfirm = 0, namesToCreate = 0, sexToCreate = 0, factAssertions = 0;
 
   for (const person of people) {
@@ -115,6 +118,7 @@ export function dryRunLegacyConversion(project) {
       if (person.sex === "M" || person.sex === "F") sexToCreate++;
     }
     for (const { kind, fact } of factsOf(person)) {
+      if (fact.familyId) { if (couples.has(fact.id)) continue; couples.add(fact.id); }   // counted once for the couple
       const row = facts[kind];
       if ((kind === "birth" || kind === "death") && fact.year != null && !validYear(fact.year)) anomalies.push({ personId: person.id, kind, message: `year ${fact.year} is not a usable year; kept as written` });
       row.total++;
@@ -260,31 +264,16 @@ export async function convertLegacyFacts({ library, loadBlob, saveBlob, project 
       if (text(person.name).trim()) await propose(keyed("x-legacy.name", text(person.name).trim(), { name: text(person.name).trim() }, `${person.id}#name`), legacyCite);
       if (person.sex === "M" || person.sex === "F") await propose(keyed("x-legacy.sex", person.sex, { sex: person.sex }, `${person.id}#sex`), legacyCite);
 
-      const patches = new Map(); // fact key -> { assertionIds, preferredAssertionId }
+      const patches = new Map(); // fact key -> { kind, factId, patch: { assertionIds, preferredAssertionId } }
       for (const { kind, fact, key } of factsOf(next.people.find((p) => p.id === person.id))) {
         if (isConverted(fact)) continue;
         const citation = await cite(fact);
         const ids = [];
         for (const spec of specsOf(kind, fact, key)) ids.push((await propose(spec, citation)).id);
-        if (ids.length) patches.set(key, { assertionIds: ids, preferredAssertionId: ids[0] });
+        if (ids.length) patches.set(key, { kind, factId: fact.id ?? null, patch: { assertionIds: ids, preferredAssertionId: ids[0] } });
       }
       if (patches.size) {
-        next = {
-          ...next,
-          people: next.people.map((p) => {
-            if (p.id !== person.id) return p;
-            const apply = (kind, f) => patches.get(kind === "birth" || kind === "death" ? `${p.id}#${kind}` : `${p.id}#${kind}:${f.id}`);
-            const patchOf = (kind, f) => { const x = apply(kind, f); return x ? { ...f, ...x } : f; };
-            return {
-              ...p,
-              birth: p.birth && typeof p.birth === "object" ? patchOf("birth", p.birth) : p.birth,
-              death: p.death && typeof p.death === "object" ? patchOf("death", p.death) : p.death,
-              events: (p.events ?? []).map((f) => patchOf("event", f)),
-              periods: (p.periods ?? []).map((f) => patchOf("period", f)),
-              groups: (p.groups ?? []).map((f) => patchOf("group", f)),
-            };
-          }),
-        };
+        for (const { kind, factId, patch } of patches.values()) next = patchFact(next, { personId: person.id, kind, factId }, (f) => ({ ...f, ...patch }));
       }
     }
     await library.runs.finishRun(run.id, "succeeded");
@@ -307,8 +296,8 @@ export async function activeAssertionsOf(library, fact) {
 }
 
 function verifiedFacts(project) {
-  const out = [];
-  for (const person of project.people ?? []) for (const { kind, fact, key } of factsOf(person)) if (fact.verified && fact.preferredAssertionId) out.push({ personId: person.id, kind, fact, key });
+  const out = [], seen = new Set();
+  for (const person of project.people ?? []) for (const { kind, fact, key } of factsOf(person)) if (fact.verified && fact.preferredAssertionId && !seen.has(key) && seen.add(key)) out.push({ personId: person.id, kind, fact, key });
   return out;
 }
 
@@ -379,7 +368,7 @@ export async function applyFactEdit({ library, kind, personId, before, after, de
   if (!before?.preferredAssertionId) return null;
   const active = await activeAssertionsOf(library, before);
   if (!active.length) return null;
-  const key = kind === "birth" || kind === "death" ? `${personId}#${kind}` : `${personId}#${kind}:${before.id}`;
+  const key = kind === "birth" || kind === "death" ? `${personId}#${kind}` : coupleRef(before.id) ? before.id : `${personId}#${kind}:${before.id}`;
   const ids = [...(before.assertionIds ?? [])];
   let preferred = before.preferredAssertionId;
   let runId = null;
@@ -395,7 +384,8 @@ export async function applyFactEdit({ library, kind, personId, before, after, de
   const manualCitation = (a) => (a.citation?.regionId ? { regionId: a.citation.regionId } : { sourceId: a.citation?.sourceId, pageLabel: a.citation?.pageLabel || "timeline" });
 
   for (const spec of specsOf(kind, after, key)) {
-    const cur = active.find(spec.matches);
+    // a couple's fact joined from two events: the assertion it came with has that event's key
+    const cur = active.find(spec.matches) ?? (coupleRef(before.id) ? active.find((a) => a.id === preferred && a.property === spec.property) : undefined);
     if (cur && sameContent(cur, spec)) continue;
     const input = {
       subjectType: "persona", subjectId: active[0].subjectId, property: spec.property, originalValue: spec.original,

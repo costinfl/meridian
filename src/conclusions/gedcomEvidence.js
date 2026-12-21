@@ -15,6 +15,7 @@
  */
 import { factEvidence } from "./factEvidence.js";
 import { currentLinks } from "./personaLinks.js";
+import { COUPLE_FACTS, coupleFactId, coupleFactOf } from "../models/families.js";
 import { HIDDEN_PROPERTIES, isWithdrawn } from "../evidence/withdrawal.js";
 import { snapshotReader } from "../evidence/snapshotReader.js";
 
@@ -79,12 +80,13 @@ export async function gedcomEvidence(lib, project) {
 
   // the facts and their confirmed values (a fact with confirmed evidence goes out even when not ticked Verified)
   const factCitations = {};
-  for (const p of project.people ?? []) {
-    const facts = [
+  const couples = (project.families ?? []).flatMap((f) => COUPLE_FACTS.filter((w) => coupleFactOf(f, w)).map((w) => [coupleFactId(f.id, w), f[w]]));   // once for both partners
+  for (const p of [...(project.people ?? []), null]) {
+    const facts = !p ? couples : [
       ...(p.birth?.year ? [[`${p.id}#birth`, p.birth]] : []),
       ...(p.death?.year ? [[`${p.id}#death`, p.death]] : []),
       ...(p.periods ?? []).map((f) => [`${p.id}#period:${f.id}`, f]),
-      ...(p.events ?? []).map((f) => [`${p.id}#event:${f.id}`, f]),
+      ...(p.events ?? []).filter((f) => !f.familyId).map((f) => [`${p.id}#event:${f.id}`, f]),
       ...(p.groups ?? []).map((f) => [`${p.id}#group:${f.id}`, f]),
     ];
     for (const [ref, fact] of facts) {
@@ -97,7 +99,7 @@ export async function gedcomEvidence(lib, project) {
         await noteSource(ev.source);
         const imageKey = await noteImage(ev.region, ev.record, ev.page, ev.copy, ev.source, ev.record?.kind ? `${ev.record.kind} record` : "");
         const who = ev.persona?.nameAsWritten ? `${ev.persona.nameAsWritten}: ` : "";
-        out.push({ sourceId: ev.source.id, page: pageText(ev.copy, ev.page), text: `${who}${a.originalValue ?? ""}`.trim(), pageId: ev.page?.id ?? null, recordId: ev.record?.id ?? null, imageKey });
+        out.push({ sourceId: ev.source.id, page: pageText(ev.copy, ev.page), pageOnly: pageText(null, ev.page), text: `${who}${a.originalValue ?? ""}`.trim(), pageId: ev.page?.id ?? null, recordId: ev.record?.id ?? null, imageKey });
       }
       if (out.length) factCitations[ref] = out;
     }
@@ -129,7 +131,7 @@ export async function gedcomEvidence(lib, project) {
     personsOfRecord.get(record.id).add(l.personId);
     (linkedRecords[l.personId] ??= []).push({
       recordId: record.id, kind, kindLabel: KIND_LABEL[kind] ?? kind, event: ev, years, place,
-      citation: { sourceId: source.id, page: pageText(copy, page), text: [`${persona.nameAsWritten}, ${persona.role}`, [kind, when].filter(Boolean).join(" "), place].filter(Boolean).join(" · "), pageId: page?.id ?? null, recordId: record.id, imageKey },
+      citation: { sourceId: source.id, page: pageText(copy, page), pageOnly: pageText(null, page), text: [`${persona.nameAsWritten}, ${persona.role}`, [kind, when].filter(Boolean).join(" "), place].filter(Boolean).join(" · "), pageId: page?.id ?? null, recordId: record.id, imageKey },
     });
   }
   // who else of the tree is linked to the same record (a marriage goes on the couple's family)

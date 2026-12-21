@@ -6,6 +6,9 @@
  * The offer itself is pure: recordFactOffer in personRecords.js.
  */
 import { attachToProject } from "./factEvidence.js";
+import { factRefOf } from "./attachedEvidence.js";
+import { coupleFactId } from "../models/families.js";
+import { setCoupleFact, removeFact } from "../models/coupleFacts.js";
 import { createEvent } from "../models/project.js";
 
 // a record's day and month on a timeline fact (only the parts known)
@@ -13,9 +16,14 @@ export const dateFields = (d) => (d?.month ? { month: d.month, ...(d.day ? { day
 
 /**
  * Pure: the project with the fact put on the person: birth or death filled (year, day and month, place, fromRecordId),
- * or a new event. Returns { project, factId } (factId: the new event's id, null for birth and death).
+ * or a new event; with `familyId`, the couple's marriage or divorce. Returns { project, factId } (factId: the new event's id, null for birth and death).
  */
-export function putRecordFact(project, { personId, factKind, year, date = null, place = "", label = "", kind = "note", recordId, factId: givenId = null }) {
+export function putRecordFact(project, { personId, factKind, year, date = null, place = "", label = "", kind = "note", recordId, factId: givenId = null, familyId = null }) {
+  // a marriage of two spouses of the tree goes on the couple, so it is on both timelines (feature review, round 1)
+  if (familyId) {
+    const fact = { year, ...dateFields(date), ...(place ? { place } : {}), note: "", color: null, sourceId: null, verified: false, fromRecordId: recordId };
+    return { project: setCoupleFact(project, familyId, kind, fact), factId: coupleFactId(familyId, kind) };
+  }
   let factId = null;
   const people = project.people.map((p) => {
     if (p.id !== personId) return p;
@@ -50,15 +58,12 @@ export function applyRecordFact(project, { personId, recordId, offer, factId = n
  * add wrote for it go too. Other changes made since are kept. The record's values stay confirmed.
  */
 export function undoRecordFact(project, { personId, factKind, factId = null, before = null, assertionIds = [] }) {
-  const ref = factKind === "birth" || factKind === "death" ? `${personId}#${factKind}` : `${personId}#event:${factId}`;
+  const ref = factRefOf(personId, factKind, factId);
   const ids = new Set(assertionIds);
-  const people = project.people.map((p) => {
-    if (p.id !== personId) return p;
-    if (factKind === "event") return { ...p, events: (p.events ?? []).filter((e) => e.id !== factId) };
-    return { ...p, [factKind]: before ?? undefined };
-  });
+  const next = factKind === "event" ? removeFact(project, { personId, arrayKey: "events", factId })
+    : { ...project, people: project.people.map((p) => (p.id === personId ? { ...p, [factKind]: before ?? undefined } : p)) };
   const conclusionEvidence = (project.conclusionEvidence ?? []).filter((e) => !(e.conclusion?.kind === "fact" && e.conclusion.id === ref && ids.has(e.assertionId)));
-  return { ...project, people, conclusionEvidence };
+  return { ...next, conclusionEvidence };
 }
 
 /** USER ACTION: add the offered fact (recordFactOffer) from the record to the person, its date and place attached. */

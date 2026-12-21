@@ -60,7 +60,7 @@ export function dedupeSources(parsed, existing = []) {
   const to = (id) => remap.get(id) ?? id;
   const fix = (f) => (f?.sourceId || f?.citations ? { ...f, sourceId: f.sourceId ? to(f.sourceId) : f.sourceId, ...(f.citations ? { citations: f.citations.map((c) => ({ ...c, sourceId: to(c.sourceId) })) } : {}) } : f);
   const people = parsed.people.map((p) => ({ ...p, birth: fix(p.birth), death: fix(p.death), events: p.events.map(fix), periods: p.periods.map(fix), groups: p.groups.map(fix) }));
-  const families = (parsed.families ?? []).map((f) => (f.marriage ? { ...f, marriage: fix(f.marriage) } : f));
+  const families = (parsed.families ?? []).map((f) => (f.marriage || f.divorce ? { ...f, marriage: fix(f.marriage), ...(f.divorce ? { divorce: fix(f.divorce) } : {}) } : f));
   return { parsed: { ...parsed, people, families, sources: newSources }, newSources };
 }
 
@@ -80,10 +80,10 @@ export function leftOutLine(skipped) {
   return parts.length ? `Left out: ${parts.join(", ")}.` : "";
 }
 
-/** Every fact of the parsed people, and the families' marriages, for walking their citations. */
+/** Every fact of the parsed people, and the families' marriages and divorces, for walking their citations. */
 export const factsOf = (parsed) => [
   ...(parsed.people ?? []).flatMap((p) => [p.birth, p.death, ...(p.events ?? []), ...(p.periods ?? []), ...(p.groups ?? [])]),
-  ...(parsed.families ?? []).map((f) => f.marriage),
+  ...(parsed.families ?? []).flatMap((f) => [f.marriage, f.divorce]),
 ].filter(Boolean);
 
 /** A media path as a GEDZIP holds it: "./media/a%20b.jpg" and "media\\a b.jpg" are "media/a b.jpg". */

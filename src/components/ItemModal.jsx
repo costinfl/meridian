@@ -249,6 +249,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
   const [form, setForm] = useState(() => initForm(descriptor.kind, descriptor.scopes?.length && !descriptor.item?.chip ? { ...descriptor.item, chip: descriptor.scopes[0].value } : descriptor.item));
 
   const meta = KIND_META[kind];
+  const couple = descriptor.couple ?? null;   // { which, names, isNew }: the couple's marriage or divorce, stored once for both
   const mode = descriptor.mode; // 'create' | 'edit' | 'view'
   const kindOptions = descriptor.laneIsPerson ? PERSON_KINDS : CONTEXT_KINDS;
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -267,7 +268,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     // a date with an optional day and month, in the calendar it was written in
     let date = null;
     if (DATED.has(kind)) {
-      if (meta2.fact && !String(form.year).trim()) date = { year: null, qualifier: undefined, yearTo: undefined }; // a birth or death may have no year yet
+      if (couple && !String(form.year).trim()) date = { year: null, month: undefined, day: undefined, calendar: undefined, qualifier: undefined, yearTo: undefined }; // shown in the family panel only
+      else if (meta2.fact && !String(form.year).trim()) date = { year: null, qualifier: undefined, yearTo: undefined }; // a birth or death may have no year yet
       else {
         const c = checkFactDate({ year: form.year, month: form.month, day: form.day, calendar: form.calendar || null, qualifier: form.qualifier || null, yearTo: form.yearTo });
         if (!c.ok) { setDateError(c.error); return; }
@@ -295,7 +297,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     if (meta2.point) {
       if (date) Object.assign(values, date);
       else values.year = num(form.year);
-      if (values.year == null) return;
+      if (values.year == null && !couple) return;
       if (kind === "media" && !values.sourceId) return;
     } else if (DATED_RANGE.has(kind)) {
       // each end may have a day and month, in its own calendar (reviewer decision, 2026-12-16)
@@ -314,7 +316,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
   };
 
   // evidence = { onAttach(assertionId), onDetach?, detachableFor?, detachedFor?, defaultQuery } when the evidence layer is on; facts only, not while creating
-  const evidenceBlock = evidence && VERIFIABLE.has(kind) && mode !== "create" && descriptor.item ? (
+  const evidenceBlock = evidence && VERIFIABLE.has(kind) && mode !== "create" && descriptor.item && !couple?.isNew ? (
     <Suspense fallback={null}>
       <FactEvidence storage={storage} fact={descriptor.item} defaultQuery={evidence.defaultQuery} autoSearch={!!evidence.autoSearch}
         onUseDate={mode === "edit" && DATED.has(kind) ? (d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: factDateFields(d) }) : null}
@@ -334,7 +336,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     </span>
   );
 
-  const title = mode === "view" ? (form.title || meta.label) : mode === "edit" ? `Edit ${meta.label.toLowerCase()}` : "New timeline item";
+  const title = couple ? `${couple.which === "divorce" ? "Divorce" : "Marriage"} of ${couple.names}` : mode === "view" ? (form.title || meta.label) : mode === "edit" ? `Edit ${meta.label.toLowerCase()}` : "New timeline item";
 
   /* ---- read-only detail view ---- */
   if (mode === "view") {
@@ -386,8 +388,9 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         </>
       )}
 
-      <label style={labelStyle}>{meta.fact ? "Place" : meta.titleField === "title" ? "Title" : "Label"}{kind === "media" ? " (optional)" : ""}</label>
-      <input autoFocus value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder={meta.fact ? "Place" : meta.label} style={fieldStyle} />
+      {couple && <div data-testid="couple-note" style={{ font: "500 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.45 }}>One entry for the couple: a change here shows on both timelines.</div>}
+      {!couple && <><label style={labelStyle}>{meta.fact ? "Place" : meta.titleField === "title" ? "Title" : "Label"}{kind === "media" ? " (optional)" : ""}</label>
+      <input autoFocus value={form.title} onChange={(e) => set({ title: e.target.value })} placeholder={meta.fact ? "Place" : meta.label} style={fieldStyle} /></>}
 
       {meta.context && descriptor.scopes?.length > 0 && (
         <>
@@ -410,7 +413,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         <>
           {DATED.has(kind) ? (
             <DateRow value={{ year: form.year, month: form.month, day: form.day, calendar: form.calendar, qualifier: form.qualifier, yearTo: form.yearTo }} onChange={set} yearPlaceholder="1893" qualified
-              hint={dateError ? null : "Day and month are optional; the timeline places the fact by its year."} />
+              hint={dateError ? null : couple ? "Without a year it shows in the family panel only." : "Day and month are optional; the timeline places the fact by its year."} />
           ) : (
             <div>
               <label style={labelStyle}>Year</label>
@@ -443,7 +446,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         </div>
       )}
 
-      {meta.hasType && (
+      {meta.hasType && !couple && (
         <>
           <label style={labelStyle}>Marker type</label>
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
@@ -518,8 +521,8 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
 
       <div style={{ display: "flex", gap: 8, justifyContent: "space-between", marginTop: 14 }}>
         <div>
-          {mode === "edit" && !meta.fact && (
-            <button style={{ ...btnStyle(false), color: C.focus, borderColor: hexA(C.focus, 0.5) }} onClick={() => onDelete({ kind, id: descriptor.id, laneId: descriptor.laneId })}>Delete</button>
+          {mode === "edit" && !meta.fact && !couple?.isNew && (
+            <button style={{ ...btnStyle(false), color: C.focus, borderColor: hexA(C.focus, 0.5) }} title={couple ? "It goes from both timelines" : undefined} onClick={() => { if (!couple || window.confirm(`Delete the ${couple.which} of ${couple.names}? It goes from both timelines.`)) onDelete({ kind, id: descriptor.id, laneId: descriptor.laneId }); }}>Delete</button>
           )}
         </div>
         <div style={{ display: "flex", gap: 8 }}>

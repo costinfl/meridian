@@ -3,7 +3,7 @@
  * Families stay the source of truth (setParents / addPartners / removePartners in families.js); the legacy fields on
  * people are derived from them. Pure functions on the project object.
  */
-import { setParents, addPartners, removePartners } from "./families.js";
+import { setParents, addPartners, removePartners, derivePeopleFromFamilies } from "./families.js";
 
 const byIdOf = (project) => Object.fromEntries((project.people ?? []).map((p) => [p.id, p]));
 
@@ -15,8 +15,10 @@ export function createPerson(project, { name, sex = "U" } = {}) {
   return { project: { ...project, people: [...(project.people ?? []), person] }, person };
 }
 
-export function updatePersonBasics(project, personId, { name, sex }) {
-  return { ...project, people: (project.people ?? []).map((p) => (p.id !== personId ? p : { ...p, ...(name != null ? { name: String(name).trim() || p.name } : {}), ...(sex ? { sex } : {}) })) };
+// `living` ("yes" | "no" | null for automatic) is what the researcher says about it (models/living.js)
+export function updatePersonBasics(project, personId, { name, sex, living }) {
+  const people = (project.people ?? []).map((p) => (p.id !== personId ? p : { ...p, ...(name != null ? { name: String(name).trim() || p.name } : {}), ...(sex ? { sex } : {}), ...(living !== undefined ? { living: living || undefined } : {}) }));
+  return { ...project, people: derivePeopleFromFamilies(people, project.families ?? []) };   // their name is in the spouse's "Marries …"
 }
 
 /** True when `ancestorId` is `personId` or one of their descendants would become their ancestor (a loop). */

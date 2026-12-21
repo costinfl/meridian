@@ -6,19 +6,12 @@
 
 import { markWithdrawn, markRestored, withdrawalOf, noteLinks, linkNote, unlinkNote, recordLabel, scanLinks, linkIndexEntry, unlinkIndexEntry } from "../evidence/index.js";
 import { currentLinks, currentLinkFor, decideLink, reopenLink } from "./personaLinks.js";
-import { ARRAY_OF, detachFromProject, detachableIds, factOf, factRefOf, isEntryOf } from "./attachedEvidence.js";
+import { ARRAY_OF, detachFromProject, detachableIds, factOf, factRefOf, isEntryOf, factOfRef } from "./attachedEvidence.js";
 import { attachToProject } from "./factEvidence.js";
 import { displayName } from "../models/project.js";
 
 const RATIONALE = "Record withdrawn";
 const RESTORED = "Record restored";
-
-/** "<personId>#birth" / "<personId>#event:<factId>" → { personId, kind, factId }. */
-function parseRef(ref) {
-  const [personId, rest] = String(ref).split("#");
-  const [kind, factId = null] = (rest ?? "").split(":");
-  return { personId, kind, factId };
-}
 
 function factLabel(project, { personId, kind, factId }) {
   const { person, fact } = factOf(project, personId, kind, factId);
@@ -55,7 +48,7 @@ export async function withdrawalEffects({ library, project = null, recordId }) {
     const byFact = new Map();
     for (const e of project.conclusionEvidence ?? []) {
       if (e.conclusion?.kind !== "fact" || e.detachedAt || !ids.has(e.assertionId)) continue;
-      const ref = parseRef(e.conclusion.id);
+      const ref = factOfRef(project, e.conclusion.id);
       const can = new Set(detachableIds(project, ref.personId, ref.kind, ref.factId));
       if (!can.has(e.assertionId)) continue;
       const key = e.conclusion.id;

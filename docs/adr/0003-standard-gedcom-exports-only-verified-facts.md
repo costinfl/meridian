@@ -38,3 +38,11 @@ every imported item lands **unverified** — the importer cannot vouch for prove
   unverified by design. This surprised users at first (see ADR-0004).
 - The model carries a new invariant the UI must expose: a way to view and toggle
   `verified` on each item.
+
+## Notes
+
+- **2026-12-21:** a source is written whenever an exported fact cites it, whether or not the source itself is
+  marked `verified`. A verified fact without its unverified source looked unsourced in other programs, which works
+  against the purpose of this decision. The mark on a source stays as the researcher's own. Facts are still gated:
+  they go out when verified, when a confirmed record stands behind them, or when their weak citations were checked.
+  `MARR` and `DIV` follow the same rule. Living people's facts are left out by default, verified or not.

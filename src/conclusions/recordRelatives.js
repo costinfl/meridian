@@ -103,6 +103,13 @@ function projectIndex(project) {
   return x;
 }
 
+/** The other spouse of a marriage or divorce record, when their record person is accepted as a spouse of `personId` in the tree. */
+export function spouseInRecord(idx, project, { personId, recordId }) {
+  const { people, acceptedOf } = projectIndex(project);
+  const spouses = people.get(personId)?.spouseIds ?? [];
+  return (idx.personasOf.get(recordId) ?? []).map((p) => acceptedOf.get(p.id)?.personId).find((id) => id && spouses.includes(id)) ?? null;
+}
+
 export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
   const out = { offers: [], present: [], notes: [] };
   const record = idx.records.get(recordId);

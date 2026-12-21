@@ -91,7 +91,7 @@ describe("GEDCOM import keeps families (Phase 8 review)", () => {
     expect(people).toHaveLength(9);
     expect(families).toHaveLength(3);
     const f1 = families.find((f) => f.partner1Id === id("I1"));
-    expect(f1).toMatchObject({ partner2Id: id("I2"), marriage: { date: "4 JUN 1843", placeText: "Craiova" }, status: "accepted", rationale: "Imported from GEDCOM" });
+    expect(f1).toMatchObject({ partner2Id: id("I2"), marriage: { year: 1843, month: 6, day: 4, place: "Craiova" }, status: "accepted", rationale: "Imported from GEDCOM" });
     expect(f1.children.map((c) => c.personId)).toEqual([id("I3"), id("I5")]);
     const by = Object.fromEntries(people.map((p) => [p.id, p]));
     expect(by[id("I3")]).toMatchObject({ fatherId: id("I1"), motherId: id("I2") });

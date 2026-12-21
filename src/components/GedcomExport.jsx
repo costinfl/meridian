@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { checkedWeakUnverified } from "../conclusions/weakCitations.js";
 import { C, btnStyle } from "../theme.js";
 import { gedcomPackage } from "../gedcomZip.js";
+import { withholdLiving } from "../gedcomLiving.js";
+import { livingPeople } from "../models/living.js";
+import { displayName } from "../models/project.js";
 
 // Export GEDCOM with sources (2026-12-19): the version (5.5.1 or 7.0), the records' images in a zip, and what goes out.
 // An image is the record's box cut from its page; the citation's PAGE names the whole page (PR #52 review, b).
@@ -81,8 +84,8 @@ async function turned(img, rotation) {
  * The dialog. `loadEvidence()` gives the evidence of the export (gedcomEvidence) or null without the evidence layer;
  * `loadImage(page)` a page's image; `onDownload(blob, fileName)` saves the file.
  */
-export default function GedcomExport({ people, sources, baseName, loadEvidence, loadImage, onDownload, onDone, onClose }) {
-  const [evidence, setEvidence] = useState(undefined);   // undefined: reading; null: no evidence layer
+export default function GedcomExport({ people: allPeople, families: allFamilies = [], toJoin = 0, onNotLiving = null, sources, baseName, loadEvidence, loadImage, onDownload, onDone, onClose }) {
+  const [allEvidence, setEvidence] = useState(undefined);   // undefined: reading; null: no evidence layer
   const [version, setVersion] = useState("5.5.1");
   const [withImages, setWithImages] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -93,6 +96,12 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // who may be alive, and what the file says about them
+  const [mode, setMode] = useState("living");
+  const living = useMemo(() => livingPeople(allPeople), [allPeople]);
+  const { people, families, evidence } = useMemo(() => withholdLiving({ people: allPeople, families: allFamilies, evidence: allEvidence }, living.map((p) => p.id), mode), [allPeople, allFamilies, allEvidence, living, mode]);
+  const withheld = living.length && mode !== "full" ? `${plural(living.length, "living person", "living people")} ${mode === "omit" ? "left out" : "as “Living”"}` : "";
+
   const facts = Object.keys(evidence?.factCitations ?? {}).length;
   const records = Object.values(evidence?.linkedRecords ?? {}).reduce((n, l) => n + l.length, 0);
   const pages = evidence?.images?.length ?? 0;
@@ -102,15 +111,15 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
   const go = async () => {
     setBusy(true); setError("");
     try {
-      const out = await gedcomPackage({ people, sources, version, evidence, withImages: images, loadImage, baseName });
+      const out = await gedcomPackage({ people, families, sources, version, evidence, withImages: images, loadImage, baseName });
       onDownload(out.bytes ? new Blob([out.bytes], { type: out.mimeType }) : new Blob([out.text], { type: out.mimeType }), out.fileName);
-      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${checkedLine ? `; ${checkedLine}` : ""}`);
+      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${checkedLine ? `; ${checkedLine}` : ""}${withheld ? `; ${withheld}` : ""}`);
     } catch (e) { setError(`Export failed: ${e.message}`); setBusy(false); }
   };
 
   return (
     <div role="dialog" aria-label="Export GEDCOM" data-testid="gedcom-export" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.25)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4, padding: 16, width: "min(440px, calc(100vw - 32px))" }}>
+      <div style={{ background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4, padding: 16, maxHeight: "calc(100vh - 32px)", overflowY: "auto", boxSizing: "border-box", width: "min(480px, calc(100vw - 32px))" }}>
         <div style={{ font: "700 14px Archivo, sans-serif", color: C.ink, marginBottom: 6 }}>Export GEDCOM</div>
         <div style={small}>Verified facts of your tree, facts with confirmed records behind them, and facts on weak citations you checked (no better source), for other genealogy programs. With the evidence layer, each fact cites the records it was read from, and the records you accepted in Matches are cited too (confirmed values and accepted links only).</div>
         <fieldset style={{ border: "none", padding: 0, margin: "10px 0" }}>
@@ -124,6 +133,20 @@ export default function GedcomExport({ people, sources, baseName, loadEvidence, 
         <div data-testid="gedcom-counts" style={{ ...small, color: C.ink, margin: "8px 0" }}>
           {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "record image")}${checkedLine ? ` · ${checkedLine}` : ""}`}
         </div>
+        {living.length > 0 && (
+          <fieldset data-testid="gedcom-living" style={{ border: `1px solid ${C.rule}`, borderRadius: 3, padding: "6px 10px", margin: "8px 0" }}>
+            <legend style={{ ...small, color: C.ink, fontWeight: 700 }}>{plural(living.length, "living person", "living people")}</legend>
+            {[["living", "As “Living”: only their place in the family"], ["omit", "Leave out"], ["full", "In full"]].map(([m, words]) => (
+              <label key={m} style={{ ...small, display: "block" }}><input type="radio" name="gedliving" checked={mode === m} onChange={() => setMode(m)} /> {words}</label>
+            ))}
+            <div style={{ maxHeight: 110, overflowY: "auto", margin: "4px 0" }}>
+              {living.map((p) => <div key={p.id} style={{ ...small, color: C.ink }}>{displayName(p)}{p.birth?.year ? ` (b. ${p.birth.year})` : ""}{" "}
+                {onNotLiving && <button style={{ ...small, background: "none", border: "none", padding: 0, textDecoration: "underline", cursor: "pointer" }} aria-label={`${displayName(p)} is not living`} onClick={() => onNotLiving(p.id)}>not living</button>}</div>)}
+            </div>
+            <div style={small}>{mode === "full" ? "Everything about them is written." : "Their marriages are left out too, and the words and images of records they are in. Names typed in other people's notes, labels, sources or citations are not searched: check those yourself."}</div>
+          </fieldset>
+        )}
+        {toJoin > 0 && <div data-testid="gedcom-to-join" style={small}>{plural(toJoin, "couple has", "couples have")} a marriage or divorce as separate events; those are written as events, not as MARR or DIV. Join them in the family panel (click a person's name).</div>}
         {error && <div role="alert" style={{ ...small, color: C.accent ?? C.ink }}>{error}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
           <button style={btnStyle(false)} onClick={onClose}>Cancel</button>

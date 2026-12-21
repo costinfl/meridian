@@ -101,7 +101,7 @@ const KIND_WORDS = { event: "event", period: "role", group: "group", annotation:
  */
 export function projectPassages(project) {
   const out = [];
-  const factOwner = new Map();
+  const factOwner = new Map(), couples = new Set();
   for (const p of project?.people ?? []) {
     const facts = [
       ...["birth", "death"].map((k) => (p[k] ? { kind: k, item: p[k], label: `${k === "birth" ? "Birth" : "Death"} of ${p.name}` } : null)).filter(Boolean),
@@ -112,6 +112,7 @@ export function projectPassages(project) {
     for (const f of facts) {
       if (f.item.id) factOwner.set(f.item.id, { person: p, fact: f });
       if (!String(f.item.note ?? "").trim()) continue;
+      if (f.item.familyId) { if (couples.has(f.item.id)) continue; couples.add(f.item.id); }   // a couple's marriage: once
       const year = f.item.year ?? f.item.start ?? null;
       chunkText([`${p.name}: ${f.label ?? ""}`, f.item.place, f.item.note].filter(Boolean).join(". ")).forEach((text, i) => add(out, {
         id: `n:${f.kind}:${p.id}:${f.item.id ?? f.kind}:${i}`, kind: "note", noteKind: f.kind, label: `${p.name} · ${f.label || KIND_WORDS[f.kind]}`, year, text,
