@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Review of round 2's first PR (#60). Then the 3D family tree (brought forward from round 3), then the person page, each with its own plan.
-- **Last updated:** 2026-12-22 (parents by birth and adoptive parents)
+- **Next action:** Review of the 3D family tree. Then the person page, with its own plan; the tree's *Open family* then opens it.
+- **Last updated:** 2026-12-22 (the family tree in 3D)
 
 ## Phase overview
 
@@ -412,6 +412,12 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### The family tree in 3D report (feature review, round 2, second PR)
+- **Built:** the Tree page (`#tree`): `src/tree/` and `components/TreePage.jsx`. Bark, leaves, ground and medallions are made in the browser; nothing is downloaded but the library (`three` 0.187.0, MIT, 0.188.0 being a day old). Read-only (I6 untouched); `tree` may import `graph` and `models` (I5).
+- **Choices made on the way:** boughs without people fill the crown of a small family; leaves and people between the viewer and the person chosen step aside; a slow machine first gets fewer pixels, then fewer leaves, then nothing stirs; a medallion never gets smaller than 11 pixels in radius.
+- **Real-browser check** (Chromium, software drawing): open, select by click, turn, zoom, find, family panel over the tree, grow from somebody else and back, reload, Back, focus on the timeline; pinch and one finger at phone size; opened and left ten times with steady memory; 300 people looked at outside the app. No page errors besides Wikidata, which the test network blocks. Smoothness on a real graphics card was not measured.
+- **Tests:** 1099 (new: `familyTree`, 18; `treePage`, 6). No existing test changed.
 
 ### Parents by birth and adoptive parents report (feature review, round 2, first PR)
 - **Built:** both sets in `src/models/families.js` (`parentSlots`, `setParentSlots`, `parentSetsOf` / `restoreParentSets` for an exact Undo) and `personEdit.js`; `parentLinks` in `src/graph/kinship.js`, used by the names, Check the tree, living, deletion, matching, record offers and GEDCOM; two groups in the family panel. GEDCOM: both families written with `PEDI birth` / `PEDI adopted` (or `ADOP` by one parent), both read; unmarked second families counted.
@@ -1503,3 +1509,4 @@ Template for each phase:
 | 2026-12-22 | Round 1, second PR | see git log | PR #58 merged and deployed. Check the tree, dialogs, people search, sources edited, backup reminder, Legacy facts moved, Notable people dropped (1043 tests). |
 | 2026-12-22 | PR #59 answers | see git log | Adopted children: marked per parent, on the timeline, in matching and GEDCOM (1055 tests). |
 | 2026-12-22 | Round 2, first PR | see git log | PR #59 merged and deployed. Parents by birth and adoptive parents of one child (1075 tests). |
+| 2026-12-22 | Round 2, second PR | see git log | PR #60 merged and deployed. The family tree in 3D (1099 tests). |

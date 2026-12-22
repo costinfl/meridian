@@ -84,6 +84,21 @@ Zoom and position are remembered per project.
 - **Parents by birth and adoptive parents.** A child can have both. Once a parent is marked *adoptive*, the family panel shows **Parents by birth** and **Adoptive parents**, each with a father and a mother; for a child whose parents by birth are entered, **Add adoptive parents…** opens the second group. When a step-parent adopts, the other parent stays in both as the parent by birth. Relatives of both families have names, and those through the adoption say so (*grandparent, by adoption*); somebody related both ways has the relation by birth. A baptism offers the parents by birth even when the adoptive ones are there, and an adoption record offers the adoptive ones. A child has one set of each kind: note a second adoption in the text of the first. When a GEDCOM file gives a child two families and marks neither as adoptive, the first is used and the import message says so.
 - **+ relative** also has **Add new person**: type a name; the person is added to the board and their family opens.
 
+## The family tree in 3D
+
+**Tree** in the toolbar opens the family of the focus person as a large tree that you can turn all the way round.
+
+![The family tree](images/tree.jpg)
+
+- **Who is where.** The focus person sits at the foot of the trunk. Their **ancestors are the roots**, their **descendants the branches**; brothers and sisters are small stems beside the trunk, and spouses sit beside their partners. The colour of a ring is the family line. Parents and children by adoption are joined by lighter wood wound with a ribbon. A thin green vine joins two parents, or people related a second way (cousins who married).
+- **Moving around.** With the mouse: drag to turn, scroll to zoom, right-drag to move. On a phone or tablet: one finger turns, two fingers zoom and move. With the keyboard: the arrows turn, Shift with the arrows moves, **+** and **−** zoom, Home shows everything. **Whole tree** steps back again.
+- **Select somebody** by clicking them, or type a name or year in **Find**. Their line to the focus person lights up, and a card shows their dates and places, how they are related, and how many children and facts they have. From there: **Open family**; **Grow the tree from here**, which makes a tree around them (**Back to …** returns; the timeline does not change); **Focus on the timeline**, which makes them the focus person and goes there.
+- **Not on this tree:** uncles, cousins and in-laws' families are not drawn. Find them by name, then **Grow the tree from here**.
+- **Large families:** the 300 people nearest to the focus person are drawn. A small number such as **+4** on somebody says how many relatives are left out there; select them, then **Show 4 more relatives**.
+- **As a list** shows the same people by generation, with the same buttons. A browser that cannot draw in 3D shows the list at once. If your device is set to reduce motion, nothing moves by itself.
+
+The page only shows the project: nothing in it is changed there, unless you change it in the family panel. The tree is drawn on your own device.
+
 ## Reading a lane
 
 | Mark | Meaning |
