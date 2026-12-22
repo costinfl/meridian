@@ -1,6 +1,8 @@
 import React, { useState, useRef } from "react";
 import { C, btnStyle, hexA, SOURCE_TYPES, SOURCE_TYPE_LABELS, SOURCE_TYPE_ACCEPT } from "../theme.js";
 import { createSource, displayName } from "../models/project.js";
+import { Modal, useEscape } from "./Modal.jsx";
+import PeoplePicker from "./PeoplePicker.jsx";
 
 const FILTER_TABS = ["all", ...SOURCE_TYPES];
 
@@ -26,21 +28,29 @@ function TypeBadge({ type }) {
   );
 }
 
-function AddSourceModal({ people, storage, onSave, onClose }) {
-  const [type, setType] = useState("text");
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState("");
-  const [repository, setRepository] = useState("");
-  const [description, setDescription] = useState("");
-  const [citation, setCitation] = useState("");
-  const [verified, setVerified] = useState(false);
-  const [url, setUrl] = useState("");
-  const [text, setText] = useState("");
+const FILE_TYPES = ["image", "document", "audio", "video"];
+
+/** The form of a source, new or (with `source`) an existing one. */
+function SourceForm({ source = null, people, storage, onSave, onClose }) {
+  const [type, setType] = useState(source?.type ?? "text");
+  const [title, setTitle] = useState(source?.title ?? "");
+  const [date, setDate] = useState(source?.date ?? "");
+  const [repository, setRepository] = useState(source?.repository ?? "");
+  const [description, setDescription] = useState(source?.description ?? "");
+  const [citation, setCitation] = useState(source?.citation ?? "");
+  const [verified, setVerified] = useState(!!source?.verified);
+  const [url, setUrl] = useState(source?.url ?? "");
+  const [text, setText] = useState(source?.text ?? "");
   const [file, setFile] = useState(null);
-  const [linkedPersonIds, setLinkedPersonIds] = useState([]);
-  const [yearStart, setYearStart] = useState("");
-  const [yearEnd, setYearEnd] = useState("");
+  const [linkedPersonIds, setLinkedPersonIds] = useState(source?.linkedPersonIds ?? []);
+  const [yearStart, setYearStart] = useState(String(source?.linkedYearRange?.[0] ?? ""));
+  const [yearEnd, setYearEnd] = useState(String(source?.linkedYearRange?.[1] ?? ""));
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const now = JSON.stringify([type, title, date, repository, description, citation, verified, url, text, linkedPersonIds, yearStart, yearEnd]);
+  const first = useRef(now);
+  // a source with a file stays a kind that has one
+  const types = source?.blobKey ? FILE_TYPES : SOURCE_TYPES;
   const fileRef = useRef(null);
 
   const togglePerson = (id) =>
@@ -48,13 +58,15 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
 
   const handleSave = async () => {
     if (!title.trim()) return;
-    setSaving(true);
+    setSaving(true); setError("");
     try {
       let blobKey = null;
       let fileName = null;
       let mimeType = null;
 
-      if (file && ["image", "document", "audio", "video"].includes(type)) {
+      // a replaced file stays stored: the evidence library or another project may use it (I1)
+      const newFile = file && FILE_TYPES.includes(type);
+      if (newFile) {
         blobKey = `blob_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
         fileName = file.name;
         mimeType = file.type;
@@ -66,25 +78,17 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
         ? [Math.min(ys, ye), Math.max(ys, ye)]
         : null;
 
-      onSave(createSource({
-        title: title.trim(),
-        type,
-        date: date.trim(),
-        repository: repository.trim(),
-        description: description.trim(),
-        citation: citation.trim(),
-        verified,
-        url: type === "url" ? url.trim() || null : null,
-        text: type === "text" ? text.trim() || null : null,
-        blobKey,
-        fileName,
-        mimeType,
-        linkedPersonIds,
-        linkedYearRange,
-      }));
+      const words = { title: title.trim(), type, date: date.trim(), repository: repository.trim(), description: description.trim(), citation: citation.trim(), verified, linkedPersonIds, linkedYearRange };
+      if (source) onSave({
+        ...words,
+        ...(type === "url" ? { url: url.trim() || null } : {}), ...(type === "text" ? { text: text.trim() || null } : {}),   // what the form does not show stays
+        ...(newFile ? { blobKey, fileName, mimeType, fileMissing: false } : {}),
+      });
+      else onSave(createSource({ ...words, url: type === "url" ? url.trim() || null : null, text: type === "text" ? text.trim() || null : null, blobKey, fileName, mimeType }));
       onClose();
     } catch (err) {
       console.error("Meridian: failed to save source", err);
+      setError(`Not saved: ${err.message}`);
       setSaving(false);
     }
   };
@@ -98,21 +102,17 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
   const labelStyle = { font: "600 10px Archivo, sans-serif", color: C.inkSoft, letterSpacing: ".08em", textTransform: "uppercase", display: "block", marginBottom: 3, marginTop: 10 };
 
   return (
-    <div
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-      style={{ position: "fixed", inset: 0, background: "rgba(25,32,28,.5)", zIndex: 200, display: "flex", alignItems: "center", justifyContent: "center" }}
-    >
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        style={{ background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4, padding: 18, width: 460, maxWidth: "94vw", maxHeight: "90vh", display: "flex", flexDirection: "column", boxShadow: "0 12px 40px rgba(20,28,24,.35)" }}
-      >
-        <div style={{ font: "700 15px Fraunces, Georgia, serif", color: C.ink, marginBottom: 12, flexShrink: 0 }}>Add source</div>
-
-        <div style={{ overflowY: "auto", flex: 1 }}>
+    <Modal title={source ? "Edit source" : "Add source"} onClose={onClose} width={460} zIndex={200} dirty={now !== first.current || !!file}>
+        <div>
+          {source?.librarySourceId && (
+            <div data-testid="source-linked" style={{ font: "400 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.5 }}>
+              This source is also in your evidence library, which keeps its own copy as it was; only the source of this project changes here.
+            </div>
+          )}
           {/* Type */}
           <label style={labelStyle}>Type</label>
           <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
-            {SOURCE_TYPES.map((t) => (
+            {types.map((t) => (
               <button key={t} style={{ ...btnStyle(type === t), padding: "3px 9px", fontSize: 11 }} onClick={() => setType(t)}>
                 {FILTER_LABELS[t]}
               </button>
@@ -121,7 +121,7 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
 
           {/* Title */}
           <label style={labelStyle}>Title *</label>
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Source title" style={fieldStyle} />
+          <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Source title" style={fieldStyle} />
 
           {/* Content by type */}
           {["image", "document", "audio", "video"].includes(type) && (
@@ -129,25 +129,25 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
               <label style={labelStyle}>File</label>
               <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                 <button style={{ ...btnStyle(false), padding: "4px 10px", fontSize: 11 }} onClick={() => fileRef.current?.click()}>
-                  {file ? "Change file" : "Choose file"}
+                  {file ? "Change file" : source?.blobKey ? "Replace the file" : "Choose file"}
                 </button>
-                {file && <span style={{ font: "400 10.5px 'IBM Plex Mono', monospace", color: C.inkSoft }}>{file.name}</span>}
+                {(file || source?.fileName) && <span style={{ font: "400 10.5px 'IBM Plex Mono', monospace", color: C.inkSoft }}>{file?.name ?? `${source.fileName}${source.fileMissing ? " (missing)" : ""}`}</span>}
               </div>
-              <input ref={fileRef} type="file" accept={SOURCE_TYPE_ACCEPT[type]} onChange={(e) => setFile(e.target.files?.[0] ?? null)} style={{ display: "none" }} />
+              <input ref={fileRef} type="file" aria-label="File of the source" accept={SOURCE_TYPE_ACCEPT[type]} onChange={(e) => setFile(e.target.files?.[0] ?? null)} style={{ display: "none" }} />
             </>
           )}
 
           {type === "url" && (
             <>
               <label style={labelStyle}>URL</label>
-              <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" style={fieldStyle} />
+              <input aria-label="URL" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" style={fieldStyle} />
             </>
           )}
 
           {type === "text" && (
             <>
               <label style={labelStyle}>Text / Note</label>
-              <textarea value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Transcription, note, or extract…" style={{ ...fieldStyle, resize: "vertical" }} />
+              <textarea aria-label="Text" value={text} onChange={(e) => setText(e.target.value)} rows={4} placeholder="Transcription, note, or extract…" style={{ ...fieldStyle, resize: "vertical" }} />
             </>
           )}
 
@@ -155,19 +155,19 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <div>
               <label style={labelStyle}>Date</label>
-              <input value={date} onChange={(e) => setDate(e.target.value)} placeholder="1923, circa 1900…" style={fieldStyle} />
+              <input aria-label="Date" value={date} onChange={(e) => setDate(e.target.value)} placeholder="1923, circa 1900…" style={fieldStyle} />
             </div>
             <div>
               <label style={labelStyle}>Repository</label>
-              <input value={repository} onChange={(e) => setRepository(e.target.value)} placeholder="National Archives…" style={fieldStyle} />
+              <input aria-label="Repository" value={repository} onChange={(e) => setRepository(e.target.value)} placeholder="National Archives…" style={fieldStyle} />
             </div>
           </div>
 
           <label style={labelStyle}>Description</label>
-          <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Brief description" style={fieldStyle} />
+          <input aria-label="Description" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Brief description" style={fieldStyle} />
 
           <label style={labelStyle}>Citation (APA7)</label>
-          <input value={citation} onChange={(e) => setCitation(e.target.value)} placeholder="Author, A. A. (Year). Title. Publisher." style={fieldStyle} />
+          <input aria-label="Citation" value={citation} onChange={(e) => setCitation(e.target.value)} placeholder="Author, A. A. (Year). Title. Publisher." style={fieldStyle} />
 
           <label style={{ ...labelStyle, marginTop: 12 }}>Verification</label>
           <button onClick={() => setVerified((v) => !v)} title="Your own mark: you have checked this source. GEDCOM export writes every source a written fact cites, marked or not"
@@ -181,14 +181,10 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
             <>
               <label style={labelStyle}>Link to people</label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                {people.map((p) => {
-                  const active = linkedPersonIds.includes(p.id);
-                  return (
-                    <button key={p.id} style={{ ...btnStyle(active), padding: "3px 9px", fontSize: 11 }} onClick={() => togglePerson(p.id)}>
-                      {displayName(p).split(" ")[0]}
-                    </button>
-                  );
-                })}
+                {people.filter((p) => linkedPersonIds.includes(p.id)).map((p) => (
+                  <button key={p.id} style={{ ...btnStyle(true), padding: "3px 9px", fontSize: 11 }} onClick={() => togglePerson(p.id)} aria-label={`Unlink ${displayName(p)}`} title="Unlink">{displayName(p)} ×</button>
+                ))}
+                <PeoplePicker label="Link a person" people={people.filter((p) => !linkedPersonIds.includes(p.id))} onPick={(p) => togglePerson(p.id)} />
               </div>
             </>
           )}
@@ -202,20 +198,27 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
           </div>
         </div>
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14, flexShrink: 0 }}>
+        {error && <div role="alert" style={{ font: "500 12px Archivo, sans-serif", color: C.focus, marginTop: 8 }}>{error}</div>}
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 14 }}>
           <button style={btnStyle(false)} onClick={onClose}>Cancel</button>
           <button style={btnStyle(true)} onClick={handleSave} disabled={!title.trim() || saving}>
             {saving ? "Saving…" : "Save source"}
           </button>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }
 
-export function SourcesPanel({ sources = [], people = [], storage, onAdd, onDelete, onUpdate, onClose }) {
+export function SourcesPanel({ sources = [], people = [], storage, onAdd, onDelete, onUpdate, onClose, citedCount = () => 0 }) {
   const [filter, setFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
+  const [editing, setEditing] = useState(null);   // the source whose form is open
+  useEscape(onClose);
+  const remove = (s) => {
+    const n = citedCount(s.id);
+    if (n && !window.confirm(`Remove “${s.title}”? ${n === 1 ? "1 fact cites it; its citation goes" : `${n} facts cite it; their citations of it go`} too.`)) return;
+    onDelete(s.id);
+  };
 
   const filtered = filter === "all" ? sources : sources.filter((s) => s.type === filter);
 
@@ -307,8 +310,11 @@ export function SourcesPanel({ sources = [], people = [], storage, onAdd, onDele
                     </a>
                   )}
                 </div>
+                <button onClick={() => setEditing(s)} aria-label={`Edit ${s.title}`} title="Edit source"
+                  style={{ background: "none", border: "none", cursor: "pointer", color: C.inkSoft, font: "600 11px Archivo, sans-serif", padding: "1px 2px", flexShrink: 0 }}>Edit</button>
                 <button
-                  onClick={() => onDelete(s.id)}
+                  onClick={() => remove(s)}
+                  aria-label={`Remove ${s.title}`}
                   title="Remove source"
                   style={{ background: "none", border: "none", cursor: "pointer", color: C.inkSoft, fontSize: 14, padding: "0 2px", lineHeight: 1, flexShrink: 0 }}
                 >
@@ -321,13 +327,14 @@ export function SourcesPanel({ sources = [], people = [], storage, onAdd, onDele
       </div>
 
       {addOpen && (
-        <AddSourceModal
+        <SourceForm
           people={people}
           storage={storage}
           onSave={onAdd}
           onClose={() => setAddOpen(false)}
         />
       )}
+      {editing && <SourceForm key={editing.id} source={editing} people={people} storage={storage} onSave={(patch) => onUpdate?.(editing.id, patch)} onClose={() => setEditing(null)} />}
     </>
   );
 }

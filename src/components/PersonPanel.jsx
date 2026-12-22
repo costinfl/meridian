@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../theme.js";
 import { Modal } from "./Modal.jsx";
 import RecordRow from "./RecordRow.jsx";
+import PeoplePicker from "./PeoplePicker.jsx";
 import { displayName } from "../models/project.js";
 import { formatFactDate } from "../models/factDate.js";
 import CoupleFacts from "./CoupleFacts.jsx";
 import { familyOfCouple } from "../models/coupleFacts.js";
-import { COUPLE_FACTS, coupleFactOf } from "../models/families.js";
+import { COUPLE_FACTS, coupleFactOf, isAdoptive, setAdoptive } from "../models/families.js";
 import { livingStatuses } from "../models/living.js";
 import { deletionSummary, sameButView } from "../conclusions/deletePerson.js";
 import { createPerson, updatePersonBasics, setParent, addSpouse, removeSpouse, addChild, familyOf } from "../models/personEdit.js";
@@ -22,7 +23,6 @@ const head = { font: "700 11px Archivo, sans-serif", letterSpacing: ".06em", tex
 const years = (p) => (p ? `${p.birth?.year ?? "?"}–${p.death?.year ?? "…"}` : "");
 /** Full birth and death dates, for a hover title (day and month when known). */
 const fullDates = (p) => [p?.birth?.year && `born ${formatFactDate(p.birth)}`, p?.death?.year && `died ${formatFactDate(p.death)}`].filter(Boolean).join("; ");
-const NEW = "__new__";
 /** Why somebody counts as living or not (models/living.js), in words. */
 export const LIVING_WHY = {
   set: () => "as you set it", death: () => "a death or burial is recorded", birth: (l) => (l ? "born less than 100 years ago" : "born over 100 years ago"),
@@ -30,22 +30,10 @@ export const LIVING_WHY = {
   relatives: (l) => (l ? "no dates; worked out from their children" : "their children's dates are old enough"), unknown: () => "no dates to tell",
 };
 
-/** A picker of people, with "+ new person…" (asks for a name). */
+/** A picker of people by name or year; a name typed can also be a new person. */
 function PickPerson({ label, people, exclude = [], onPick, sex }) {
-  const [v, setV] = useState("");
-  const [name, setName] = useState("");
-  const options = people.filter((p) => !exclude.includes(p.id) && (!sex || !p.sex || p.sex === "U" || p.sex === sex));
-  return (
-    <span style={{ display: "inline-flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
-      <select aria-label={label} value={v} onChange={(e) => setV(e.target.value)} style={input}>
-        <option value="">{label}…</option>
-        <option value={NEW}>+ new person…</option>
-        {options.map((p) => <option key={p.id} value={p.id}>{displayName(p)} ({years(p)})</option>)}
-      </select>
-      {v === NEW && <input aria-label={`${label}: new person's name`} placeholder="name" value={name} onChange={(e) => setName(e.target.value)} style={{ ...input, width: 160 }} />}
-      <button style={mini} disabled={!v || (v === NEW && !name.trim())} onClick={() => { onPick(v === NEW ? { newName: name.trim() } : { id: v }); setV(""); setName(""); }}>Set</button>
-    </span>
-  );
+  const options = useMemo(() => people.filter((p) => !exclude.includes(p.id) && (!sex || !p.sex || p.sex === "U" || p.sex === sex)), [people, exclude, sex]);
+  return <PeoplePicker label={label} placeholder={`${label}: name or year`} people={options} onPick={(p) => onPick({ id: p.id })} onNew={(newName) => onPick({ newName })} />;
 }
 
 /**
@@ -110,7 +98,7 @@ function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDe
   );
 }
 
-export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null, onAddFact = null, onAddRelative = null, onLinkSame = null, onEditCouple = null }) {
+export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null, onAddFact = null, onAddRelative = null, onLinkSame = null, onEditCouple, onAddAdoption = null }) {
   const fam = useMemo(() => familyOf(project, personId), [project, personId]);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -164,11 +152,17 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
           <div key={role} style={row} data-testid={`panel-${role}`}>
             <span style={head}>{title}</span>
             {current ? <span>{link(current)} <span style={small} title={fullDates(current)}>{years(current)}</span></span> : <span style={small}>not known</span>}
+            {current && <label style={{ ...small, display: "inline-flex", gap: 4, alignItems: "center" }} title="Not a parent by birth: their age at the birth is not checked">
+              <input type="checkbox" aria-label={`Adoptive ${role}`} checked={isAdoptive(fam.person, role)} onChange={(e) => { const on = e.target.checked; apply((p) => setAdoptive(p, personId, role, on)); }} />adoptive</label>}
             <PickPerson label={current ? `Change ${role}` : `Set ${role}`} people={people} exclude={[personId]} sex={sex}
               onPick={(pick) => confirmReplace(current, role) && withPick(pick, sex, (p, id) => setParent(p, personId, role, id))} />
             {current && <button style={mini} onClick={() => apply((p) => setParent(p, personId, role, null))}>Remove</button>}
           </div>
         ))}
+
+        {fam.person.adoptedBy && onAddAdoption && !(fam.person.events ?? []).some((e) => e.type === "adoption") && (
+          <div style={{ ...small, margin: "0 0 6px 76px" }}><button style={mini} onClick={() => onAddAdoption(personId)}>Add the adoption to the timeline…</button></div>
+        )}
 
         <div style={row} data-testid="panel-spouses">
           <span style={head}>Spouses</span>
@@ -189,7 +183,7 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
 
         <div style={row} data-testid="panel-children">
           <span style={head}>Children</span>
-          {fam.children.length ? fam.children.map((c) => <span key={c.id}>{link(c)} <span style={small} title={fullDates(c)}>{years(c)}</span></span>) : <span style={small}>none</span>}
+          {fam.children.length ? fam.children.map((c) => <span key={c.id}>{link(c)} <span style={small} title={fullDates(c)}>{years(c)}{isAdoptive(c, c.fatherId === personId ? "father" : "mother") ? " (adopted)" : ""}</span></span>) : <span style={small}>none</span>}
           <PickPerson label="Add child" people={people} exclude={[personId, ...fam.children.map((c) => c.id)]}
             onPick={(pick) => withPick(pick, "U", (p, id) => addChild(p, personId, id))} />
         </div>

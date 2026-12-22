@@ -3,6 +3,7 @@
 // (people, families, current links). Values come from live assertions, proposed or confirmed (reviewer decision);
 // rejected and superseded ones are left out, and a profile notes when it rests on proposed values.
 import { prepareRecords, recordPart } from "../graph/projection.js";
+import { isAdoptive } from "../graph/kinship.js";
 import { nameTokens, dmCodesOfName, searchKey } from "../evidence/domain/normalize.js";
 import { fromStatedAge, toJdn } from "../evidence/domain/fuzzyDate.js";
 import { linkedPlaceId } from "../evidence/domain/placeLink.js";
@@ -275,6 +276,7 @@ export function personProfiles({ people = [], families = [], links = [], persona
       parents: parents.get(p.id) ?? [p.fatherId, p.motherId].filter((x) => x && byId.has(x)),
       spouses: spouses.get(p.id) ?? (p.spouseIds ?? []).filter((x) => byId.has(x)),
       children: children.get(p.id) ?? [],
+      adoptiveParents: ["father", "mother"].filter((r) => p[`${r}Id`] && isAdoptive(p, r)).map((r) => p[`${r}Id`]),
       linkedPersonaIds: accepted.get(p.id) ?? [],
       dm: dmOf(tokens), surnameDm: dmOf(surnames),
     });
@@ -295,8 +297,9 @@ export function personProfiles({ people = [], families = [], links = [], persona
     if (q.birthFrom === "stated") continue;
     const by = (id) => byId.get(id)?.birth?.year;
     const lo = [], hi = [];
-    for (const id of q.parents) if (by(id)) { lo.push(by(id) + 15); hi.push(by(id) + 50); }
-    for (const id of q.children) if (by(id)) { lo.push(by(id) - 50); hi.push(by(id) - 15); }
+    const adoptive = (child, parent) => { const c = byId.get(child); return isAdoptive(c, c?.fatherId === parent ? "father" : "mother"); };
+    for (const id of q.parents) if (by(id) && !adoptive(q.id, id)) { lo.push(by(id) + 15); hi.push(by(id) + 50); }
+    for (const id of q.children) if (by(id) && !adoptive(id, q.id)) { lo.push(by(id) - 50); hi.push(by(id) - 15); }
     for (const id of q.spouses) if (by(id)) { lo.push(by(id) - 15); hi.push(by(id) + 15); }
     if (!lo.length) continue;
     let a = Math.max(...lo), b = Math.min(...hi);

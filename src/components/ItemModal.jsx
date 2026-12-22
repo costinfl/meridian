@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, lazy } from "react";
+import React, { useState, useEffect, useRef, Suspense, lazy } from "react";
 import { Modal } from "./Modal.jsx";
 import { C, btnStyle, hexA, ITEM_COLORS, EVENT_TYPES, eventType } from "../theme.js";
 import { MONTH_NAMES, QUALIFIERS, qualifierOf, checkFactDate, factDateFields, formatFactDate, factDateOf, rangeEnd, rangeEndFields, formatRange, checkRange } from "../models/factDate.js";
@@ -248,6 +248,9 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
   const [dateError, setDateError] = useState("");
   const [form, setForm] = useState(() => initForm(descriptor.kind, descriptor.scopes?.length && !descriptor.item?.chip ? { ...descriptor.item, chip: descriptor.scopes[0].value } : descriptor.item));
 
+  const opened = useRef(JSON.stringify([kind, form]));
+  const dirty = JSON.stringify([kind, form]) !== opened.current;
+
   const meta = KIND_META[kind];
   const couple = descriptor.couple ?? null;   // { which, names, isNew }: the couple's marriage or divorce, stored once for both
   const mode = descriptor.mode; // 'create' | 'edit' | 'view'
@@ -374,7 +377,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
 
   /* ---- create / edit form ---- */
   return (
-    <Modal title={title} onClose={onClose}>
+    <Modal title={title} onClose={onClose} dirty={dirty}>
       {mode === "create" && (
         <>
           <label style={labelStyle}>Type</label>

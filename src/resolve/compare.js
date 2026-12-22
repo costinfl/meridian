@@ -206,7 +206,8 @@ export function relativesOf(profile, ctx) {
     });
   }
   const out = [];
-  const add = (relation, id) => { const x = ctx.persons?.get(id); if (x) out.push({ relation, given: x.given, surnames: x.surnames, personId: id, birth: x.birth, narrow: x.birthFrom === "stated" }); };
+  const adoptive = new Set(profile.adoptiveParents ?? []);
+  const add = (relation, id) => { const x = ctx.persons?.get(id); if (x) out.push({ relation, given: x.given, surnames: x.surnames, personId: id, birth: x.birth, narrow: x.birthFrom === "stated", adoptive: relation !== "child" && relation !== "spouse" && adoptive.has(id) }); };
   for (const id of profile.parents ?? []) { const x = ctx.persons?.get(id); add(x?.sex === "F" ? "mother" : x?.sex === "M" ? "father" : "parent", id); }
   for (const id of profile.spouses ?? []) add("spouse", id);
   for (const id of profile.children ?? []) add("child", id);
@@ -244,6 +245,8 @@ export function compareRelatives(p, q, ctx = {}) {
       }
       if (v != null && (!best || v > best.value)) best = { relation: a.relation, a: [...a.given, ...a.surnames].join(" "), b: [...b.given, ...b.surnames].join(" "), value: Math.round(v * 1000) / 1000, linked, dated };
     }
+    // a record of the birth names the parents by birth: an adoptive parent can agree with a record, never speak against it
+    if (best && best.value < 0.9 && (a.adoptive || options.some((b) => b.adoptive))) continue;
     if (best) matches.push(best);
   }
   if (!matches.length) return { value: null, matches };
