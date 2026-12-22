@@ -13,7 +13,7 @@
 import { daysInMonth, toJdn } from "../evidence/domain/fuzzyDate.js";
 import { factDateOf, formatFactDate, qualifierOf, rangeEnd } from "./factDate.js";
 import { displayName } from "./project.js";
-import { isAdoptive } from "./families.js";
+import { parentLinks } from "./families.js";
 
 export const LIMITS = { parentMin: 12, parentLow: 15, motherHigh: 50, fatherHigh: 75, marriageLow: 15, lifeHigh: 105, fatherDeadDays: 305, burialDays: 30, twinDays: 2, siblingDays: 243 };
 
@@ -110,17 +110,19 @@ export function treeFindings(project, { today = new Date() } = {}) {
     for (const f of [birth, death, ...events]) if (f?.span && f.span[0] > now) add("impossible", "future", p, `${name}: “${f.label}” ${f.date} is in the future`, [f]);
 
     // the parents at this person's birth
-    for (const [id, role] of [[p.fatherId, "father"], [p.motherId, "mother"]]) {
+    const links = parentLinks(p);
+    for (const { id, role, adoptive } of links) {
       const parent = byId.get(id), q = parent && facts.get(id);
       if (!parent || !birth) continue;
+      const movable = links.some((x) => x.adoptive && x.role === role) ? null : role;   // "Adopted" is offered while that place is free
       const who = displayName(parent) || "Unnamed", born = `${name} was born ${birth.date}`;
       if (q.birth) {
         const both = [birth, q.birth], ages = `the ${role}, ${who}, was born ${q.birth.date}`;
         if (before(birth.span, q.birth.span)) add("impossible", `${role}-younger`, p, `${born}, but ${ages}`, both, true);
-        else if (isAdoptive(p, role)) { /* their age at the birth says nothing */ }
-        else if (under(q.birth.span, birth.span, L.parentMin)) add("impossible", `${role}-too-young`, p, `${born}, and ${ages}: under ${L.parentMin}`, both, true, role);
-        else if (under(q.birth.span, birth.span, L.parentLow)) add("unlikely", `${role}-young`, p, `${born}, and ${ages}: under ${L.parentLow}`, both, true, role);
-        else { const high = role === "mother" ? L.motherHigh : L.fatherHigh; if (over(q.birth.span, birth.span, high)) add("unlikely", `${role}-old`, p, `${born}, and ${ages}: over ${high}`, both, true, role); }
+        else if (adoptive) { /* their age at the birth says nothing */ }
+        else if (under(q.birth.span, birth.span, L.parentMin)) add("impossible", `${role}-too-young`, p, `${born}, and ${ages}: under ${L.parentMin}`, both, true, movable);
+        else if (under(q.birth.span, birth.span, L.parentLow)) add("unlikely", `${role}-young`, p, `${born}, and ${ages}: under ${L.parentLow}`, both, true, movable);
+        else { const high = role === "mother" ? L.motherHigh : L.fatherHigh; if (over(q.birth.span, birth.span, high)) add("unlikely", `${role}-old`, p, `${born}, and ${ages}: over ${high}`, both, true, movable); }
       }
       const gone = q.death ?? q.events.find((e) => e.is === "burial");
       const spare = role === "father" ? L.fatherDeadDays : 0;
@@ -130,7 +132,7 @@ export function treeFindings(project, { today = new Date() } = {}) {
 
   // children of one mother, one after the other
   const byMother = new Map();
-  for (const p of people) if (p.motherId && !isAdoptive(p, "mother") && byId.has(p.motherId) && facts.get(p.id).birth?.span) { if (!byMother.has(p.motherId)) byMother.set(p.motherId, []); byMother.get(p.motherId).push(p); }
+  for (const p of people) { const mum = parentLinks(p).find((x) => x.role === "mother" && !x.adoptive)?.id; if (mum && byId.has(mum) && facts.get(p.id).birth?.span) { if (!byMother.has(mum)) byMother.set(mum, []); byMother.get(mum).push(p); } }
   for (const kids of byMother.values()) {
     const born = (p) => facts.get(p.id).birth;
     kids.sort((a, b) => born(a).span[0] - born(b).span[0]);
@@ -147,9 +149,10 @@ export function treeFindings(project, { today = new Date() } = {}) {
     while (walk.length) {
       const top = walk[walk.length - 1], [id, step] = top, p = byId.get(id);
       if (step === 0) { if (state.get(id) === 2) { walk.pop(); continue; } state.set(id, 1); path.push(id); }
-      if (step === 2) { state.set(id, 2); path.pop(); walk.pop(); continue; }
+      const ups = parentLinks(p);
+      if (step >= ups.length) { state.set(id, 2); path.pop(); walk.pop(); continue; }
       top[1]++;
-      const up = step === 0 ? p.fatherId : p.motherId;
+      const up = ups[step].id;
       if (!up || !byId.has(up)) continue;
       if (state.get(up) === 1) {
         const loop = path.slice(path.indexOf(up));

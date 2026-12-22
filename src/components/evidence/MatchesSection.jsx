@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { prepareRecords, recordPart } from "../../graph/projection.js";
+import { parentLinks } from "../../graph/kinship.js";
 import { personaProfiles, personDraft, YEAR_DAYS } from "../../resolve/profiles.js";
 import { createResolveClient, runMatching } from "../../workers/resolveClient.js";
 import { currentLinks } from "../../conclusions/personaLinks.js";
@@ -108,7 +109,7 @@ function PersonaSide({ library, prof, rec, box, onOpen }) {
 function PersonSide({ person, byId }) {
   if (!person) return <div style={small}>(person not in this project)</div>;
   const nameOf = (id) => (byId[id] ? displayName(byId[id]) : "");
-  const rels = [person.fatherId && `father: ${nameOf(person.fatherId)}`, person.motherId && `mother: ${nameOf(person.motherId)}`, ...(person.spouseIds ?? []).map((s) => `spouse: ${nameOf(s)}`)].filter(Boolean);
+  const rels = [...parentLinks(person).map((x) => `${x.adoptive ? "adoptive " : ""}${x.role}: ${nameOf(x.id)}`), ...(person.spouseIds ?? []).map((s) => `spouse: ${nameOf(s)}`)].filter(Boolean);
   return (
     <div style={{ flex: "1 1 220px", minWidth: 0 }}>
       <div style={{ font: "700 12.5px Archivo, sans-serif", color: C.ink }}>{displayName(person)}</div>

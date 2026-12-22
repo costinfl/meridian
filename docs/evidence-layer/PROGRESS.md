@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Review of round 1's second PR (#59), with adopted children. Then round 2 of the feature review, starting with the person page and both sets of parents (by birth and adoptive).
-- **Last updated:** 2026-12-22 (Check the tree and small repairs)
+- **Next action:** Review of round 2's first PR (parents by birth and adoptive parents). Then the person page, with its own plan.
+- **Last updated:** 2026-12-22 (parents by birth and adoptive parents)
 
 ## Phase overview
 
@@ -339,6 +339,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-21 | Round 1, first PR: answers | (a) yes: somebody about whom nothing tells counts as living. (b) yes: when a person is deleted, the marriage stays with the partner as an ordinary event. Both as built. |
 | 2026-12-22 | Check the tree and small repairs (round 1, second PR) | Reviewer's choices: Check the tree in its own window; impossible and unlikely both in *N to review*; a backup reminder after 14 days with changes. Different from the plan: a source's replaced file is always kept, since the evidence library's copy uses the same stored file (I1); removing a cited source also removes the citations of it (after the question), so a fact does not look sourced by nothing. Legacy facts: the count includes facts typed by hand, so the part shows only for projects made before 2026-11-17 (the evidence layer on for all) or already converted. Two years without a month are compared as years, whatever the calendar. |
 | 2026-12-22 | Round 1, second PR: answers (PR #59) | (a) The limits stay, with adopted children taken into account: a child's place in the family can say `adoptedBy` (father, mother or both; a step-parent's adoption is by one), derived onto the person. Then the ages between them are not checked (the order of the births is), siblings by adoption are not *born too close*, *living* no longer takes 12 years off the child's birth, matching takes no birth window from them, and a record naming another parent does not speak against the child. Relationship names say it. The adoption goes on the child's timeline (new event type). GEDCOM: `PEDI adopted` for both, `ADOP`/`FAMC`/`ADOP HUSB` or `WIFE` for one; `_FREL`/`_MREL` read. Limit: one set of parents per child; the parents by birth beside the adoptive ones come in round 2, with the person page (c, decided). (b) Round 2 starts with the person page. |
+| 2026-12-22 | Round 2: scope; parents by birth and adoptive (first PR) | Reviewer's choices: the person page is a page of its own and replaces the family panel; relationship names follow both families, those through adoption say so, the relation by birth wins; two PRs, parents first. Storage: no new structure, the child is in two families (`adoptedBy` marks the adoptive one). An adoptive parent shares a family with the child's other parent by birth only when the two are a couple in the tree (or were one family already); otherwise they adopt alone. A baptism or birth record speaks of the parents by birth, an adoption record of the adoptive ones; another record, which does not say, changes nothing when any parent holds the place. A mother named otherwise in a record counts against a person only when the mother by birth is in the tree. |
 | 2026-12-19 | GEDCOM import ids | An imported person's id is `imp_<xref>_<hash>`, the hash (FNV-1a, base 36) of the HEAD SOUR and the person's name, birth and death dates; families use the same ids. Old `imp_<xref>` ids match on re-import when name, birth and death years agree, or for the whole file when most colliding people agree (some edited since) | A second file with overlapping xrefs (I1, I2, …) was dropped as "already here" and its families pointed at the wrong people (found in the GEDCOM 7.0 work: "Imported 8 people (3 already here)") | A hash of the whole HEAD (date and file name change on every export, so a re-export would duplicate everyone); a random id per import (re-import no longer idempotent); asking the user which file it is |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -410,6 +411,12 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Parents by birth and adoptive parents report (feature review, round 2, first PR)
+- **Built:** both sets in `src/models/families.js` (`parentSlots`, `setParentSlots`, `parentSetsOf` / `restoreParentSets` for an exact Undo) and `personEdit.js`; `parentLinks` in `src/graph/kinship.js`, used by the names, Check the tree, living, deletion, matching, record offers and GEDCOM; two groups in the family panel. GEDCOM: both families written with `PEDI birth` / `PEDI adopted` (or `ADOP` by one parent), both read; unmarked second families counted.
+- **Fixed on the way:** leaving a living adoptive parent out of a GEDCOM export marked the remaining parent by birth as adoptive.
+- **Real-browser check** (Chromium): a file with both families; the two groups; grandparents of both lines added with their names; a father by birth added from a baptism beside the adoptive ones and undone; the exported file read by eye; the file imported again adds nothing. No page errors.
+- **Tests:** 1075 (new: `twoFamilies`, 20). No existing test changed.
 
 ### Check the tree and small repairs report (feature review, round 1, second PR)
 - **Built:**
@@ -1494,3 +1501,4 @@ Template for each phase:
 | 2026-12-21 | Round 1, first PR | see git log | Marriage and divorce on the couple, living people on export, the source rule (1017 tests). |
 | 2026-12-22 | Round 1, second PR | see git log | PR #58 merged and deployed. Check the tree, dialogs, people search, sources edited, backup reminder, Legacy facts moved, Notable people dropped (1043 tests). |
 | 2026-12-22 | PR #59 answers | see git log | Adopted children: marked per parent, on the timeline, in matching and GEDCOM (1055 tests). |
+| 2026-12-22 | Round 2, first PR | see git log | PR #59 merged and deployed. Parents by birth and adoptive parents of one child (1075 tests). |

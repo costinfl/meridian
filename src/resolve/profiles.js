@@ -3,7 +3,7 @@
 // (people, families, current links). Values come from live assertions, proposed or confirmed (reviewer decision);
 // rejected and superseded ones are left out, and a profile notes when it rests on proposed values.
 import { prepareRecords, recordPart } from "../graph/projection.js";
-import { isAdoptive } from "../graph/kinship.js";
+import { parentLinks } from "../graph/kinship.js";
 import { nameTokens, dmCodesOfName, searchKey } from "../evidence/domain/normalize.js";
 import { fromStatedAge, toJdn } from "../evidence/domain/fuzzyDate.js";
 import { linkedPlaceId } from "../evidence/domain/placeLink.js";
@@ -273,10 +273,10 @@ export function personProfiles({ people = [], families = [], links = [], persona
       places: [p.birth?.place, p.death?.place].filter(Boolean),
       placeIds: [...new Set([p.birth?.place, p.death?.place, ...(p.events ?? []).map((e) => e.place), ...(p.periods ?? []).map((e) => e.place)].map(placeIdOf).filter(Boolean))],
       occupations: (p.periods ?? []).map((r) => r.label).filter(Boolean),
-      parents: parents.get(p.id) ?? [p.fatherId, p.motherId].filter((x) => x && byId.has(x)),
+      parents: parents.get(p.id) ?? parentLinks(p).map((x) => x.id).filter((x) => byId.has(x)),
       spouses: spouses.get(p.id) ?? (p.spouseIds ?? []).filter((x) => byId.has(x)),
       children: children.get(p.id) ?? [],
-      adoptiveParents: ["father", "mother"].filter((r) => p[`${r}Id`] && isAdoptive(p, r)).map((r) => p[`${r}Id`]),
+      adoptiveParents: parentLinks(p).filter((x) => x.adoptive).map((x) => x.id),
       linkedPersonaIds: accepted.get(p.id) ?? [],
       dm: dmOf(tokens), surnameDm: dmOf(surnames),
     });
@@ -297,7 +297,7 @@ export function personProfiles({ people = [], families = [], links = [], persona
     if (q.birthFrom === "stated") continue;
     const by = (id) => byId.get(id)?.birth?.year;
     const lo = [], hi = [];
-    const adoptive = (child, parent) => { const c = byId.get(child); return isAdoptive(c, c?.fatherId === parent ? "father" : "mother"); };
+    const adoptive = (child, parent) => { const c = byId.get(child); return !!parentLinks(c).find((x) => x.id === parent)?.adoptive; };
     for (const id of q.parents) if (by(id) && !adoptive(q.id, id)) { lo.push(by(id) + 15); hi.push(by(id) + 50); }
     for (const id of q.children) if (by(id) && !adoptive(id, q.id)) { lo.push(by(id) - 50); hi.push(by(id) - 15); }
     for (const id of q.spouses) if (by(id)) { lo.push(by(id) - 15); hi.push(by(id) + 15); }

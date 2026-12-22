@@ -6,6 +6,8 @@ Are Meridian's features complete, do they fit together, and do they serve geneal
 
 **Round 1 built 2026-12-22**, in two pull requests: marriages, living people and the source rule (#58); check the tree, the small repairs, Legacy facts moved and Notable people dropped (the next one).
 
+**Round 2, first part built 2026-12-22**: parents by birth and adoptive parents of one child. The person page is next.
+
 ## In short
 
 Meridian is strong at **getting evidence out of documents** and weak at **what a researcher does before and after that**: planning a search, noting that nothing was found, weighing records that disagree, writing the conclusion and showing the result.

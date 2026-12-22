@@ -131,7 +131,7 @@ One object per project, stored whole in the `projects` store.
                   tags, verified, librarySourceId, createdAt }],
 
   // conclusions
-  families:           [{ id, partner1Id, partner2Id, children: [{ personId, order, adoptedBy? }], marriage, divorce, status, rationale }],
+  families:           [{ id, partner1Id, partner2Id, children: [{ personId, order, adoptedBy? }], marriage, divorce, status, rationale }],   // a child can be in two: by birth, and adoptive
   personaLinks:       [{ id, personId, personaId, status, score, signals, method, rationale,
                          decidedBy, decidedAt, supersedesId, createdAt }],
   relationships:      [{ id, personAId, personBId, type, status, rationale, createdAt }],

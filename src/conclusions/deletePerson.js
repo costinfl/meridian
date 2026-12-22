@@ -9,7 +9,7 @@
  * partner who stays, with its evidence; without a year it cannot stand on a timeline, and goes. Undo is the caller's: it keeps the project from before.
  */
 import { asOwnEvent, movedRefs } from "../models/coupleFacts.js";
-import { COUPLE_FACTS, coupleFactId, coupleFactOf, withoutCoupleFacts, derivePeopleFromFamilies } from "../models/families.js";
+import { COUPLE_FACTS, coupleFactId, coupleFactOf, withoutCoupleFacts, derivePeopleFromFamilies, parentLinks } from "../models/families.js";
 import { currentLinks, decideLink } from "./personaLinks.js";
 import { unlinkMatch } from "./matching.js";
 import { displayName } from "../models/project.js";
@@ -27,9 +27,9 @@ export function deletionSummary(project, personId) {
   return {
     name: displayName(person),
     facts: factCount(person),
-    parents: [person.fatherId, person.motherId].filter(Boolean).length,
+    parents: parentLinks(person).length,
     spouses: (person.spouseIds ?? []).length,
-    children: (project.people ?? []).filter((c) => c.fatherId === personId || c.motherId === personId).length,
+    children: (project.people ?? []).filter((c) => parentLinks(c).some((x) => x.id === personId)).length,
     linked: links.filter((l) => l.status === "accepted").length,
     proposed: links.filter((l) => l.status === "candidate").length,
     evidence: (project.conclusionEvidence ?? []).filter((c) => isPersonRef(personId)(c.conclusion)).length,

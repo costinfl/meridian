@@ -20,7 +20,7 @@ import PersonPanel from "./components/PersonPanel.jsx";
 import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
 import { createPerson, updatePersonBasics } from "./models/personEdit.js";
 import { coupleRef, coupleEvent, couplesToJoin, patchFact, removeFact, setCoupleFact } from "./models/coupleFacts.js";
-import { coupleFactId, isAdoptive, setAdoptive } from "./models/families.js";
+import { coupleFactId, parentLinks, setAdoptive } from "./models/families.js";
 import { exportProjectZip, importProjectBundle } from "./share.js";
 import { storage } from "./storage/StorageService.js";
 import { useProject } from "./hooks/useProject.js";
@@ -677,7 +677,7 @@ export default function App() {
   // from the family panel: the adoption as an event of the child, named after who adopted them, then back to the panel
   const addAdoption = (personId) => {
     const p = byId[personId]; if (!p) return;
-    const by = ["father", "mother"].filter((r) => isAdoptive(p, r)).map((r) => byId[p[`${r}Id`]]).filter(Boolean).map(displayName).join(" and ");
+    const by = parentLinks(p).filter((x) => x.adoptive).map((x) => byId[x.id]).filter(Boolean).map(displayName).join(" and ");
     setPersonPanelId(null); setPanelFocus(null);
     setItemModal({ kind: "event", mode: "create", item: { label: `Adopted by ${by}`, type: "adoption" }, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, returnTo: personId });
   };
