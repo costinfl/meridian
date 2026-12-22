@@ -81,7 +81,12 @@ function WeakCitationFacts({ project, onOpenFact, onProjectChange }) {
   );
 }
 
-export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null, onOpenFact = null }) {
+export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null, onOpenFact = null, treeCount = 0, onCheckTree = null }) {
+  const treeLine = treeCount > 0 && onCheckTree && (
+    <div data-testid="review-tree" style={{ ...small, color: C.ink, display: "flex", gap: 8, alignItems: "center", marginTop: 16 }}>
+      <span>{treeCount} date{treeCount === 1 ? "" : "s"} to check in the tree: impossible, or unlikely.</span><button style={mini} onClick={onCheckTree}>Check the tree</button>
+    </div>
+  );
   const [list, setList] = useState(null);
   const [filter, setFilter] = useState({ sort: "oldest", documentId: "", kind: "", proposer: "" });
   const [skipped, setSkipped] = useState(() => reviewSkips.get());
@@ -167,6 +172,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
         ))}
         {shown.length > count && <button data-testid="review-more" style={mini} onClick={() => setCount((n) => n + LIST_PAGE)}>Show more ({shown.length - count})</button>}
       </>}
+      {treeLine}
       {project && <WeakCitationFacts project={project} onOpenFact={onOpenFact} onProjectChange={onProjectChange} />}
     </div>
   );

@@ -28,7 +28,6 @@ const gazetteerFor = async (library, storage) => {
 // (App passes its page, so coming back from Evidence shows what was read there)
 export function useContextLanes({ project, people, storage, library = null, updateProject, wikidata = null, debounceMs = 600, withRecords = false, recordsKey = null }) {
   const source = project?.settings?.ctxSource ?? "wikidata";
-  const notablePeople = !!project?.settings?.ctxNotablePeople;   // on demand: looked up only when switched on
   const [refreshing, setRefreshing] = useState(0);              // "Refresh history": a run that ignores what it knows
   const gaz = useRef(null);
   const gazetteer = () => (gaz.current ??= gazetteerFor(library, storage));
@@ -66,7 +65,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
     return () => { alive = false; };
   }, [placeLinks, placeLinkAuto, gazVersion]); // eslint-disable-line react-hooks/exhaustive-deps
   const [histories, setHistories] = useState({});
-  const [fetched, setFetched] = useState({ place: {}, state: {}, people: {}, global: [] });
+  const [fetched, setFetched] = useState({ place: {}, state: {}, global: [] });
   const [status, setStatus] = useState(IDLE);
   const done = useRef(new Set());   // lookups already made in this page session
   const board = people.filter(Boolean);
@@ -85,8 +84,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
       const need = lookupsFor(board, { resolved, histories });
       // after Refresh history, the places' histories are looked up again too (the old ones stay on screen until then)
       if (refreshing) need.history = [...new Set(Object.values(resolved).filter((r) => r && r !== "none" && r.qid).map((r) => r.qid))];
-      if (!notablePeople) need.placePeople = [];
-      const pending = [...need.unresolved.map((u) => `search:${u.key}`), ...need.history.map((q) => `history:${q}`), ...need.placeEvents.map((q) => `place:${q.qid}:${q.from}:${q.to}`), ...need.placePeople.map((q) => `people:${q.qid}:${q.from}:${q.to}`),
+      const pending = [...need.unresolved.map((u) => `search:${u.key}`), ...need.history.map((q) => `history:${q}`), ...need.placeEvents.map((q) => `place:${q.qid}:${q.from}:${q.to}`),
         ...need.stateEvents.map((q) => `state:${q.qid}:${q.from}:${q.to}`), ...(need.global ? [`global:${need.global.from}:${need.global.to}`] : [])].filter(fresh);
       if (!pending.length) { if (alive) setStatus((st) => (st.loading ? { ...st, loading: false } : st)); return; }
       setStatus({ loading: true, error: "", done: 0, total: pending.length });
@@ -125,7 +123,6 @@ export function useContextLanes({ project, people, storage, library = null, upda
       // 3. events, each shown as it comes
       const put = (kind, qid) => (events) => setFetched((f) => ({ ...f, [kind]: { ...f[kind], [qid]: events } }));
       for (const q of need.placeEvents) await step(`place:${q.qid}:${q.from}:${q.to}`, () => wd.placeEvents(q.qid, q.from, q.to), put("place", q.qid));
-      for (const q of need.placePeople) await step(`people:${q.qid}:${q.from}:${q.to}`, () => wd.placePeople(q.qid, q.from, q.to), put("people", q.qid));
       if (need.global) await step(`global:${need.global.from}:${need.global.to}`, () => wd.globalEvents(need.global.from, need.global.to), (g) => setFetched((f) => ({ ...f, global: g })));
       // today's Romania (Q218) has so many items that its query is the slowest: it comes last
       const states = [...need.stateEvents].sort((a, b) => (a.qid === "Q218") - (b.qid === "Q218"));
@@ -134,7 +131,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
       if (alive) setStatus({ loading: false, error: failed ? `Wikidata did not answer ${failed} lookup${failed === 1 ? "" : "s"} (busy or offline); they are tried again next time. Showing what arrived, the cache and the built-in history.` : "", done: count, total: pending.length });
     }, debounceMs);
     return () => { alive = false; clearTimeout(timer); };
-  }, [source, boardKey, resolved, histories, notablePeople, refreshing]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [source, boardKey, resolved, histories, refreshing]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Look everything up again on Wikidata (the place matches you chose are kept). */
   const refresh = async () => {
@@ -184,9 +181,9 @@ export function useContextLanes({ project, people, storage, library = null, upda
   }, [withRecords, chipsKey, recordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const lanes = useMemo(() => buildLanes({
-    people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, notablePeople, records: records.items, undatedRecords: records.undated, unlinkedRecords: records.unlinked,
-  }), [boardKey, shown, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, notablePeople, records]); // eslint-disable-line react-hooks/exhaustive-deps
+    people: board, resolved: shown ?? {}, histories, fetched, own: project?.contextEvents ?? [], filters: project?.settings?.ctxFilters ?? {}, source, records: records.items, undatedRecords: records.undated, unlinkedRecords: records.unlinked,
+  }), [boardKey, shown, histories, fetched, project?.contextEvents, project?.settings?.ctxFilters, source, records]); // eslint-disable-line react-hooks/exhaustive-deps
   // a Local chip's whole list (its keys merged: one place, one chip)
   const placeRecords = useCallback((chip) => placeRecordList(records.lists, chip?.keys ?? [chip?.key], records.unlinkedEntries), [records]);
-  return { lanes, placeRecords, source, resolved: shown ?? {}, choose, notablePeople, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
+  return { lanes, placeRecords, source, resolved: shown ?? {}, choose, refresh, loading: status.loading, error: status.error, progress: status.loading ? { done: status.done ?? 0, total: status.total ?? 0 } : null, wikidata: source === "wikidata" ? (wikidata ?? wikidataFor(storage)) : null };
 }

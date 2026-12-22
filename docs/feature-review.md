@@ -4,6 +4,8 @@ Are Meridian's features complete, do they fit together, and do they serve geneal
 
 **Decided 2026-12-21:** start with Round 1; the *Merge or drop* table is accepted as proposed.
 
+**Round 1 built 2026-12-22**, in two pull requests: marriages, living people and the source rule (#58); check the tree, the small repairs, Legacy facts moved and Notable people dropped (the next one).
+
 ## In short
 
 Meridian is strong at **getting evidence out of documents** and weak at **what a researcher does before and after that**: planning a search, noting that nothing was found, weighing records that disagree, writing the conclusion and showing the result.

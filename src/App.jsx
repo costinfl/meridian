@@ -31,6 +31,11 @@ import { ProjectManager } from "./components/ProjectManager.jsx";
 import { SourcesPanel } from "./components/SourcesPanel.jsx";
 import { isEvidenceEnabled } from "./evidenceFlag.js";
 import { requestPersistence } from "./storage/persistence.js";
+import { treeCheck, setTreeChecked } from "./models/treeCheck.js";
+import { citedBy, removeSource } from "./models/sources.js";
+import { useBackup } from "./hooks/useBackup.js";
+import TreeCheck from "./components/TreeCheck.jsx";
+import PeoplePicker from "./components/PeoplePicker.jsx";
 import { kinshipLabel } from "./graph/kinship.js";
 
 // Evidence UI is code-split: nothing is downloaded unless the flag is on and the panel is opened.
@@ -353,9 +358,6 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
               onMouseEnter={(ev) => onHover(ev, recordsHover(e, lane.chips.find((c) => c.key === e.chip)?.label))} onMouseLeave={onLeave}
               onPointerDown={stopPD} onClick={(ev) => { ev.stopPropagation(); onLeave(); onOpenRecords?.(e, lane.chips.find((c) => c.key === e.chip)?.label ?? e.chip); }}
               style={{ position: "absolute", left: x(e.year) - 4, top: H - 18, width: 8, height: 8, boxSizing: "border-box", border: `1.5px solid ${C.ink}`, background: e.proposed ? C.paperHi : C.ink, opacity: e.opacity, zIndex: 3, cursor: "pointer" }} />
-          ) : e.kind === "person" ? (
-            <div data-testid="ctx-person" onMouseEnter={(ev) => onHover(ev, [e.label, "notable person of this place (Wikidata)"])} onMouseLeave={onLeave}
-              style={{ position: "absolute", left: x(e.year) - 5, top: H - 22, font: "500 11px Archivo, sans-serif", lineHeight: "12px", color: C.rel[1], opacity: e.opacity, zIndex: 2 }}>☆</div>
           ) : (
           <div data-testid="ctx-event" onMouseEnter={(ev) => onHover(ev, [e.label, String(e.year), e.source === "wikidata" ? "Wikidata" : e.own ? "your event" : ""])} onMouseLeave={onLeave}
             onPointerDown={e.own ? stopPD : undefined} onClick={open(e)}
@@ -408,7 +410,7 @@ export default function App() {
   const {
     projectList, project, isDirty, isLoading,
     openProject, createProject, importProject, deleteProject, renameProject,
-    addSource, deleteSource, updateSource,
+    addSource, updateSource,
     setPeople, updatePerson, setAnnotations, setEras, setFocusId, setRelativeIds, setView, setCtxOn, setEvidenceUi, updateProject,
   } = useProject(storage);
 
@@ -476,6 +478,10 @@ export default function App() {
   }, [storage]);
   // and the facts on weak citations (PR #56 review, b): counted with them
   const weakFacts = useMemo(() => (evidenceOn ? weakCitationFacts(project).length : 0), [evidenceOn, project]);
+  // dates that do not fit together (feature review, round 1): counted with them, listed in their own window
+  const [treeOpen, setTreeOpen] = useState(false);
+  const tree = useMemo(() => treeCheck({ people: project?.people ?? [], treeChecked: project?.treeChecked }), [project?.people, project?.treeChecked]);
+  const backup = useBackup(storage, project);
   useEffect(() => {
     if (!evidenceOn || page !== "timeline" || !storage) return undefined;
     let alive = true;
@@ -521,6 +527,7 @@ export default function App() {
   const reviewPlaces = (chip) => { setPlacesOpen(false); setEvidenceOpen({ places: chip.unlinked.keys, placesLabel: chip.label }); goTo("evidence"); };
   const panelPerson = personPanelId ? people.find((q) => q.id === personPanelId) ?? null : null;
   const panelRecords = usePersonRecords({ project, people: [panelPerson], storage, enabled: evidenceOn && !!panelPerson, refreshKey: page });
+  const notOnBoard = useMemo(() => people.filter((p) => p.id !== focusId && !relativeIds.includes(p.id)), [people, focusId, relativeIds]);
   const useFactOf = (p, f, query) => openItem({ kind: f.kind, item: f.item, laneKey: "p:" + p.id, laneId: p.id, evidenceQuery: query });
   const ctxLanes = ctx.lanes.filter((l) => ctxOn[l.id]);
   // each lane's height: grows with its overlapping periods, or the height you dragged it to (settings.ctxLaneHeights)
@@ -667,7 +674,18 @@ export default function App() {
     setPersonPanelId(null); setPanelFocus(null);
     setItemModal({ kind: "event", mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item, !stored), returnTo: personId });
   };
-  const closeItem = () => { if (itemModal?.returnTo) setPersonPanelId(itemModal.returnTo); setItemModal(null); };
+  const closeItem = () => { if (itemModal?.returnTo) setPersonPanelId(itemModal.returnTo); if (itemModal?.returnToTree) setTreeOpen(true); setItemModal(null); };
+
+  // from Check the tree: a fact's editor (whatever the mode: it is opened to be corrected) or a family, then back to the list
+  const openTreeFact = ({ personId, kind, itemId }) => {
+    const person = people.find((p) => p.id === personId);
+    const item = kind === "birth" || kind === "death" ? person?.[kind] : (person?.[ARR_KEY[kind]] ?? []).find((x) => x.id === itemId);
+    if (!item) return;
+    setTreeOpen(false);
+    setItemModal({ kind, mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item), returnToTree: true });
+  };
+  const [panelToTree, setPanelToTree] = useState(false);   // the family panel was opened from the list: closing it goes back there
+  useEffect(() => { if (!personPanelId) setPanelToTree(false); }, [personPanelId]);
 
   /* open an existing item: read-only in view mode, editable in research mode */
   const openItem = (descriptor) => setItemModal({
@@ -881,9 +899,11 @@ export default function App() {
   const loadGedcomImage = async (image) => exportRecordImage({ library: await evidenceLibrary(), storage, image });
   const doExportZip = async () => {
     try {
+      const at = new Date().toISOString();   // what changes while it is written is not in it
       const blob = await exportProjectZip(project, storage);
       downloadBlob(blob, `${safeProjectName}.meridian.zip`);
-      storage.putSetting("lastBundleExportAt", new Date().toISOString()).catch(() => {});
+      storage.putSetting("lastBundleExportAt", at).catch(() => {});
+      backup.exported(at);
       flash("Exported Meridian bundle (.zip) — full fidelity");
     } catch (err) {
       console.error("Meridian: bundle export failed", err);
@@ -926,13 +946,15 @@ export default function App() {
           // people and their families (parents, spouses) together; a re-import adds missing families only
           const counts = mergeGedcomImport(project ?? { people, families: [] }, parsed);
           updateProject((prev) => mergeGedcomImport(prev, parsed).project);
+          const had = new Set(tree.open.map((f) => f.id));
+          const odd = treeCheck(counts.project).open.filter((f) => !had.has(f.id)).length;
           impSrc.forEach((s) => addSource(s));
           const fams = counts.addedFamilies + counts.updatedFamilies;
           const known = imp.length - counts.addedPeople;
           // the citations that show a page, of the people added (a person already here keeps their facts)
           const here = new Set((project?.people ?? people).map((p) => p.id));
           const shown = factsOf({ people: imp.filter((p) => !here.has(p.id)) }).flatMap((f) => f.citations ?? []).filter((c) => c.copyId).length;
-          const left = [images && images.added + images.known ? `Images: ${images.added} added to Documents${images.known ? ` (${images.known} already there)` : ""}${shown ? `, ${shown} shown by citations` : ""}.` : "", leftOutLine(parsed.skipped)].filter(Boolean).join(" ");
+          const left = [images && images.added + images.known ? `Images: ${images.added} added to Documents${images.known ? ` (${images.known} already there)` : ""}${shown ? `, ${shown} shown by citations` : ""}.` : "", odd ? `${odd} date${odd === 1 ? "" : "s"} to check: Check the tree.` : "", leftOutLine(parsed.skipped)].filter(Boolean).join(" ");
           flash(`Imported ${counts.addedPeople} people${known ? ` (${known} already here)` : ""}, ${fams} famil${fams === 1 ? "y" : "ies"}${impSrc.length ? ` and ${impSrc.length} source${impSrc.length === 1 ? "" : "s"}` : ""} — add them from "+ relative".${left ? ` ${left}` : ""}`, left ? 10000 : undefined);
         }
       }
@@ -1032,15 +1054,15 @@ export default function App() {
         <span style={{ width: 1, height: 22, background: C.rule }} />
 
         <label style={{ font: "600 11px Archivo, sans-serif", color: C.inkSoft }}>Focus</label>
-        <select value={focusId} onChange={(e) => { setFocusId(e.target.value); setRelativeIds((r) => r.filter((q) => q !== e.target.value)); }}
-          style={{ font: "600 12px Archivo, sans-serif", background: C.paperHi, color: C.ink, border: `1px solid ${C.ink}`, borderRadius: 3, padding: "4px 6px" }}>
-          {people.map((p) => <option key={p.id} value={p.id}>{displayName(p)}</option>)}
-        </select>
+        <PeoplePicker label="Focus person" people={people} current={focus} floating maxHeight={320}
+          onPick={(p) => { setFocusId(p.id); setRelativeIds((r) => r.filter((q) => q !== p.id)); }} />
 
         <button style={btnStyle(false)} onClick={() => setAddRelOpen(true)}>+ relative</button>
         <button style={btnStyle(research)} onClick={() => setResearch((r) => !r)} title="Drag across a lane to add items · click items to edit">
           {research ? "✓ research mode" : "❧ research mode"}
         </button>
+        <button data-testid="tree-check-button" style={{ ...btnStyle(treeOpen), ...(tree.open.length && !treeOpen ? { color: C.rel[1], border: `1px solid ${C.rel[1]}` } : {}) }} onClick={() => setTreeOpen(true)}
+          title={tree.open.length ? `${tree.open.length} dates that do not fit together, or are unlikely` : "Look for dates that do not fit together: nothing found now"}>Check the tree{tree.open.length ? ` (${tree.open.length})` : ""}</button>
         <button style={btnStyle(legendOpen)} onClick={() => setLegendOpen(true)} title="Event marker legend">Legend</button>
 
         <span style={{ flex: 1 }} />
@@ -1054,6 +1076,10 @@ export default function App() {
         <button style={btnStyle(false)} onClick={() => fileRef.current?.click()} title="Import a Meridian bundle (.zip) or a GEDCOM 5.5.1 or 7.0 file (.ged, .gdz)">Import</button>
         <input ref={fileRef} type="file" accept=".zip,.ged,.gedcom,.gdz,.txt" onChange={doImportFile} style={{ display: "none" }} />
 
+        {backup.due && (
+          <button data-testid="backup-reminder" style={{ ...btnStyle(false), color: C.focus, borderColor: C.focus }} onClick={doExportZip}
+            title={`${backup.exportedAt ? `This project changed since its last backup, on ${new Date(backup.exportedAt).toLocaleDateString()}` : "This project has no backup yet"}. It is kept in this browser only: click to save the Meridian project (.zip)`}>Back up</button>
+        )}
         <div style={{ position: "relative" }}>
           <button style={btnStyle(exportMenuOpen)} onClick={() => setExportMenuOpen((o) => !o)} title="Export this project">Export ▾</button>
           {exportMenuOpen && (
@@ -1088,11 +1114,11 @@ export default function App() {
             Evidence
           </button>
         )}
-        {evidenceOn && page === "timeline" && toReview + weakFacts > 0 && (
+        {evidenceOn && page === "timeline" && toReview + weakFacts + tree.open.length > 0 && (
           <button data-testid="to-review-chip" style={{ ...btnStyle(false), color: C.rel[1], borderColor: C.rel[1] }}
             onClick={() => { setEvidenceOpen({ section: "review" }); goTo("evidence"); }}
-            title={`Records with values read by the AI or OCR that you have not confirmed or rejected yet (${toReview}), and facts on weak citations only (${weakFacts})`}>
-            {toReview + weakFacts} to review
+            title={`Records with values read by the AI or OCR that you have not confirmed or rejected yet (${toReview}), facts on weak citations only (${weakFacts}), and dates of the tree that do not fit together (${tree.open.length})`}>
+            {toReview + weakFacts + tree.open.length} to review
           </button>
         )}
 
@@ -1108,7 +1134,7 @@ export default function App() {
       {/* ------- evidence page (replaces the board while shown; the timeline keeps its state) ------- */}
       {evidenceOn && page === "evidence" && (
         <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
-          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} onOpenNote={openNote} />
+          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} onOpenNote={openNote} treeCount={tree.open.length} onCheckTree={() => setTreeOpen(true)} />
         </Suspense>
       )}
 
@@ -1415,18 +1441,9 @@ export default function App() {
       {/* add relative modal */}
       {addRelOpen && (
         <Modal title="Add a comparison lane" onClose={() => setAddRelOpen(false)}>
-          <div style={{ maxHeight: 300, overflowY: "auto", display: "flex", flexDirection: "column", gap: 6 }}>
-            {people.filter((p) => p.id !== focusId && !relativeIds.includes(p.id)).map((p) => (
-              <button key={p.id} onClick={() => { setRelativeIds((r) => [...r, p.id]); setAddRelOpen(false); }}
-                style={{ ...btnStyle(false), textAlign: "left", display: "flex", justifyContent: "space-between", gap: 10 }}>
-                <span>{displayName(p)} <em style={{ font: "italic 500 10.5px Fraunces, Georgia, serif", color: C.inkSoft }}>{kin[p.id]}</em></span>
-                <span style={{ font: "400 11px 'IBM Plex Mono', monospace", color: C.inkSoft }}>{p.birth?.year}–{p.death?.year || "…"}</span>
-              </button>
-            ))}
-            {people.filter((p) => p.id !== focusId && !relativeIds.includes(p.id)).length === 0 && (
-              <div style={{ font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Everyone is already on the board. Import a GEDCOM, or add a new person below.</div>
-            )}
-          </div>
+          <PeoplePicker label="Find a person" alwaysOpen maxHeight={300} people={notOnBoard} note={(p) => kin[p.id]}
+            onPick={(p) => { setRelativeIds((r) => [...r, p.id]); setAddRelOpen(false); }} />
+          {!notOnBoard.length && <div style={{ font: "500 12px Archivo, sans-serif", color: C.inkSoft, marginTop: 6 }}>Everyone is already on the board. Import a GEDCOM, or add a new person below.</div>}
           <div style={{ display: "flex", gap: 6, marginTop: 10, borderTop: `1px solid ${C.rule}`, paddingTop: 10 }}>
             <input aria-label="New person's name" placeholder="New person: name" value={newPersonName} onChange={(e) => setNewPersonName(e.target.value)}
               style={{ flex: 1, font: "500 12px Archivo, sans-serif", border: `1px solid ${C.rule}`, borderRadius: 3, padding: "4px 6px" }} />
@@ -1444,7 +1461,7 @@ export default function App() {
       {/* places of the context lanes */}
       {placesOpen && project && (
         <PlacesPanel lanes={ctx.lanes} resolved={ctx.resolved} wikidata={ctx.wikidata} error={ctx.error} onClose={() => setPlacesOpen(false)}
-          notablePeople={ctx.notablePeople} onToggleNotable={(on) => setCtxSetting("ctxNotablePeople", on)} onRefresh={ctx.refresh}
+          onRefresh={ctx.refresh}
           onChoose={(key, choice) => ctx.choose(key, choice)}
           onReviewPlaces={evidenceOn ? reviewPlaces : null}
           placeRecords={evidenceOn ? ctx.placeRecords : null} onOpenPlaceRecords={(c) => { setPlacesOpen(false); setPlaceRecordsKey(c.key); }} />
@@ -1463,9 +1480,15 @@ export default function App() {
         );
       })()}
 
+      {treeOpen && project && (
+        <TreeCheck open={tree.open} aside={tree.aside} nameOf={(id) => displayName(people.find((p) => p.id === id)) || "Unnamed"} onClose={() => setTreeOpen(false)}
+          onOpenFact={openTreeFact} onOpenFamily={(id) => { setTreeOpen(false); setPanelToTree(true); setPanelFocus(null); setPersonPanelId(id); }}
+          onRight={(id, right) => updateProject((prev) => setTreeChecked(prev, id, right))} />
+      )}
+
       {/* family panel */}
       {personPanelId && project && (
-        <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => { setPersonPanelId(null); setPanelFocus(null); }}
+        <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => { setPersonPanelId(null); setPanelFocus(null); if (panelToTree) setTreeOpen(true); }}
           focus={panelFocus}
           onOpenPerson={(id) => { setPanelFocus(null); setPersonPanelId(id); }} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson}
           records={!evidenceOn ? undefined : !panelRecords.ready && !panelRecords[personPanelId] ? null : panelRecords[personPanelId] ?? { list: [], waitingList: [], undated: 0 }} research={research}
@@ -1499,7 +1522,8 @@ export default function App() {
           people={people}
           storage={storage}
           onAdd={addSource}
-          onDelete={deleteSource}
+          onDelete={(id) => updateProject((prev) => removeSource(prev, id))}
+          citedCount={(id) => citedBy(project, id)}
           onUpdate={updateSource}
           onClose={() => setSourcesOpen(false)}
         />

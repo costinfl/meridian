@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../theme.js";
 import { Modal } from "./Modal.jsx";
 import RecordRow from "./RecordRow.jsx";
+import PeoplePicker from "./PeoplePicker.jsx";
 import { displayName } from "../models/project.js";
 import { formatFactDate } from "../models/factDate.js";
 import CoupleFacts from "./CoupleFacts.jsx";
@@ -22,7 +23,6 @@ const head = { font: "700 11px Archivo, sans-serif", letterSpacing: ".06em", tex
 const years = (p) => (p ? `${p.birth?.year ?? "?"}–${p.death?.year ?? "…"}` : "");
 /** Full birth and death dates, for a hover title (day and month when known). */
 const fullDates = (p) => [p?.birth?.year && `born ${formatFactDate(p.birth)}`, p?.death?.year && `died ${formatFactDate(p.death)}`].filter(Boolean).join("; ");
-const NEW = "__new__";
 /** Why somebody counts as living or not (models/living.js), in words. */
 export const LIVING_WHY = {
   set: () => "as you set it", death: () => "a death or burial is recorded", birth: (l) => (l ? "born less than 100 years ago" : "born over 100 years ago"),
@@ -30,22 +30,10 @@ export const LIVING_WHY = {
   relatives: (l) => (l ? "no dates; worked out from their children" : "their children's dates are old enough"), unknown: () => "no dates to tell",
 };
 
-/** A picker of people, with "+ new person…" (asks for a name). */
+/** A picker of people by name or year; a name typed can also be a new person. */
 function PickPerson({ label, people, exclude = [], onPick, sex }) {
-  const [v, setV] = useState("");
-  const [name, setName] = useState("");
-  const options = people.filter((p) => !exclude.includes(p.id) && (!sex || !p.sex || p.sex === "U" || p.sex === sex));
-  return (
-    <span style={{ display: "inline-flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
-      <select aria-label={label} value={v} onChange={(e) => setV(e.target.value)} style={input}>
-        <option value="">{label}…</option>
-        <option value={NEW}>+ new person…</option>
-        {options.map((p) => <option key={p.id} value={p.id}>{displayName(p)} ({years(p)})</option>)}
-      </select>
-      {v === NEW && <input aria-label={`${label}: new person's name`} placeholder="name" value={name} onChange={(e) => setName(e.target.value)} style={{ ...input, width: 160 }} />}
-      <button style={mini} disabled={!v || (v === NEW && !name.trim())} onClick={() => { onPick(v === NEW ? { newName: name.trim() } : { id: v }); setV(""); setName(""); }}>Set</button>
-    </span>
-  );
+  const options = useMemo(() => people.filter((p) => !exclude.includes(p.id) && (!sex || !p.sex || p.sex === "U" || p.sex === sex)), [people, exclude, sex]);
+  return <PeoplePicker label={label} placeholder={`${label}: name or year`} people={options} onPick={(p) => onPick({ id: p.id })} onNew={(newName) => onPick({ newName })} />;
 }
 
 /**

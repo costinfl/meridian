@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { checkedWeakUnverified } from "../conclusions/weakCitations.js";
 import { C, btnStyle } from "../theme.js";
+import { Modal } from "./Modal.jsx";
 import { gedcomPackage } from "../gedcomZip.js";
 import { withholdLiving } from "../gedcomLiving.js";
 import { livingPeople } from "../models/living.js";
@@ -118,9 +119,8 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
   };
 
   return (
-    <div role="dialog" aria-label="Export GEDCOM" data-testid="gedcom-export" style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,.25)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 50 }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div style={{ background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4, padding: 16, maxHeight: "calc(100vh - 32px)", overflowY: "auto", boxSizing: "border-box", width: "min(480px, calc(100vw - 32px))" }}>
-        <div style={{ font: "700 14px Archivo, sans-serif", color: C.ink, marginBottom: 6 }}>Export GEDCOM</div>
+    <Modal title="Export GEDCOM" testId="gedcom-export" width={480} onClose={() => { if (!busy) onClose?.(); }}>
+      <div>
         <div style={small}>Verified facts of your tree, facts with confirmed records behind them, and facts on weak citations you checked (no better source), for other genealogy programs. With the evidence layer, each fact cites the records it was read from, and the records you accepted in Matches are cited too (confirmed values and accepted links only).</div>
         <fieldset style={{ border: "none", padding: 0, margin: "10px 0" }}>
           <legend style={{ ...small, color: C.ink, fontWeight: 700 }}>Version</legend>
@@ -153,6 +153,6 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
           <button style={btnStyle(true)} disabled={busy || evidence === undefined} onClick={go}>{busy ? "Exporting…" : "Export"}</button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

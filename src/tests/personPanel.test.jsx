@@ -60,22 +60,21 @@ describe("Editing parents and spouses (Phase 9 review, d)", () => {
     }
     render(<Harness />);
     const father = screen.getByTestId("panel-father");
-    fireEvent.change(within(father).getByLabelText("Set father"), { target: { value: "a" } });
-    fireEvent.click(within(father).getByRole("button", { name: "Set" }));
+    fireEvent.change(within(father).getByLabelText("Set father"), { target: { value: "ion" } });
+    fireEvent.click(within(father).getAllByRole("option")[0]);
     expect(screen.getByTestId("panel-father").textContent).toMatch(/Ion Hariton/);
     // open the father, add a new spouse by name
     fireEvent.click(within(screen.getByTestId("panel-father")).getByRole("button", { name: "Ion Hariton" }));
     expect(screen.getByText("Family of Ion Hariton")).toBeTruthy();
     const sp = screen.getByTestId("panel-spouses");
-    fireEvent.change(within(sp).getByLabelText("Add spouse"), { target: { value: "__new__" } });
-    fireEvent.change(within(sp).getByLabelText("Add spouse: new person's name"), { target: { value: "Ana Popa" } });
-    fireEvent.click(within(sp).getByRole("button", { name: "Set" }));
+    fireEvent.change(within(sp).getByLabelText("Add spouse"), { target: { value: "Ana Popa" } });
+    fireEvent.click(within(sp).getByRole("option", { name: /new person “Ana Popa”/ }));
     expect(screen.getByTestId("panel-spouses").textContent).toMatch(/Ana Popa/);
     expect(screen.getByTestId("panel-children").textContent).toMatch(/Gheorghe Hariton/);
     // a loop: Gheorghe as Ion's father
     const f2 = screen.getByTestId("panel-father");
-    fireEvent.change(within(f2).getByLabelText("Set father"), { target: { value: "c" } });
-    fireEvent.click(within(f2).getByRole("button", { name: "Set" }));
+    fireEvent.change(within(f2).getByLabelText("Set father"), { target: { value: "gheorghe" } });
+    fireEvent.click(within(f2).getAllByRole("option")[0]);
     expect(screen.getByRole("alert").textContent).toMatch(/own ancestor/);
     fireEvent.click(screen.getByRole("button", { name: "Remove spouse Ana Popa" }));
     expect(screen.getByTestId("panel-spouses").textContent).toMatch(/none/);

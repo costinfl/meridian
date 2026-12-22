@@ -8,6 +8,7 @@ This guide explains how to use Meridian. To install or run it on your own comput
 - [Reading a lane](#reading-a-lane)
 - [Editing: research mode](#editing-research-mode)
 - [Verified and unverified](#verified-and-unverified)
+- [Check the tree](#check-the-tree)
 - [Sources](#sources)
 - [Projects](#projects)
 - [Saving, backup and sharing](#saving-backup-and-sharing)
@@ -39,6 +40,8 @@ Toolbar buttons, left to right:
 | Project name | Opens **Projects** (create, open, rename, delete). A red dot means changes are waiting to be saved |
 | **Focus** | Chooses the focus person |
 | **+ relative** | Adds a comparison lane |
+| **Check the tree** | Lists dates that cannot be right or are unlikely, with their number. See [Check the tree](#check-the-tree) |
+| **Back up** | Appears when this project has changed and its last bundle is over 14 days old, or it never had one. A click saves the bundle |
 | **research mode** | Switches editing on and off |
 | **Legend** | Explains the event markers |
 | **Context source** | **Wikidata + built-in** (looks up history on Wikidata) or **Built-in only (offline)** |
@@ -51,6 +54,8 @@ Toolbar buttons, left to right:
 | **All** | Frames everyone in the project |
 
 ## Moving around
+
+**Escape** closes the window on top, as does its **×**. If you typed something that is not saved, you are asked first.
 
 | Gesture | Action |
 | --- | --- |
@@ -65,11 +70,11 @@ Zoom and position are remembered per project.
 
 ## People on the board
 
-- The **focus** person has the tall lane in the middle. Choose them from the **Focus** list.
-- Click **+ relative** to add someone to **Compare**. The list shows everyone not yet on the board, with their relationship to the focus person and their years: father, mother, spouse, child, sibling, grandparent, grandchild as before, and more precise labels for everyone else: great-grandfather (2× great-…), uncle, aunt, nephew, niece, first cousin once removed, father-in-law, brother-in-law, son-in-law, stepmother, "wife of the nephew", "husband of the aunt", and ", related twice" when someone is related through two lines (for example double first cousins, or cousins who married). "relative" is left only when no line is found in the tree.
+- The **focus** person has the tall lane in the middle. Choose them in the **Focus** box: click it and type part of a name (accents do not matter) or a year of birth or death; the arrows and Enter pick, or click.
+- Click **+ relative** to add someone to **Compare**. Type to find someone, as in Focus. The list shows everyone not yet on the board, with their relationship to the focus person and their years: father, mother, spouse, child, sibling, grandparent, grandchild as before, and more precise labels for everyone else: great-grandfather (2× great-…), uncle, aunt, nephew, niece, first cousin once removed, father-in-law, brother-in-law, son-in-law, stepmother, "wife of the nephew", "husband of the aunt", and ", related twice" when someone is related through two lines (for example double first cousins, or cousins who married). "relative" is left only when no line is found in the tree.
 - Each comparison lane has **⌖ focus** (make this person the focus; the previous focus moves to Compare) and **×** (remove the lane; the person stays in the project).
 
-- Click a person's **name** in their lane to open their **family**: change the name and sex, set or change the **father** and **mother**, add or remove **spouses**, and add **children**. Each list lets you pick someone already in the project or type a **new person**. Click a relative's name to open their family. A person cannot become their own ancestor, and you confirm before a parent is replaced. Kinship labels and Matches follow at once; GEDCOM export writes the new families.
+- Click a person's **name** in their lane to open their **family**: change the name and sex, set or change the **father** and **mother**, add or remove **spouses**, and add **children**. Each box finds someone already in the project as you type, or adds the name you typed as a **new person**. Click a relative's name to open their family. A person cannot become their own ancestor, and you confirm before a parent is replaced. Kinship labels and Matches follow at once; GEDCOM export writes the new families.
 - **Records** in the family panel (with the evidence layer on) lists every record linked to the person, also for someone not on the board: in date order (undated last), with their role in it, the other people of the record (*also in it: Ioan Hariton (father)*) and what it is evidence for (*evidence for: Birth*, or *not used yet*); **not used yet** filters the list. **Open the page** goes to the record in Evidence; in research mode, **Use for a fact…** works as on the lane, and records still **waiting in Matches** for them are listed apart.
 - **Marriage and divorce** belong to the couple: one entry, shown on both timelines (*Marries …*, *Divorces …*). In the family panel each spouse has a line such as *married 12 October 1875 (Julian), Săhăteni* with **Edit**, or **Add marriage** and **Add divorce**. A change made from either partner's timeline is a change for both, and **Delete** takes it from both. Without a year it shows in the panel only. Removing the spouse (**×**) removes the marriage too, and asks first.
 - **Marriages you already have as separate events** are offered in the same place: *Found on their timelines: 1875 (Dumitru), 1875 (Elena)*, with **Join into one marriage**. The notes, citations and evidence of both are kept, once each. When the dates or places differ you choose which to use, and the other is kept in the note; untick an event that is not this marriage. It stays **Verified** only when both were. **Undo** is offered until you change something else. An event is offered only when it names the spouse, or when the person has just one spouse and it names nobody else.
@@ -108,8 +113,6 @@ Each place or country is a **chip** in the lane's header (one place, one chip: a
 **Places** (in the Local header) shows how each place was matched on Wikidata and the countries it belonged to; **Change…** picks another match, **None** keeps it off Wikidata. A place found automatically is a suggestion: **Confirm** makes it yours (matching then uses it too). The places go into your place list (**Evidence → Places**), shared with your records. In research mode, click a context lane to add **your own context event** (or drag for a period) and choose its place or country; your events are drawn in the focus colour.
 
 **Your records.** With the evidence layer on, the Local lane also shows what you read in the registers of its places: one small square a year, *1850 · 2 baptisms, 1 marriage · your records*. A record counts when its place (as read) is linked to the chip's place in your place list (**Evidence → Places**), and also where someone in it lived (a linked residence: a death registered in Ploiești of a man living at Săhăteni shows at Săhăteni too, with *lived here: …* in the list). A record whose place link is still a suggestion counts too, but the square is hollow until you confirm it (hover says *1 not yet confirmed*). Records with no date cannot be placed on a year; the chip's hover counts them (*1 undated record of yours*). Hover a square for the names; click to list the records, and **Open the page** to go to the record on its page in Evidence. Records read at the place under any of its names (*com. Săhăteni*, an older name) but not linked yet don't show; the chip's hover says how many, and the place's row in **Places** says which texts, with **Review in Places**: it opens **Evidence → Places** on those texts, where you link them as usual. **Records here (n)…** on a place's row in **Places**, **Show all records here…** in a square's list, or a **double-click** on the place's chip lists every record of the place at once: by date (undated last), with *N records · 4 baptisms, 1 marriage · K undated* and a button per kind to show only those; each row says who is in it (*also in it: …*; a name accepted for someone in your tree is a link to their family panel), *lived here* and *place not yet confirmed* as in the square's list, with **Open the page**. Below come the records **read here, not linked yet**, with **Review in Places**. This works in **Built-in only** too: nothing is looked up.
-
-**Notable people.** In **Places**, tick **Show notable people of these places** to see people born or who died in the places on the board, as a ☆ at their birth (hover for the name and years). It is off by default and looked up only while it is on; the first time can take a couple of minutes for a large town.
 
 **Refresh history** (in **Places**) looks everything up again on Wikidata instead of using what this device remembers, for example after Wikidata was corrected. Your place matches are kept.
 
@@ -160,6 +163,17 @@ Verification matters for exchange: **GEDCOM export contains only verified facts*
 
 Sources have their own **Verified source** switch. It is your own mark that you have checked the source; it does not decide what is exported. A fact that goes into a GEDCOM file takes all its sources with it, marked or not.
 
+## Check the tree
+
+**Check the tree** in the toolbar lists dates that do not fit together. Nothing is changed or blocked.
+
+- **Impossible:** a death, burial or baptism before the birth; a burial before the death; an event or role before the birth; a parent born after the child or under 12; a mother who died before the birth, or a father over 10 months before; a marriage after the death; a date in the future; somebody who is their own ancestor.
+- **Unlikely:** a life over 105 years; a parent of 12 to 14, a mother over 50, a father over 75; a marriage under 15; children of one mother born under 8 months apart (twins are fine); an event or role after the death (not a burial, a will or an event about a relative); a burial over 30 days after the death.
+
+Julian and Gregorian dates are compared as real days. A year alone, *about*, *before*, *after* and *between* count only when no day they allow would fit.
+
+**Open …** opens the fact to correct it, or the family; closing it brings you back to the list. **It is right** puts a finding aside, in the project, so it travels with the bundle; **Show put aside** lists those, with **Look again**. If one of its dates changes, it is checked again. The findings are part of **N to review**, and a GEDCOM import says how many it brought.
+
 ## Sources
 
 Click **Sources** to open the panel on the right.
@@ -179,7 +193,7 @@ Click **Sources** to open the panel on the right.
 | Link to people | The people this source concerns |
 | Year range | Optional years the source covers |
 
-In the list you can filter by type, switch **Verified** on or off, and remove a source. A **File missing** tag means the source came from a bundle whose media file had been removed; its citation is kept.
+In the list you can filter by type, switch **Verified** on or off, **Edit** a source, and remove it (**×**). Editing opens the same form as adding; the file can be replaced (the old one stays stored, since your evidence may use it). A source that is also in the evidence library changes here only. Removing one that facts cite asks first: their citations of it go too. A **File missing** tag means the source came from a bundle whose media file had been removed; its citation is kept.
 
 **Use a source**: in an item's editor, choose it under **Source**. In the read-only view of an item, images are shown and files and links can be opened.
 
@@ -255,20 +269,20 @@ Importing the same file again does not duplicate anyone: people already in the p
 
 The evidence layer ties every fact to the exact place in a document where it was read, and keeps what a source says separate from what you conclude.
 
-It is on for every project. Click **Evidence** in the toolbar to open the **Evidence page**; it takes the place of the timeline (the address ends in `#evidence`, so reload and the browser's Back button work), and **← Timeline** or the **Evidence** button brings you back. To hide it for a project, untick **Projects → Evidence layer**; nothing is deleted. The page has three sections on the left: **Documents**, **AI settings** and **Legacy facts**, with the storage line below them.
+It is on for every project. Click **Evidence** in the toolbar to open the **Evidence page**; it takes the place of the timeline (the address ends in `#evidence`, so reload and the browser's Back button work), and **← Timeline** or the **Evidence** button brings you back. To hide it for a project, untick **Projects → Evidence layer**; nothing is deleted. Its sections are on the left: **Search**, **Documents**, **To review**, **People**, **Matches**, **Archives indexes**, **Places** and **Settings & tools**, with the storage line below them.
 
-What it offers:
+The **storage line** says whether the browser has granted persistent storage, how much space is used, and when you last exported a bundle.
 
-1. **Legacy facts report.** A summary of the facts on your timeline: how many of each kind, how many have a source, how many are verified, and anything unusual (for example a verified fact with no source).
+**Legacy facts.** For a project from before the evidence layer (made before 17 November 2026, or converted already), **Settings & tools** starts with *Legacy facts* while something is left to do:
+
+1. A **summary** of the facts on your timeline: how many of each kind, how many have a source, how many are verified, and anything unusual (for example a verified fact with no source).
 2. **Convert … legacy items to evidence.** Records each fact as *proposed* statements, cited to the fact's own source or to a "Legacy Meridian data" source. A birth or death becomes two statements, one for the date and one for the place. This does not change your timeline, and it confirms and accepts nothing.
 3. **Confirm … verified facts.** A separate step that records your earlier *Verified* ticks as confirmations. Facts you did not verify stay proposed.
 4. **Accept link**, once per person. Conversion creates a record of each person from their old timeline data and *suggests* that it is that person. You accept each suggestion yourself.
-5. **Documents.** Register your scans and documents and read their text; see [Documents](#documents) below.
-6. **Storage line.** Whether the browser has granted persistent storage, how much space is used, and when you last exported a bundle.
 
-After conversion, the evidence follows your edits. Ticking or unticking **Verified** records that decision. Changing a fact's year, place, label or dates records the new value as replacing the old one; the old value is kept in the history, never deleted. Nothing else in the app behaves differently yet. Extracting people and facts from documents, search, and matching people across records arrive in later phases; see the [plan](evidence-layer/IMPLEMENTATION_PLAN.md).
+Facts tied to evidence follow your edits. Ticking or unticking **Verified** records that decision. Changing a fact's year, place, label or dates records the new value as replacing the old one; the old value is kept in the history, never deleted.
 
-Export a bundle regularly; it is your backup.
+Export a bundle regularly; it is your backup. **Back up** in the toolbar reminds you. It watches the changes in the project itself; reading or confirming records alone does not bring it up.
 
 ### Documents
 
@@ -307,7 +321,7 @@ Every field is optional. `kind` is one of `parish-register`, `civil-register`, `
 
 - a PDF that contains text, or a DOCX, gives its own text straight away;
 - a scanned PDF or an image goes through OCR (Romanian). OCR takes a few seconds per page and downloads about 6 MB the first time;
-- a document whose source is marked `"handwritten": true` is not OCR'd; its pages wait for handwriting recognition, which comes later.
+- a document whose source is marked `"handwritten": true` is not OCR'd; its pages wait for handwriting recognition (Transkribus) or **Extract with AI**.
 
 A document already read is not read again unless you click **Read again**. **Cancel** stops after the current page; reading again later continues with the pages still missing.
 

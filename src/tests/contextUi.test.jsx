@@ -31,7 +31,6 @@ function Harness({ initial, wikidata, library = createEvidenceLibrary(freshStora
   const ctx = useContextLanes({ project, people: project.people, storage: null, library: lib, updateProject: (fn) => setProject((p) => fn(p)), wikidata, debounceMs: 0 });
   return (
     <div>
-      <button onClick={() => setProject((p) => ({ ...p, settings: { ...p.settings, ctxNotablePeople: !p.settings.ctxNotablePeople } }))}>people</button>
       <button onClick={() => ctx.refresh()}>refresh</button>
       {ctx.lanes.map((l) => <div key={l.id} data-testid={`lane-${l.id}`}>{l.chips.map((c) => `[${c.label}]`).join("")} {l.items.map((i) => `${i.kind === "person" ? "*" : ""}${i.label}@${i.opacity}`).join("|")}</div>)}
       <output data-testid="resolved">{JSON.stringify(ctx.resolved)}</output>
@@ -75,18 +74,13 @@ describe("Context lanes looked up from the board (B3)", () => {
     void rerender;
   });
 
-  it("notable people only while switched on; Refresh history looks everything up again and keeps the place matches", async () => {
+  it("an old notable-people setting asks nothing; Refresh history looks everything up again and keeps the place matches", async () => {
     const wd = fakeWikidata();
-    const initial = { ...createProject("T"), people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Cluj" }, death: { year: 1950 } }] };
+    const initial = { ...createProject("T", { settings: { ctxNotablePeople: true } }), people: [{ id: "a", name: "Ana Pop", birth: { year: 1880, place: "Cluj" }, death: { year: 1950 } }] };
     render(<Harness initial={initial} wikidata={wd} />);
     await waitFor(() => expect(screen.getByTestId("loading").textContent).toBe("false"));
     await waitFor(() => expect(screen.getByTestId("lane-national").textContent).toMatch(/Hungarian law/));
     expect(wd.calls.some((c) => c[0] === "people")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "people" }));
-    await waitFor(() => expect(screen.getByTestId("lane-local").textContent).toMatch(/\*Emil Racoviță \(1868–1947\)@1/));
-    expect(wd.calls.filter((c) => c[0] === "people")).toHaveLength(1);
-    fireEvent.click(screen.getByRole("button", { name: "people" }));                  // off: hidden, no new calls
-    await waitFor(() => expect(screen.getByTestId("lane-local").textContent).not.toMatch(/Racoviță/));
     const before = wd.calls.length;
     const resolvedBefore = screen.getByTestId("resolved").textContent;
     fireEvent.click(screen.getByRole("button", { name: "refresh" }));

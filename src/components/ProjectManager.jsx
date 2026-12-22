@@ -61,7 +61,7 @@ export function ProjectManager({ projectList, currentProjectId, onClose, onCreat
                 autoFocus
                 value={renameValue}
                 onChange={(e) => setRenameValue(e.target.value)}
-                onKeyDown={(e) => { if (e.key === "Enter") handleRename(p.id); if (e.key === "Escape") setRenamingId(null); }}
+                onKeyDown={(e) => { if (e.key === "Enter") handleRename(p.id); if (e.key === "Escape") { e.preventDefault(); setRenamingId(null); } }}
                 style={{ flex: 1, font: "600 13px Fraunces, Georgia, serif", color: C.ink, background: "#fff", border: `1px solid ${C.ink}`, borderRadius: 3, padding: "3px 7px" }}
               />
             ) : (
@@ -119,7 +119,7 @@ export function ProjectManager({ projectList, currentProjectId, onClose, onCreat
               autoFocus
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter") handleCreate(); if (e.key === "Escape") setCreating(false); }}
+              onKeyDown={(e) => { if (e.key === "Enter") handleCreate(); if (e.key === "Escape") { e.preventDefault(); setCreating(false); } }}
               placeholder="Project name"
               style={{ flex: 1, font: "600 13px Fraunces, Georgia, serif", color: C.ink, background: "#fff", border: `1px solid ${C.ink}`, borderRadius: 3, padding: "5px 8px" }}
             />

@@ -59,29 +59,6 @@ export function createWikidata({ fetchImpl = (...a) => fetch(...a), cache = null
     /** Look everything up again: cached answers older than now are fetched anew (the place matches are not touched). */
     async refresh() { refreshedAt = now(); if (cache) await cache.set("wd:refreshedAt", { at: refreshedAt, value: refreshedAt }); },
     /**
-     * Notable people of a place (on demand): born there with a birth year in [from - 80, to], or died there within
-     * [from, to]; most notable first, at most 15. Only the place id and years are sent.
-     */
-    placePeople: (qid, from, to) => cached(`wd:people:${qid}:${from}:${to}`, async () => {
-      const lab = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "ro,en". }';
-      const born = await sparql(`SELECT ?p ?pLabel ?b ?d ?links WHERE { ?p wdt:P19 wd:${qid}; wdt:P569 ?b. FILTER(YEAR(?b) >= ${from - 80} && YEAR(?b) <= ${to})
-        OPTIONAL { ?p wdt:P570 ?d } ?p wikibase:sitelinks ?links. ${lab} } ORDER BY DESC(?links) LIMIT 15`);
-      const died = await sparql(`SELECT ?p ?pLabel ?b ?d ?links WHERE { ?p wdt:P20 wd:${qid}; wdt:P570 ?d. FILTER(YEAR(?d) >= ${from} && YEAR(?d) <= ${to})
-        OPTIONAL { ?p wdt:P569 ?b } ?p wikibase:sitelinks ?links. ${lab} } ORDER BY DESC(?links) LIMIT 15`);
-      const by = new Map();
-      const add = (rows, how) => {
-        for (const b of rows) {
-          const id = qidOf(b.p?.value), name = b.pLabel?.value ?? "";
-          if (!id || /^Q\d+$/.test(name)) continue;
-          const cur = by.get(id) ?? { id: `wdp:${id}`, name, born: null, died: null, how: new Set(), links: Number(b.links?.value ?? 0), kind: "person", source: "wikidata" };
-          cur.born = cur.born ?? yearOf(b.b?.value); cur.died = cur.died ?? yearOf(b.d?.value); cur.how.add(how);
-          by.set(id, cur);
-        }
-      };
-      add(born, "born"); add(died, "died");
-      return [...by.values()].map((x) => ({ ...x, how: [...x.how] })).sort((a, b) => b.links - a.links).slice(0, 15);
-    }),
-    /**
      * Everything the gazetteer keeps about a place (Gazetteer G1): names (labels in ro/hu/de/en/la, Hungarian and German
      * aliases — the historical names of Transylvanian places, e.g. Klausenburg — and official
      * names with their dates), coordinates, kinds (P31 labels), civil parents (P131 with dates), GeoNames ids.

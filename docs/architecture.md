@@ -55,7 +55,9 @@ src/
     ItemModal.jsx          view and edit a timeline item
     SourcesPanel.jsx       the sources side panel
     ProjectManager.jsx     the Projects dialog
-    Modal.jsx              shared dialog frame
+    Modal.jsx              shared dialog frame: Escape, ×, the question before losing changes
+    PeoplePicker.jsx       find a person by name or year
+    TreeCheck.jsx          the Check the tree window
     evidence/              evidence interface, loaded lazily (EvidencePanel.jsx)
 
   hooks/useProject.js      current project state, mutations, autosave
@@ -65,6 +67,9 @@ src/
     families.js            families and the fields and events derived from them
     coupleFacts.js         a couple's marriage and divorce; changing a fact wherever it lives; joining separate events
     living.js              who may still be alive
+    treeCheck.js           impossible and unlikely dates; those put aside are in project.treeChecked
+    backup.js              when to remind of a backup (kept per project in the device settings)
+    sources.js             what cites a source; removing one
 
   conclusions/             logic that connects a project to the evidence library
     personaLinks.js        "this persona is this person" decisions
