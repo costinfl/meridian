@@ -6,7 +6,8 @@ import { factDateOf, formatFactDate, qualifiedYears, rangeEnd, rangeEndFields, c
 // confirmed assertion to a fact. A fact is identified like the legacy conversion does: "<personId>#birth",
 // "<personId>#death", or "<personId>#<event|period|group>:<factId>".
 
-import { FACT_KINDS, ARRAY_OF, factRefOf, factOf, isEntryOf } from "./attachedEvidence.js";
+import { patchFact } from "../models/coupleFacts.js";
+import { factRefOf, factOf, isEntryOf } from "./attachedEvidence.js";
 export { FACT_KINDS, factRefOf, detachableIds, detachedEvidenceOf, detachFromProject, preciseDateOf } from "./attachedEvidence.js";
 import { preciseDateOf } from "./attachedEvidence.js";
 
@@ -51,22 +52,18 @@ export function attachToProject(project, { personId, kind, factId = null, assert
   const { fact } = factOf(project, personId, kind, factId);
   if (!fact) throw new Error("that fact no longer exists");
   const withId = (f) => (f.assertionIds ?? []).includes(assertionId) ? f : { ...f, assertionIds: [...(f.assertionIds ?? []), assertionId] };
-  const people = project.people.map((p) => {
-    if (p.id !== personId) return p;
-    if (kind === "birth" || kind === "death") return { ...p, [kind]: withId(p[kind]) };
-    return { ...p, [ARRAY_OF[kind]]: p[ARRAY_OF[kind]].map((f) => (f.id === factId ? withId(f) : f)) };
-  });
+  const next = patchFact(project, { personId, kind, factId }, withId);
   const ref = factRefOf(personId, kind, factId);
   // attached again after a detach: the same entry, live again (one trail entry per fact and assertion)
   const earlier = (project.conclusionEvidence ?? []).find((e) => isEntryOf(e, ref, assertionId) && e.detachedAt);
   if (earlier) {
-    return { ...project, people, conclusionEvidence: project.conclusionEvidence.map((e) => {
+    return { ...next, conclusionEvidence: project.conclusionEvidence.map((e) => {
       if (e !== earlier) return e;
       const { detachedAt, ...live } = e;   // eslint-disable-line no-unused-vars
       return live;
     }) };
   }
-  return addConclusionEvidence({ ...project, people }, { conclusion: { kind: "fact", id: ref }, assertionId, stance }).project;
+  return addConclusionEvidence(next, { conclusion: { kind: "fact", id: ref }, assertionId, stance }).project;
 }
 
 /**

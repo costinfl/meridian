@@ -7,7 +7,9 @@ import { currentLinks } from "./personaLinks.js";
 import { detachableIds, detachedEvidenceOf, preciseDateOf } from "./attachedEvidence.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
 import { regionResolver } from "../evidence/domain/regionVersions.js";
-import { relativesIndex, relativesFor } from "./recordRelatives.js";
+import { COUPLE_FACTS, coupleFactOf } from "../models/families.js";
+import { familyOfCouple, joinOffer } from "../models/coupleFacts.js";
+import { relativesIndex, relativesFor, spouseInRecord } from "./recordRelatives.js";
 
 // Archives index entries (part C): a record saved from the index is on a page of an index copy (its mime type); its
 // scan, when linked, is the index record's current `indexEntryOf` (src/evidence/indexScans.js)
@@ -61,6 +63,17 @@ export function recordFactOffer(person, { kind, roles, year, date = null, place 
   const vals = [date, place].filter(Boolean);
   return { factKind, label, kind, year: y, date: precise ? { month: precise.month, day: precise.day, calendar: precise.calendar } : null,
     place: place?.originalValue ?? "", assertionIds: vals.map((a) => a.id), needsConfirm: vals.some((a) => a.status === "proposed") };
+}
+
+/**
+ * A marriage or divorce of two spouses of the tree is offered for the couple (feature review, round 1), so that it is
+ * stored once: when the record's other spouse is accepted as their spouse, and the couple has none yet (nor separate
+ * events waiting to be joined).
+ */
+export function forCouple(offer, project, personId, spouseId) {
+  if (!offer || offer.factKind !== "event" || !COUPLE_FACTS.includes(offer.kind) || !spouseId) return offer;
+  const f = familyOfCouple(project, personId, spouseId);
+  return f && !coupleFactOf(f, offer.kind) && !joinOffer(project, f.id, offer.kind) ? { ...offer, familyId: f.id } : offer;
 }
 
 export function factChoicesFor(person, record, year) {
@@ -187,7 +200,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const dayOf = (rid) => { const r = records.get(rid); const d = r.event?.earliestDay ?? r.eventEarliestDay; return Number.isInteger(d) ? d : null; };
     const byDate = (a, b) => (a.day == null) - (b.day == null) || (a.day ?? 0) - (b.day ?? 0) || String(a.when).localeCompare(String(b.when));
     const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); const used = usedBy.get(recordId) ?? [];
-      const addOffer = used.length ? null : recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, event: records.get(recordId).event ?? null, ...(readings.get(recordId) ?? {}) });
+      const addOffer = used.length ? null : forCouple(recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, event: records.get(recordId).event ?? null, ...(readings.get(recordId) ?? {}) }), project, personId, COUPLE_FACTS.includes(records.get(recordId).kind) ? spouseInRecord(relIndex(), project, { personId, recordId }) : null);
       const rel = relativesFor(relIndex(), project, { personId, recordId, myPersonas: ps });
       return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], addOffer,
       relativeOffers: rel.offers, relativesPresent: rel.present, relativeNotes: rel.notes,

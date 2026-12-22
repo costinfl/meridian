@@ -5,9 +5,11 @@
  * their place on the board. What stays: the library (sources, records, assertions: I1) and the history of record
  * links, which are superseded, not removed: an accepted link is unlinked (and the proposals rejected only because of
  * it come back for other people), a proposal is rejected, both with the rationale "Person deleted". The record
- * people are then waiting again in Matches. Undo is the caller's: it keeps the project from before.
+ * people are then waiting again in Matches. A marriage or divorce stored on the couple becomes an ordinary event of the
+ * partner who stays, with its evidence; without a year it cannot stand on a timeline, and goes. Undo is the caller's: it keeps the project from before.
  */
-import { derivePeopleFromFamilies } from "../models/families.js";
+import { asOwnEvent, movedRefs } from "../models/coupleFacts.js";
+import { COUPLE_FACTS, coupleFactId, coupleFactOf, withoutCoupleFacts, derivePeopleFromFamilies } from "../models/families.js";
 import { currentLinks, decideLink } from "./personaLinks.js";
 import { unlinkMatch } from "./matching.js";
 import { displayName } from "../models/project.js";
@@ -31,6 +33,8 @@ export function deletionSummary(project, personId) {
     linked: links.filter((l) => l.status === "accepted").length,
     proposed: links.filter((l) => l.status === "candidate").length,
     evidence: (project.conclusionEvidence ?? []).filter((c) => isPersonRef(personId)(c.conclusion)).length,
+    undatedCouple: (project.families ?? []).filter((f) => (f.partner1Id === personId && f.partner2Id) || (f.partner2Id === personId && f.partner1Id))
+      .flatMap((f) => COUPLE_FACTS.map((w) => coupleFactOf(f, w))).filter((f) => f && !Number.isInteger(f.year)).length,
     last: (project.people ?? []).length <= 1,
   };
 }
@@ -53,8 +57,25 @@ export function deletePerson(project, personId, { decidedBy } = {}) {
 
   // families: the person leaves as partner and child; empty shells go (as setParents does)
   const before = new Set((next.families ?? []).map((f) => f.id));
+  // the couple's marriage and divorce: an ordinary event of the partner who stays
+  const own = new Map(), renamed = new Map(), goneRefs = new Set();
+  const leaving = (next.people ?? []).find((p) => p.id === personId);
+  for (const f of next.families ?? []) {
+    if (f.partner1Id !== personId && f.partner2Id !== personId) continue;
+    const stays = f.partner1Id === personId ? f.partner2Id : f.partner1Id;
+    for (const which of COUPLE_FACTS) {
+      const fact = coupleFactOf(f, which);
+      if (!fact) continue;
+      const ref = coupleFactId(f.id, which);
+      if (!stays || !Number.isInteger(fact.year)) { goneRefs.add(ref); continue; }
+      const e = asOwnEvent(fact, which, leaving);
+      own.set(stays, [...(own.get(stays) ?? []), e]);
+      renamed.set(ref, `${stays}#event:${e.id}`);
+    }
+  }
+  if (own.size) next = { ...next, people: next.people.map((p) => (own.has(p.id) ? { ...p, events: [...(p.events ?? []), ...own.get(p.id)] } : p)), ...movedRefs(next, (id) => renamed.get(id) ?? id) };
   const families = (next.families ?? []).map((f) => ({
-    ...f,
+    ...(f.partner1Id === personId || f.partner2Id === personId ? withoutCoupleFacts(f) : f),
     partner1Id: f.partner1Id === personId ? null : f.partner1Id,
     partner2Id: f.partner2Id === personId ? null : f.partner2Id,
     children: f.children.filter((c) => c.personId !== personId),
@@ -63,7 +84,7 @@ export function deletePerson(project, personId, { decidedBy } = {}) {
   const droppedFamilies = new Set([...before].filter((id) => !kept.has(id)));
   const people = derivePeopleFromFamilies((next.people ?? []).filter((p) => p.id !== personId), families);
 
-  const gone = (ref) => isPersonRef(personId)(ref) || (ref?.kind === "family" && droppedFamilies.has(ref.id));
+  const gone = (ref) => isPersonRef(personId)(ref) || (ref?.kind === "fact" && goneRefs.has(ref.id)) || (ref?.kind === "family" && droppedFamilies.has(ref.id));
   const settings = { ...(next.settings ?? {}) };
   settings.relativeIds = (settings.relativeIds ?? []).filter((id) => id !== personId);
   if (settings.focusPersonId === personId) {

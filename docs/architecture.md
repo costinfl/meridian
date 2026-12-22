@@ -47,7 +47,8 @@ src/
   theme.js                 colours, shared styles, event and source types
   sampleData.js            the Hariton sample people, eras, brackets and context lanes
   evidenceFlag.js          the evidenceUi feature flag
-  gedcom.js                GEDCOM 5.5.1 export and import
+  gedcom.js                GEDCOM export and import (5.5.1 and 7.0)
+  gedcomLiving.js          what an export leaves out about living people
   share.js                 .zip bundle export and import
 
   components/
@@ -61,7 +62,9 @@ src/
 
   models/
     project.js             project and item factories, normalizeProject, displayName
-    families.js            families and the fields derived from them
+    families.js            families and the fields and events derived from them
+    coupleFacts.js         a couple's marriage and divorce; changing a fact wherever it lives; joining separate events
+    living.js              who may still be alive
 
   conclusions/             logic that connects a project to the evidence library
     personaLinks.js        "this persona is this person" decisions
@@ -123,7 +126,7 @@ One object per project, stored whole in the `projects` store.
                   tags, verified, librarySourceId, createdAt }],
 
   // conclusions
-  families:           [{ id, partner1Id, partner2Id, children: [{ personId, order }], marriage, status, rationale }],
+  families:           [{ id, partner1Id, partner2Id, children: [{ personId, order }], marriage, divorce, status, rationale }],
   personaLinks:       [{ id, personId, personaId, status, score, signals, method, rationale,
                          decidedBy, decidedAt, supersedesId, createdAt }],
   relationships:      [{ id, personAId, personBId, type, status, rationale, createdAt }],
@@ -225,8 +228,10 @@ Import gives the project a new id and "(imported)" name, saves the media, and me
 | Role / occupation | `OCCU` with `DATE FROM … TO …`, verified only | Read |
 | Event | `EVEN` with `TYPE` and `DATE`, verified only | Read |
 | Event group | `NOTE` "Label (start–end)", verified only | Read back from that pattern |
-| Families | `FAM` with `HUSB`, `WIFE`, `CHIL`; `FAMC` / `FAMS` | **Not read** |
-| Source | `SOUR` record with `TITL`, `PUBL`, `TEXT`, cited when fact and source are verified | Read |
+| Families | `FAM` with `HUSB`, `WIFE`, `CHIL`; `FAMC` / `FAMS` | Read |
+| Marriage, divorce | `MARR` / `DIV` on the `FAM`, like other facts | Read onto the couple |
+| Living people | `NAME Living` and their family links (or left out, or in full) | Read as people |
+| Source | `SOUR` record with `TITL`, `PUBL`, `TEXT`, for every source an exported fact cites | Read |
 | Brackets, eras, media pins, colours | Not exported | — |
 
 ## Ingestion

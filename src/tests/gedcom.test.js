@@ -77,15 +77,15 @@ describe("exportGedcom — source citations", () => {
     expect(ged).toContain("Popescu, I. (1890)");
   });
 
-  it("does not cite an unverified source even when linked to a verified item", () => {
+  it("cites a source of a verified item whether or not the source is marked Verified (feature review, round 1)", () => {
     const src = createSource({ title: "Rumor", verified: false });
     const people = samplePeople();
     people[0].events[0].verified = true;
     people[0].events[0].sourceId = src.id;
 
     const ged = exportGedcom(people, { sources: [src] });
-    expect(ged).not.toContain("SOUR @S1@");
-    expect(ged).not.toContain("0 @S1@ SOUR");
+    expect(ged).toContain("2 SOUR @S1@");
+    expect(ged).toContain("0 @S1@ SOUR\n1 TITL Rumor");
   });
 });
 

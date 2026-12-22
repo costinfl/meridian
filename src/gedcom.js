@@ -1,6 +1,7 @@
 import { createEvent, createPeriod, createGroup, createSource, citationsOf } from "./models/project.js";
 import { isWeakFact } from "./conclusions/weakCitations.js";
-import { createFamily, derivePeopleFromFamilies } from "./models/families.js";
+import { createFamily, derivePeopleFromFamilies, COUPLE_FACTS, coupleFactId, coupleFactOf } from "./models/families.js";
+import { joinOffer } from "./models/coupleFacts.js";
 import { factDateOf, checkFactDate, factDateFields, rangeEnd, rangeEndFields, formatRange, qualifierOf } from "./models/factDate.js";
 import { likelyCalendar } from "./evidence/domain/calendar.js";
 
@@ -101,7 +102,11 @@ function pushText(L, level, tag, value) {
   });
 }
 
-export function exportGedcom(people, { sources = [], version = "5.5.1", evidence = null, media = null } = {}) {
+/**
+ * `families`: the project's, for the marriage and divorce of each couple (MARR and DIV on their FAM; feature review,
+ * round 1). Without them a couple's derived events go out as events, so nothing is lost silently.
+ */
+export function exportGedcom(people, { families = [], sources = [], version = "5.5.1", evidence = null, media = null } = {}) {
   const v7 = version === "7.0";
   const L = v7 ? ["0 HEAD", "1 GEDC", "2 VERS 7.0", "1 SOUR MERIDIAN"] : ["0 HEAD", "1 SOUR MERIDIAN", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"];
   const text = (level, tag, value) => (v7 ? pushText7(L, level, tag, value) : pushText(L, level, tag, value));
@@ -110,16 +115,19 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   const xref = (id) => (v7 ? String(id).toUpperCase().replace(/[^A-Z0-9_]/g, "_") : String(id).toUpperCase());
   const sourceById = Object.fromEntries(sources.map((s) => [s.id, s]));
 
+  // the couples' marriages and divorces, on their FAM and not on each partner
+  const coupleFacts = families.flatMap((f) => COUPLE_FACTS.map((which) => ({ which, f, ref: coupleFactId(f.id, which), fact: coupleFactOf(f, which) })).filter((x) => x.fact));
+  const onFamily = new Set(coupleFacts.map((x) => x.ref));
+
   // a weak fact checked with no better source is exported even when unverified, with its sources (PR #56 review, a):
   // the check is the researcher's decision about it
   const checkedWeak = (f) => !!f?.weakChecked && isWeakFact(f);
-  const checkedSources = new Set(people.flatMap((p) => [p.birth, p.death, ...(p.events ?? []), ...(p.periods ?? []), ...(p.groups ?? [])])
-    .filter(checkedWeak).flatMap((f) => citationsOf(f).map((c) => c.sourceId)));
 
-  // xref for every verified source, and the sources of checked weak facts (records emitted only if actually cited)
+  // xref for every source: a fact that goes out takes its sources with it, whether or not the source is marked Verified
+  // (feature review, round 1; ADR-0003 note). Records are written only for the sources actually cited.
   const srcXref = new Map();
   let sn = 0;
-  sources.forEach((s) => { if (s.verified || checkedSources.has(s.id)) srcXref.set(s.id, `S${++sn}`); });
+  sources.forEach((s) => { srcXref.set(s.id, `S${++sn}`); });
   const usedSources = new Set();
   // the evidence layer's sources, records and pages (GEDCOM export with sources, 2026-12-19): confirmed only
   const libSources = new Map((evidence?.sources ?? []).map((s) => [s.id, s]));
@@ -139,11 +147,14 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   people.forEach((p) => (p.spouseIds || []).forEach((s) => {
     const a = p.sex === "F" ? s : p.id, b = p.sex === "F" ? p.id : s;
     const k = famKey(a, b);
-    if (!fams.has(k)) fams.set(k, { husb: a, wife: b, chil: [] });
+    if (!fams.has(k) && !fams.has(famKey(b, a))) fams.set(k, { husb: a, wife: b, chil: [] });
   }));
+  // a family of one known partner with a marriage of its own and no children listed any more
+  for (const { f } of coupleFacts) if (![famKey(f.partner1Id, f.partner2Id), famKey(f.partner2Id, f.partner1Id)].some((k) => fams.has(k))) fams.set(famKey(f.partner1Id, f.partner2Id), { husb: f.partner1Id, wife: f.partner2Id, chil: [] });
+  const famKeyOf = (a, b) => (fams.has(famKey(a, b)) ? famKey(a, b) : fams.has(famKey(b, a)) ? famKey(b, a) : null);
   const famIds = new Map([...fams.keys()].map((k, i) => [k, `F${i + 1}`]));
 
-  // cite a source under the current item, if both item and source are verified
+  // cite a source under the current item
   // with where in it and what it says, when the fact carries them (GEDCOM 7.0 import, 2026-12-19); every citation
   // a weak fact checked with no better source (PR #56 review, b): a NOTE on its first citation written, read back
   const citeAll = (fact) => {
@@ -193,12 +204,21 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
   const linksOf = (p) => (evidence?.linkedRecords?.[p.id] ?? []);
   const agrees = (fact, r) => fact?.year && r.years && fact.year >= r.years[0] - 1 && fact.year <= r.years[1] + 1;
   const onFact = (p, kind) => linksOf(p).filter((r) => r.kind === kind && agrees(p[kind], r) && !citedRecords.get(p.id)?.has(r.recordId));
+  // the couples' facts that go out, by family; the records they cite are not written again as the partners' own
+  const famFacts = new Map();
+  for (const x of coupleFacts) {
+    if (!out(x.fact, x.ref)) continue;
+    const k = famKeyOf(x.f.partner1Id, x.f.partner2Id);
+    famFacts.set(k, [...(famFacts.get(k) ?? []), x]);
+    for (const c of factCitations[x.ref] ?? []) if (c.recordId) for (const id of [x.f.partner1Id, x.f.partner2Id]) if (id) { if (!citedRecords.has(id)) citedRecords.set(id, new Set()); citedRecords.get(id).add(c.recordId); }
+  }
   const famMarriages = new Map();   // family key -> [linked marriage records of the couple]
 
   people.forEach((p) => {
     const parts = p.name.replace(/\s*\(b\..*\)$/, "").trim().split(" ");
     const surname = parts.pop() || "";
-    L.push(`0 @${xref(p.id)}@ INDI`, `1 NAME ${parts.join(" ")} /${surname}/`, `1 SEX ${p.sex || "U"}`);
+    if (p.withheld) L.push(`0 @${xref(p.id)}@ INDI`, `1 NAME ${p.name}`);   // a living person: nothing but the links (gedcomLiving.js)
+    else L.push(`0 @${xref(p.id)}@ INDI`, `1 NAME ${parts.join(" ")} /${surname}/`, `1 SEX ${p.sex || "U"}`);
 
     const done = new Set();
     if (p.birth?.year && out(p.birth, `${p.id}#birth`)) {
@@ -225,7 +245,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     });
 
     // events → generic EVEN + TYPE
-    (p.events || []).filter((e) => out(e, `${p.id}#event:${e.id}`)).forEach((e) => {
+    (p.events || []).filter((e) => !onFamily.has(e.id) && out(e, `${p.id}#event:${e.id}`)).forEach((e) => {
       L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${date(e)}`);
       if (e.place) L.push(`2 PLAC ${e.place}`);
       if (e.note) text(2, "NOTE", e.note);
@@ -247,14 +267,15 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
       if (done.has(r.recordId) || citedRecords.get(p.id)?.has(r.recordId)) continue;
       done.add(r.recordId);
       if (r.kind === "marriage") {
-        const spouse = (r.linkedPersonIds ?? []).find((id) => id !== p.id && fams.has(p.sex === "F" ? famKey(id, p.id) : famKey(p.id, id)));
+        const spouse = (r.linkedPersonIds ?? []).find((id) => id !== p.id && famKeyOf(p.id, id));
         if (spouse) {
-          const k = p.sex === "F" ? famKey(spouse, p.id) : famKey(p.id, spouse);
+          const k = famKeyOf(p.id, spouse);
           if (!famMarriages.has(k)) famMarriages.set(k, []);
           if (!famMarriages.get(k).some((x) => x.recordId === r.recordId)) famMarriages.get(k).push(r);
           continue;
         }
       }
+      if (r.shared) continue;   // also about somebody living who is not written out (gedcomLiving.js)
       const tag = RECORD_TAG[r.kind];
       L.push(tag ? `1 ${tag}` : "1 EVEN");
       if (!tag || r.kind === "marriage") L.push(`2 TYPE ${r.kind === "marriage" ? "Marriage" : r.kindLabel || r.kind || "record"}`);
@@ -274,7 +295,21 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     if (f.husb) L.push(`1 HUSB @${xref(f.husb)}@`);
     if (f.wife) L.push(`1 WIFE @${xref(f.wife)}@`);
     f.chil.forEach((c) => L.push(`1 CHIL @${xref(c)}@`));
-    for (const r of famMarriages.get(k) ?? []) {
+    const recordsLeft = [...(famMarriages.get(k) ?? [])];
+    for (const { which, fact, ref } of famFacts.get(k) ?? []) {
+      const tag = which === "divorce" ? "DIV" : "MARR";
+      const dated = Number.isInteger(fact.year);
+      L.push(dated || fact.place ? `1 ${tag}` : `1 ${tag} Y`);   // Y: it happened, date and place not known
+      if (dated) L.push(`2 DATE ${date(fact)}`);
+      if (fact.place) L.push(`2 PLAC ${fact.place}`);
+      if (fact.note) text(2, "NOTE", fact.note);
+      citeAll(fact);
+      for (const c of factCitations[ref] ?? []) citeRecord(2, c);
+      // an accepted marriage record that agrees is cited here, not written as a second marriage
+      if (which === "marriage") for (const r of [...recordsLeft]) if (!dated || agrees(fact, r)) { citeRecord(2, r.citation); recordsLeft.splice(recordsLeft.indexOf(r), 1); }
+    }
+    for (const r of recordsLeft) {
+      if (r.shared) continue;
       L.push("1 MARR");
       const d = fuzzyGedcomDate(r.event);
       if (d) L.push(`2 DATE ${dateFor(d, v7)}`);
@@ -283,7 +318,7 @@ export function exportGedcom(people, { sources = [], version = "5.5.1", evidence
     }
   });
 
-  // source records for the verified sources actually cited above
+  // source records for the sources actually cited above
   usedSources.forEach((id) => {
     const s = sourceById[id];
     if (!s) return;
@@ -542,18 +577,34 @@ export function parseGedcom(text) {
     use(fam);
     const husb = use(child(fam, "HUSB")), wife = use(child(fam, "WIFE"));
     const chil = fam.children.filter((c) => c.tag === "CHIL").map((c) => { use(c); return pid(c.value); }).filter(Boolean);
-    const marr = use(child(fam, "MARR"));
-    const marrDate = use(child(marr, "DATE"))?.value?.trim() || null, marrPlace = use(child(marr, "PLAC"))?.value?.trim() || "";
     const partner1Id = pid(husb?.value), partner2Id = pid(wife?.value);
     const children = [...new Set(chil)];
     if (!children.length && !(partner1Id && partner2Id)) continue;         // nothing to relate
-    // the marriage keeps its citations, like a person's facts (PR #56 review, a)
-    const marriage = { date: marrDate, placeText: marrPlace };
-    if (marr) citeOn(marriage, marr);
+    // the couple's marriage and divorce, with their citations, like a person's facts (PR #56 review, a; stored on the
+    // couple since the feature review, round 1). A second MARR (a religious one after the civil) is kept in the note.
+    const coupleFact = (tag) => {
+      const [n, ...more] = fam.children.filter((c) => c.tag === tag);
+      if (!n) return null;
+      use(n);
+      const when = use(child(n, "DATE"))?.value?.trim() ?? "", d = parseGedcomDate(when);
+      const fact = { ...d, year: d.year ?? null, place: use(child(n, "PLAC"))?.value?.trim() || "", note: [notesOf(n), when && !d.year ? `Date as written: ${when}` : ""].filter(Boolean).join("\n"),
+        color: null, sourceId: null, verified: false, assertionIds: [], preferredAssertionId: null };
+      citeOn(fact, n);
+      for (const m of more) {
+        const also = [use(child(m, "TYPE"))?.value, use(child(m, "DATE"))?.value, use(child(m, "PLAC"))?.value].map((x) => x?.trim()).filter(Boolean).join(", ");
+        if (!also) continue;
+        use(m);
+        fact.note = [fact.note, `Also recorded: ${also}`].filter(Boolean).join("\n");
+        const own = {}; citeOn(own, m);
+        if (own.citations) { fact.citations = [...(fact.citations ?? []), ...own.citations]; fact.sourceId ??= fact.citations[0].sourceId; }
+      }
+      return fact;
+    };
+    const marriage = coupleFact("MARR"), divorce = coupleFact("DIV");
     const nameOf = (id) => people.find((x) => x.id === id)?.name;
     const couple = [nameOf(partner1Id), nameOf(partner2Id)].filter(Boolean).join(" and ");
     for (const o of fam.children.filter((c) => c.tag === "OBJE")) ownMediaOf(o, couple ? `Family of ${couple}` : "Family");
-    families.push(createFamily({ partner1Id, partner2Id, children, marriage, rationale: "Imported from GEDCOM" }));
+    families.push(createFamily({ partner1Id, partner2Id, children, marriage, divorce, rationale: "Imported from GEDCOM" }));
   }
   // the legacy fields, consistent with the families (normalizeProject derives them again from families)
   const byId = new Map(keep.map((p) => [p.id, p]));
@@ -567,20 +618,7 @@ export function parseGedcom(text) {
       if (!a.spouseIds.includes(b.id)) a.spouseIds.push(b.id);
       if (!b.spouseIds.includes(a.id)) b.spouseIds.push(a.id);
     }
-    // a dated marriage is also a Marriage event on each partner's timeline, with the marriage's citations, so it is
-    // seen, edited and exported like their other events (PR #56 review, a); the citations are the same objects
-    const d = parseGedcomDate(f.marriage.date);
-    if (d.year) {
-      for (const [me, other] of [[f.partner1Id, f.partner2Id], [f.partner2Id, f.partner1Id]]) {
-        const p = byId.get(me);
-        if (!p) continue;
-        const e = createEvent({ ...d, year: d.year, label: other && byId.get(other) ? `Marries ${byId.get(other).name}` : "Marriage", type: "marriage", place: f.marriage.placeText });
-        if (f.marriage.citations) { e.sourceId = f.marriage.sourceId; e.citations = f.marriage.citations; }
-        p.events.push(e);
-      }
-    }
   }
-
   // what was not read: records, and tags inside the records that were
   const QUIET = new Set(["HEAD", "TRLR"]);
   for (const n of root) {
@@ -590,7 +628,7 @@ export function parseGedcom(text) {
     walk(n);
   }
   // own pictures of the people and families kept (their files, for a GEDZIP)
-  return { version: v7 ? "7.0" : version, people: keep, sources, families, skipped, ownMedia };
+  return { version: v7 ? "7.0" : version, people: derivePeopleFromFamilies(keep, families), sources, families, skipped, ownMedia };
 }
 
 /** The note a citation carries when its fact was checked and no better source exists (Meridian; PR #56 review, b). */
@@ -680,13 +718,16 @@ export function mergeGedcomImport(project, { people: imp = [], families: impFams
       addedFamilies++;
       continue;
     }
-    const f = families[i];
+    let f = families[i];
+    // the file's marriage or divorce, when the couple has none here (nor separate events waiting to be joined)
+    const adds = COUPLE_FACTS.filter((w) => coupleFactOf(g, w) && !coupleFactOf(f, w) && !joinOffer({ ...project, families }, f.id, w));
+    if (adds.length) f = families[i] = { ...f, ...Object.fromEntries(adds.map((w) => [w, g[w]])) };
     const placed = new Set(families.flatMap((x) => x.children.map((c) => c.personId)));
     const extra = g.children.filter((c) => !placed.has(c.personId));
     if (extra.length) {
       families[i] = { ...f, children: [...f.children, ...extra.map((c, k) => ({ personId: c.personId, order: f.children.length + k }))] };
-      updatedFamilies++;
     }
+    if (extra.length || adds.length) updatedFamilies++;
   }
   const people = derivePeopleFromFamilies([...(project.people ?? []), ...newPeople], families);
   return { project: { ...project, people, families }, addedPeople: newPeople.length, addedFamilies, updatedFamilies };

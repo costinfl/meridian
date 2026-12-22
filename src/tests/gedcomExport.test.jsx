@@ -245,7 +245,7 @@ describe("GEDCOM export with sources", () => {
       expect(bapm).toMatchObject({ year: 1877, month: 2, day: 20, calendar: "julian" });
       expect(bapm.citations[0].text).toMatch(/^Iohannes Hariton, father · baptism/);
       expect(back.people.find((p) => legacyImportId(p.id) === "imp_T1").death.citations[0].text).toMatch(/^Dumitru Hariton, deceased · death/);
-      expect(back.families.some((f) => parseGedcomDate(f.marriage.date).year === 1875)).toBe(true);
+      expect(back.families.some((f) => f.marriage?.year === 1875)).toBe(true);
     }
   });
 
@@ -260,7 +260,7 @@ describe("GEDCOM export with sources", () => {
     // the image records are read by the citations that point to them, the marriage's too (PR #56 review, a)
     expect(back.skipped.records).toEqual({});
     expect(back.skipped.tags).toEqual({});
-    expect(back.families.find((f) => f.marriage.citations)?.marriage.citations[0].mediaFiles).toHaveLength(1);
+    expect(back.families.find((f) => f.marriage?.citations)?.marriage.citations[0].mediaFiles).toHaveLength(1);
     const files = new Set(back.media.map((m) => m.path));
     const shown = back.people.flatMap((p) => [p.birth, p.death, ...p.events]).flatMap((f) => f?.citations ?? []).flatMap((c) => c.mediaFiles ?? []);
     expect(shown.length).toBeGreaterThan(0);

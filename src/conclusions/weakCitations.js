@@ -1,4 +1,5 @@
 import { citationsOf, displayName } from "../models/project.js";
+import { patchFact } from "../models/coupleFacts.js";
 import { formatFactDate } from "../models/factDate.js";
 
 // Facts that rest on weak citations (PR #56 review, b, 2026-12-19): every citation of the fact has a quality, and
@@ -39,9 +40,10 @@ export function isWeakFact(fact) {
  *   verified: boolean, citations: object[] }[]}  in the order of the people and their facts
  */
 export function weakCitationFacts(project, { checked = false } = {}) {
-  const out = [];
+  const out = [], couples = new Set();   // a couple's marriage is on both timelines: listed once
   const consider = (p, kind, fact, label, when) => {
     if (!isWeakFact(fact) || !!fact.weakChecked !== checked) return;
+    if (fact.familyId) { if (couples.has(fact.id)) return; couples.add(fact.id); }
     const list = citationsOf(fact);
     out.push({ personId: p.id, person: displayName(p), kind, itemId: fact.id ?? null, label, when, verified: !!fact.verified, citations: list });
   };
@@ -60,19 +62,12 @@ export function weakCitationFacts(project, { checked = false } = {}) {
  */
 export function setWeakChecked(project, { personId, kind, itemId }, checked) {
   const mark = (f) => (checked ? { ...f, weakChecked: true } : (({ weakChecked, ...rest }) => rest)(f));   // eslint-disable-line no-unused-vars
-  const ARR = { event: "events", period: "periods", group: "groups" };
-  return {
-    ...project,
-    people: (project.people ?? []).map((p) => {
-      if (p.id !== personId) return p;
-      if (kind === "birth" || kind === "death") return { ...p, [kind]: mark(p[kind] ?? {}) };
-      return { ...p, [ARR[kind]]: (p[ARR[kind]] ?? []).map((x) => (x.id === itemId ? mark(x) : x)) };
-    }),
-  };
+  return patchFact(project, { personId, kind, factId: itemId }, mark);
 }
 
 /** The weak facts checked with no better source that are not verified: GEDCOM export writes them all the same. */
 export function checkedWeakUnverified(people) {
+  const couples = new Set();
   return (people ?? []).flatMap((p) => [p.birth, p.death, ...(p.events ?? []), ...(p.periods ?? []), ...(p.groups ?? [])])
-    .filter((f) => f && !f.verified && f.weakChecked && isWeakFact(f)).length;
+    .filter((f) => f && !f.verified && f.weakChecked && isWeakFact(f) && !(f.familyId && (couples.has(f.id) || !couples.add(f.id)))).length;
 }

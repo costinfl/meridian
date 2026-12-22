@@ -56,6 +56,7 @@ export const factRing = (ring) => (ring === "weak" ? { outline: `1.5px dotted ${
    fallback for unknown/legacy types. */
 export const EVENT_TYPES = {
   marriage:     { label: "Marriage",   icon: "⚭", color: "#8A6A2F" },
+  divorce:      { label: "Divorce",    icon: "⚮", color: "#6B4A2F" },
   office:       { label: "Office/role", icon: "★", color: "#445A75" },
   property:     { label: "Property",   icon: "◈", color: "#34635C" },
   military:     { label: "Military",   icon: "⚔", color: "#6B4A2F" },

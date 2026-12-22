@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Round 1 of the feature review (reviewer, 2026-12-21): marriage on the couple, living people on export, check the tree, small repairs. Then rounds 2 and 3.
-- **Last updated:** 2026-12-21 (Feature review)
+- **Next action:** Review of round 1's first PR (marriage on the couple, living people on export, the source rule). Then its second PR: check the tree, small repairs, Legacy facts moved, Notable people dropped. Then rounds 2 and 3.
+- **Last updated:** 2026-12-21 (Marriages and living people)
 
 ## Phase overview
 
@@ -335,6 +335,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-21 | Eighth review of PR #56 | (a) yes: the editor's box says *Verified* only; its tooltip and the Legend give the whole export rule (verified facts, facts with confirmed records, checked facts on weak citations). (b) yes: the PR is merged as it is; next, a review of the whole project for feature completeness and coherence (what serves genealogical research, what is missing, what is redundant) | Reviewer's answers, 2026-12-21 | More rounds on this PR |
 | 2026-12-21 | Feature review | The project reviewed for completeness, coherence and fit for research (`docs/feature-review.md`). Found: a marriage is exported as an event on each partner unless an accepted record stands behind it; living people are exported in full; impossible dates are not noticed; proof notes, contradicting evidence and the display-name choice have no screen (a contradicting stamp or note excepted). Proposals only; no code changed. |
 | 2026-12-21 | Review of PR #57 | (a) yes: start with Round 1. (b) yes: the *Merge or drop* table as proposed: Legacy facts into Settings & tools while something is left to convert; Evidence → People into the person page; the two source lists into one; a source's *Verified* switch dropped as an export condition; *Notable people* dropped; the display-name choice finished with the person page; search by meaning kept as it is. |
+| 2026-12-21 | Marriages and living people (round 1, first PR) | Reviewer's choices: round 1 in two PRs; marriages already on timelines are offered for joining, never joined alone; living people exported as *Living* by default. A couple's marriage and divorce are facts on the family, derived as one event on each partner's timeline (id `<familyId>#marriage`), so everything that reads events works unchanged. Not in the plan: a second `MARR` of a couple is kept in the note; a re-import gives an existing couple the file's marriage only when it has none and no separate events; a record's own event shared with a living person is left out of the file, and so is a whole-page image of a page that holds a living person's record; a living parent still stands as `HUSB` or `WIFE`, which GEDCOM needs for the links. |
+| 2026-12-21 | Round 1, first PR: answers | (a) yes: somebody about whom nothing tells counts as living. (b) yes: when a person is deleted, the marriage stays with the partner as an ordinary event. Both as built. |
 | 2026-12-19 | GEDCOM import ids | An imported person's id is `imp_<xref>_<hash>`, the hash (FNV-1a, base 36) of the HEAD SOUR and the person's name, birth and death dates; families use the same ids. Old `imp_<xref>` ids match on re-import when name, birth and death years agree, or for the whole file when most colliding people agree (some edited since) | A second file with overlapping xrefs (I1, I2, …) was dropped as "already here" and its families pointed at the wrong people (found in the GEDCOM 7.0 work: "Imported 8 people (3 already here)") | A hash of the whole HEAD (date and file name change on every export, so a re-export would duplicate everyone); a random id per import (re-import no longer idempotent); asking the user which file it is |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -406,6 +408,14 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Marriages and living people report (feature review, round 1, first PR)
+- **Built:** marriage and divorce stored on the couple, written and read as `MARR` and `DIV`; living people withheld on GEDCOM export; an exported fact's sources always written.
+  - *The couple's facts* (`src/models/coupleFacts.js`, `families.js`): derived on both timelines; `patchFact` used by the editor, attach and detach, the weak check, evidence sync and the legacy conversion (once per couple). The family panel edits, adds and joins them (`src/components/CoupleFacts.jsx`), with Undo. *Add Marriage from this record* goes on the couple when the record's other spouse is theirs in the tree.
+  - *Living* (`src/models/living.js`, `src/gedcomLiving.js`): the user's word, a death, the birth, other dates, children; three choices in the export dialog.
+  - *Sources:* the *Verified* switch of a source no longer decides the export (ADR-0003 note).
+- **Real-browser check** (Chromium, the sample project): Dumitru and Elena's two 1875 events joined, edited (place) and verified; a living child added. 5.5.1 and 7.0: one `MARR 1875 Săhăteni`, no *Marries* event, the child as *Living* and the name nowhere in the file; *In full* wrote it. Both files read back with nothing left out. With the evidence layer: a marriage record added from Dumitru's panel went on the couple with its two values attached; edited from Elena's side; deleted from both. No page errors.
+- **Tests:** 1017 (new: `coupleFacts`, `coupleFactsUi`, `living`). Changed to the new behaviour: `gedcom` (an unverified source is cited), `gedcom7`, `gedcomFamilies` and `gedcomExport` (the marriage's shape, `DIV` read).
 
 ### GEDCOM 7.0 import report
 - **Built:** Import reads GEDCOM 7.0 as well as 5.5.1, a `.ged` or a GEDZIP (`.gdz`), with the tree and its citations, and says what it left out.
@@ -1468,3 +1478,4 @@ Template for each phase:
 | 2026-12-21 | Seventh review follow-up (PR #56) | see git log | Answers (a) yes, (b) yes: the export dialog counts checked weak facts written though unverified; the check shown, set and cleared in the item editor (976 tests). |
 | 2026-12-21 | Eighth review follow-up (PR #56) | see git log | The Verified box's label and the export rule in its tooltip and the Legend; the PR ready to merge; a feature review of the project is next. |
 | 2026-12-21 | Feature review | see git log | PR #56 merged and deployed; the review written (`docs/feature-review.md`) with three rounds of proposals and what to merge or drop; no code changed. |
+| 2026-12-21 | Round 1, first PR | see git log | Marriage and divorce on the couple, living people on export, the source rule (1017 tests). |

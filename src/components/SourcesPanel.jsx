@@ -170,7 +170,7 @@ function AddSourceModal({ people, storage, onSave, onClose }) {
           <input value={citation} onChange={(e) => setCitation(e.target.value)} placeholder="Author, A. A. (Year). Title. Publisher." style={fieldStyle} />
 
           <label style={{ ...labelStyle, marginTop: 12 }}>Verification</label>
-          <button onClick={() => setVerified((v) => !v)} title="Verified sources can be cited in standard GEDCOM export"
+          <button onClick={() => setVerified((v) => !v)} title="Your own mark: you have checked this source. GEDCOM export writes every source a written fact cites, marked or not"
             style={{ display: "inline-flex", alignItems: "center", gap: 7, cursor: "pointer", background: "none", border: "none", padding: 0 }}>
             <span style={{ width: 16, height: 16, borderRadius: 3, border: `1.5px solid ${verified ? "#34635C" : C.rule}`, background: verified ? "#34635C" : "#fff", color: C.paperHi, font: "700 11px Archivo", display: "flex", alignItems: "center", justifyContent: "center" }}>{verified ? "✓" : ""}</span>
             <span style={{ font: "500 12px Archivo, sans-serif", color: C.ink }}>Verified source</span>
@@ -281,7 +281,7 @@ export function SourcesPanel({ sources = [], people = [], storage, onAdd, onDele
                     {s.title}
                   </div>
                   <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 3 }}>
-                    <button onClick={() => onUpdate?.(s.id, { verified: !s.verified })} title="Toggle verified — verified sources may be cited in GEDCOM export"
+                    <button onClick={() => onUpdate?.(s.id, { verified: !s.verified })} title="Your own mark: you have checked this source. GEDCOM export writes every source a written fact cites, marked or not"
                       style={{ font: "700 8.5px Archivo, sans-serif", letterSpacing: ".06em", textTransform: "uppercase", cursor: "pointer", borderRadius: 2, padding: "1px 5px",
                         color: s.verified ? C.paperHi : C.inkSoft, background: s.verified ? "#34635C" : "none", border: `1px solid ${s.verified ? "#34635C" : C.rule}` }}>
                       {s.verified ? "✓ Verified" : "Unverified"}

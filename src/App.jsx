@@ -6,7 +6,7 @@ import { LANES } from "./context/lanes.js";
 import { useContextLanes } from "./hooks/useContextLanes.js";
 import { usePersonRecords } from "./hooks/usePersonRecords.js";
 import RecordRow from "./components/RecordRow.jsx";
-import { detachFromProject, detachableIds, detachedEvidenceOf } from "./conclusions/attachedEvidence.js";
+import { detachFromProject, detachableIds, detachedEvidenceOf, factOf } from "./conclusions/attachedEvidence.js";
 import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import PlaceRecords from "./components/PlaceRecords.jsx";
@@ -18,7 +18,9 @@ import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRan
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
 import PersonPanel from "./components/PersonPanel.jsx";
 import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
-import { createPerson } from "./models/personEdit.js";
+import { createPerson, updatePersonBasics } from "./models/personEdit.js";
+import { coupleRef, coupleEvent, couplesToJoin, patchFact, removeFact, setCoupleFact } from "./models/coupleFacts.js";
+import { coupleFactId } from "./models/families.js";
 import { exportProjectZip, importProjectBundle } from "./share.js";
 import { storage } from "./storage/StorageService.js";
 import { useProject } from "./hooks/useProject.js";
@@ -651,9 +653,26 @@ export default function App() {
     setDraft(null);
   };
 
+  // a marriage or divorce stored on the couple: whose it is, for the editor's title
+  const coupleOf = (item, isNew = false) => {
+    const ref = coupleRef(item?.id), f = ref && (project?.families ?? []).find((x) => x.id === ref.familyId);
+    if (!f) return {};
+    const names = [f.partner1Id, f.partner2Id].map((id) => people.find((p) => p.id === id)).filter(Boolean).map(displayName).join(" and ");
+    return { couple: { which: ref.which, names, isNew } };
+  };
+  // from the family panel: edit or add the couple's marriage or divorce, then back to the panel
+  const openCoupleFact = (personId, familyId, which) => {
+    const stored = coupleEvent(project, familyId, which, personId);
+    const item = stored ?? { id: coupleFactId(familyId, which), familyId, type: which, label: "" };
+    setPersonPanelId(null); setPanelFocus(null);
+    setItemModal({ kind: "event", mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item, !stored), returnTo: personId });
+  };
+  const closeItem = () => { if (itemModal?.returnTo) setPersonPanelId(itemModal.returnTo); setItemModal(null); };
+
   /* open an existing item: read-only in view mode, editable in research mode */
   const openItem = (descriptor) => setItemModal({
     ...descriptor,
+    ...coupleOf(descriptor.item),
     mode: research ? "edit" : "view",
     id: descriptor.item?.id,
     laneIsPerson: descriptor.laneKey ? descriptor.laneKey.startsWith("p:") : false,
@@ -680,18 +699,14 @@ export default function App() {
      assertion, and "verified <=> its assertions are confirmed" is kept. An edit in the item editor is a user
      decision, applied through the assertion functions (loaded lazily). */
   const syncFactEdit = async ({ laneId, kind, id, values }) => {
-    const person = people.find((p) => p.id === laneId);
-    const before = kind === "birth" || kind === "death" ? person?.[kind] : (person?.[ARR_KEY[kind]] ?? []).find((x) => x.id === id);
+    const target = { personId: laneId, kind, factId: factIdOf(kind, id) };
+    const before = factOf(project, laneId, kind, target.factId).fact;
     if (!before?.preferredAssertionId) return;
     try {
       const [{ createEvidenceLibrary }, { applyFactEdit }] = await Promise.all([import("./evidence/index.js"), import("./conclusions/legacyFacts.js")]);
       const patch = await applyFactEdit({ library: createEvidenceLibrary(storage), kind, personId: laneId, before, after: { ...before, ...values } });
       if (!patch) return;
-      updatePerson(laneId, (p) => {
-        const apply = (f) => ({ ...f, ...patch });
-        if (kind === "birth" || kind === "death") return { ...p, [kind]: apply(p[kind]) };
-        return { ...p, [ARR_KEY[kind]]: (p[ARR_KEY[kind]] ?? []).map((x) => (x.id === id ? apply(x) : x)) };
-      });
+      updateProject((prev) => patchFact(prev, target, (f) => ({ ...f, ...patch })));
     } catch (err) {
       console.error("Meridian: could not update the evidence for a fact", err);
       flash("The fact was saved, but its evidence could not be updated — see console.");
@@ -725,12 +740,12 @@ export default function App() {
   const addFactFromRecord = async (p, r) => {
     const [{ createEvidenceLibrary }, { addRecordFact, applyRecordFact, undoRecordFact }] = await Promise.all([import("./evidence/index.js"), import("./conclusions/recordFacts.js")]);
     const offer = r.addOffer;
-    const factId = offer.factKind === "event" ? crypto.randomUUID() : null;
+    const factId = offer.familyId ? coupleFactId(offer.familyId, offer.kind) : offer.factKind === "event" ? crypto.randomUUID() : null;
     const before = offer.factKind === "event" ? null : people.find((q) => q.id === p.id)?.[offer.factKind] ?? null;
     await addRecordFact({ library: createEvidenceLibrary(storage), project, personId: p.id, recordId: r.recordId, offer });   // checks, confirms
     updateProject((prev) => applyRecordFact(prev, { personId: p.id, recordId: r.recordId, offer, factId }).project);
     const parts = [offer.date?.month ? formatFactDate({ year: offer.year, ...offer.date }, { both: false }) : String(offer.year), offer.place].filter(Boolean).join(", ");
-    return { text: `Added ${offer.label}: ${parts}. The record is attached as its evidence.`,
+    return { text: `Added ${offer.label}: ${parts}${offer.familyId ? ", for the couple (on both timelines)" : ""}. The record is attached as its evidence.`,
       undo: () => updateProject((prev) => undoRecordFact(prev, { personId: p.id, factKind: offer.factKind, factId, before, assertionIds: offer.assertionIds })) };
   };
   // relatives from a record (reviewer's choices, 2026-12-17): the click confirms the record's stated relation when still
@@ -762,7 +777,10 @@ export default function App() {
     if (mode === "edit" && (kind === "birth" || kind === "death" || ["event", "period", "group"].includes(kind))) {
       syncFactEdit({ laneId, kind, id, values });
     }
-    if (kind === "birth" || kind === "death") {
+    const ref = coupleRef(id);
+    if (ref) {
+      updateProject((prev) => setCoupleFact(prev, ref.familyId, ref.which, { ...((prev.families ?? []).find((f) => f.id === ref.familyId)?.[ref.which] ?? {}), ...values }));
+    } else if (kind === "birth" || kind === "death") {
       updatePerson(laneId, (p) => ({ ...p, [kind]: { ...p[kind], ...values } }));
     } else if (kind === "ctxEvent" || kind === "ctxPeriod") {
       const item = { lane: laneId, chip: values.chip || null, label: values.label, note: values.note ?? "", year: kind === "ctxEvent" ? values.year : values.start, end: kind === "ctxPeriod" ? values.end : null };
@@ -785,7 +803,7 @@ export default function App() {
           : { ...p, [arrKey]: [...arr, factory(values)] };
       });
     }
-    setItemModal(null);
+    closeItem();
   };
 
   /* delete a person (a user action): the project before is kept for Undo. When record links were freed, Matches is
@@ -834,8 +852,8 @@ export default function App() {
     if (kind === "ctxEvent" || kind === "ctxPeriod") updateProject((p) => ({ ...p, contextEvents: (p.contextEvents ?? []).filter((x) => x.id !== id) }));
     else if (kind === "era") setEras((es) => es.filter((x) => x.id !== id));
     else if (kind === "annotation") setAnnotations((as) => as.filter((x) => x.id !== id));
-    else updatePerson(laneId, (p) => ({ ...p, [ARR_KEY[kind]]: (p[ARR_KEY[kind]] ?? []).filter((x) => x.id !== id) }));
-    setItemModal(null);
+    else updateProject((p) => removeFact(p, { personId: laneId, arrayKey: ARR_KEY[kind], factId: id }));
+    closeItem();
   };
 
   const showTip = (e, lines) => setTooltip({ x: e.clientX, y: e.clientY, lines: lines.filter(Boolean) });
@@ -1046,7 +1064,7 @@ export default function App() {
                 display: "flex", flexDirection: "column", padding: 4, gap: 2 }}>
                 <button onClick={doExportZip} style={{ ...btnStyle(false), border: "none", textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1, padding: "6px 8px" }}>
                   <span style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>Meridian project (.zip)</span>
-                  <span style={{ font: "400 10.5px Archivo, sans-serif", color: C.inkSoft }}>Full fidelity — everything, incl. media</span>
+                  <span style={{ font: "400 10.5px Archivo, sans-serif", color: C.inkSoft }}>Everything, incl. media and living people in full</span>
                 </button>
                 <button onClick={doExportGedcom} style={{ ...btnStyle(false), border: "none", textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1, padding: "6px 8px" }}>
                   <span style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>GEDCOM (.ged)</span>
@@ -1320,7 +1338,8 @@ export default function App() {
 
       {/* item modal — create / edit / view */}
       {gedcomOpen && (
-        <GedcomExport people={people} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage}
+        <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0}
+          onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage}
           onDownload={downloadBlob} onDone={(msg) => { setGedcomOpen(false); flash(msg); }} onClose={() => setGedcomOpen(false)} />
       )}
       {itemModal && (
@@ -1330,7 +1349,7 @@ export default function App() {
           storage={storage}
           onSave={saveItem}
           onDelete={deleteItem}
-          onClose={() => setItemModal(null)}
+          onClose={closeItem}
           evidence={evidenceOn ? evidenceProps({ defaultQuery: itemModal.evidenceQuery ?? people.find((p) => p.id === itemModal.laneId)?.name ?? "", autoSearch: !!itemModal.evidenceQuery }) : null}
         />
       )}
@@ -1453,7 +1472,7 @@ export default function App() {
           onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
           onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }}
           onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)}
-          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)}
+          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)} onEditCouple={(familyId, which) => openCoupleFact(personPanelId, familyId, which)}
           onAddRelative={(entry, o) => addRelativeFromRecord(panelPerson, entry, o)}
           onLinkSame={(entry, n, to) => linkSameFromRecord(n, to)} />
       )}

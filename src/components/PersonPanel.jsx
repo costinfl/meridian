@@ -4,7 +4,11 @@ import { Modal } from "./Modal.jsx";
 import RecordRow from "./RecordRow.jsx";
 import { displayName } from "../models/project.js";
 import { formatFactDate } from "../models/factDate.js";
-import { deletionSummary } from "../conclusions/deletePerson.js";
+import CoupleFacts from "./CoupleFacts.jsx";
+import { familyOfCouple } from "../models/coupleFacts.js";
+import { COUPLE_FACTS, coupleFactOf } from "../models/families.js";
+import { livingStatuses } from "../models/living.js";
+import { deletionSummary, sameButView } from "../conclusions/deletePerson.js";
 import { createPerson, updatePersonBasics, setParent, addSpouse, removeSpouse, addChild, familyOf } from "../models/personEdit.js";
 
 // Person panel (Phase 9 review, d): name, sex, father, mother, spouses and children, edited in the app. Families stay
@@ -19,6 +23,12 @@ const years = (p) => (p ? `${p.birth?.year ?? "?"}–${p.death?.year ?? "…"}` 
 /** Full birth and death dates, for a hover title (day and month when known). */
 const fullDates = (p) => [p?.birth?.year && `born ${formatFactDate(p.birth)}`, p?.death?.year && `died ${formatFactDate(p.death)}`].filter(Boolean).join("; ");
 const NEW = "__new__";
+/** Why somebody counts as living or not (models/living.js), in words. */
+export const LIVING_WHY = {
+  set: () => "as you set it", death: () => "a death or burial is recorded", birth: (l) => (l ? "born less than 100 years ago" : "born over 100 years ago"),
+  dates: (l) => (l ? "no birth; their dates are recent" : "their dates are over 100 years old"),
+  relatives: (l) => (l ? "no dates; worked out from their children" : "their children's dates are old enough"), unknown: () => "no dates to tell",
+};
 
 /** A picker of people, with "+ new person…" (asks for a name). */
 function PickPerson({ label, people, exclude = [], onPick, sex }) {
@@ -51,6 +61,7 @@ export function describeDeletion(s) {
     family.length ? `the links to ${family.join(", ")}` : null,
     s.linked + s.proposed ? `${n(s.linked + s.proposed, "record link")} (the people in the records go back to Matches)` : null,
     n(s.evidence, "evidence attachment"),
+    s.undatedCouple ? `${n(s.undatedCouple, "marriage or divorce", "marriages or divorces")} without a year` : null,
   ].filter(Boolean);
 }
 
@@ -99,12 +110,21 @@ function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDe
   );
 }
 
-export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null, onAddFact = null, onAddRelative = null, onLinkSame = null }) {
+export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null, onAddFact = null, onAddRelative = null, onLinkSame = null, onEditCouple = null }) {
   const fam = useMemo(() => familyOf(project, personId), [project, personId]);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [basics, setBasics] = useState(() => ({ name: fam?.person.name ?? "", sex: fam?.person.sex ?? "U" }));
+  const [joined, setJoined] = useState(null);   // { before, after }: Undo of a join, while nothing else changed
+  const status = useMemo(() => livingStatuses(project.people).get(personId), [project.people, personId]);
   if (!fam) return null;
+  // removing a spouse takes the couple's marriage with it: asked first
+  const removeSpouseAsked = (s) => {
+    const f = familyOfCouple(project, personId, s.id);
+    const has = COUPLE_FACTS.filter((w) => coupleFactOf(f, w));
+    if (has.length && !window.confirm(`Remove ${displayName(s)} as spouse? Their ${has.join(" and ")} go${has.length > 1 ? "" : "es"} too, from both timelines.`)) return;
+    apply((p) => removeSpouse(p, personId, s.id));
+  };
   const people = [...(project.people ?? [])].sort((a, b) => displayName(a).localeCompare(displayName(b)));
   const apply = (fn) => {
     setError("");
@@ -131,6 +151,14 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
           <button style={mini} disabled={basics.name.trim() === fam.person.name && basics.sex === fam.person.sex} onClick={() => apply((p) => updatePersonBasics(p, personId, basics))}>Save</button>
         </div>
         {fullDates(fam.person) && <div style={{ ...small, margin: "-2px 0 6px 76px" }} data-testid="panel-dates">{fullDates(fam.person)}</div>}
+        <div style={row}>
+          <span style={head}>Living</span>
+          <select aria-label="Living" value={fam.person.living ?? ""} onChange={(e) => apply((p) => updatePersonBasics(p, personId, { living: e.target.value || null }))} style={input}
+            title="Living people's details are left out of a GEDCOM export unless you choose otherwise there">
+            <option value="">automatic</option><option value="yes">yes</option><option value="no">no</option>
+          </select>
+          {!fam.person.living && status && <span style={small} data-testid="living-auto">{status.living ? "counted as living" : "not living"}: {LIVING_WHY[status.why](status.living)}</span>}
+        </div>
 
         {[["father", "Father", fam.father, "M"], ["mother", "Mother", fam.mother, "F"]].map(([role, title, current, sex]) => (
           <div key={role} style={row} data-testid={`panel-${role}`}>
@@ -145,13 +173,19 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
         <div style={row} data-testid="panel-spouses">
           <span style={head}>Spouses</span>
           {fam.spouses.length ? fam.spouses.map((s) => (
-            <span key={s.id} style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>{link(s)}
-              <button style={mini} aria-label={`Remove spouse ${displayName(s)}`} onClick={() => apply((p) => removeSpouse(p, personId, s.id))}>×</button></span>
+            <React.Fragment key={s.id}><span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>{link(s)}
+              <button style={mini} aria-label={`Remove spouse ${displayName(s)}`} onClick={() => removeSpouseAsked(s)}>×</button></span>
+              <CoupleFacts project={project} family={familyOfCouple(project, personId, s.id)} onEdit={onEditCouple} apply={apply} onJoined={(before, after) => setJoined({ before, after })} /></React.Fragment>
           )) : <span style={small}>none</span>}
           <PickPerson label="Add spouse" people={people} exclude={[personId, ...fam.spouses.map((s) => s.id)]}
             sex={fam.person.sex === "M" ? "F" : fam.person.sex === "F" ? "M" : null}
             onPick={(pick) => withPick(pick, fam.person.sex === "M" ? "F" : fam.person.sex === "F" ? "M" : "U", (p, id) => addSpouse(p, personId, id))} />
         </div>
+
+        {joined && sameButView(project, joined.after) && (
+          <div role="status" data-testid="joined" style={{ ...small, color: C.ink, margin: "0 0 6px 76px" }}>Joined: it is now one entry on both timelines.{" "}
+            <button style={mini} onClick={() => { const { before } = joined; setJoined(null); onChange(() => before); }}>Undo</button></div>
+        )}
 
         <div style={row} data-testid="panel-children">
           <span style={head}>Children</span>

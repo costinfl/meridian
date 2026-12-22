@@ -50,12 +50,13 @@ describe("reading a 7.0 file as another program writes it", () => {
     const [f] = r.families;
     expect([f.partner1Id, f.partner2Id].map(legacyImportId)).toEqual(["imp_I1", "imp_I2"]);   // xref + a hash of the file
     expect(f.children.map((c) => legacyImportId(c.personId))).toEqual(["imp_I3"]);
-    expect(f.marriage).toEqual({ date: "JULIAN 12 OCT 1875", placeText: "Săhăteni" });
-    expect(parseGedcomDate(f.marriage.date)).toMatchObject({ year: 1875, month: 10, day: 12, calendar: "julian" });
+    expect(f.marriage).toMatchObject({ year: 1875, month: 10, day: 12, calendar: "julian", place: "Săhăteni" });
+    expect(f.divorce).toMatchObject({ year: null, place: "" });   // DIV without a date: it happened
   });
   it("what is not read is counted, and said in one line", () => {
     expect(r.skipped.records).toEqual({ SUBM: 1 });          // the OBJE record is Ion's picture: read
-    expect(r.skipped.tags).toMatchObject({ _UID: 1, NOTE: 1, DIV: 1 });
+    expect(r.skipped.tags).toMatchObject({ _UID: 1, NOTE: 1 });
+    expect(r.skipped.tags.DIV).toBeUndefined();              // read onto the couple
     expect(r.skipped.tags.OBJE).toBeUndefined();
     expect(r.skipped.tags.FAMS).toBeUndefined();            // relationships are read from FAM
     expect(r.skipped.tags.GIVN).toBeUndefined();
@@ -140,7 +141,7 @@ describe("a family's marriage, a citation's quality, the pictures of people and 
   it("the marriage keeps every citation, with its quality, and is a Marriage event of each partner", () => {
     const [f] = r.families;
     const cites = [{ sourceId: s1.id, page: "no. 7", text: "", quality: 3, mediaFiles: ["media/marriage.jpg"] }, { sourceId: s2.id, page: "the invitation", text: "", quality: 1 }];
-    expect(f.marriage).toEqual({ date: "12 OCT 1875", placeText: "Săhăteni", sourceId: s1.id, citations: cites });
+    expect(f.marriage).toMatchObject({ year: 1875, month: 10, day: 12, place: "Săhăteni", sourceId: s1.id, citations: cites, verified: false });
     const ion = named(r, "Ion Hariton"), elena = named(r, "Elena Hariton");
     expect(ion.events).toHaveLength(1);
     expect(ion.events[0]).toMatchObject({ label: "Marries Elena Hariton", type: "marriage", year: 1875, month: 10, day: 12, place: "Săhăteni", sourceId: s1.id, citations: cites });
@@ -155,7 +156,7 @@ describe("a family's marriage, a citation's quality, the pictures of people and 
     expect(missingMediaCount({ ...r, media: [{ path: "media/ion portrait.jpg" }, { path: "media/marriage.jpg" }] })).toBe(1);
   });
   it("the quality is written back (QUAY) and an untrusted value is not read", () => {
-    const back = parseGedcom(exportGedcom(r.people.map((p) => ({ ...p, events: p.events.map((e) => ({ ...e, verified: true })) })), { sources: r.sources.map((s) => ({ ...s, verified: true })), version: "7.0" }));
+    const back = parseGedcom(exportGedcom(r.people, { families: r.families.map((f) => ({ ...f, marriage: { ...f.marriage, verified: true } })), sources: r.sources.map((s) => ({ ...s, verified: true })), version: "7.0" }));
     expect(named(back, "Ion Hariton").events[0].citations.map((c) => c.quality)).toEqual([3, 1]);
     expect(parseGedcom(GED.replace("3 QUAY 3", "3 QUAY high")).families[0].marriage.citations[0].quality).toBeUndefined();
   });
