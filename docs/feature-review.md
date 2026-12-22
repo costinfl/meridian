@@ -89,7 +89,7 @@ Size is relative: S is a small change, M is like one of the recent PRs, L is sev
 
 | | What | Why | Size |
 | --- | --- | --- | --- |
-| 5 | **Person page**: facts with their evidence, family, records, associates and sources of one person | Gathers what is now in four places | L |
+| 5 | **Person page**: facts with their evidence, family, records, associates and sources of one person. With it, a child can have **both sets of parents**, by birth and adoptive (decided 2026-12-22) | Gathers what is now in four places | L |
 | 6 | **Conflicts and conclusions**: attach a record as *supports* or *contradicts*, see the two side by side, write why you decided as you did | Two of the five elements of proof; the data model is ready | M |
 | 7 | **Research log**: questions per person, where you looked, what you found or did not find; Archives index searches can be logged with one click | The first element of proof | M |
 
