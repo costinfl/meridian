@@ -18,7 +18,7 @@ export default function TreeCheck({ open, aside, nameOf, onOpenFact, onOpenFamil
     <>
       {f.facts.map((x) => <button key={`${x.personId}:${x.kind}:${x.itemId}`} style={mini} onClick={() => onOpenFact(x)} title={`${x.label} of ${nameOf(x.personId)}`}>
         Open {new Set(f.facts.map((y) => y.personId)).size > 1 ? `${nameOf(x.personId)}: ` : ""}{x.label}</button>)}
-      {f.family && <button style={mini} onClick={() => onOpenFamily(f.personId)}>Open the family of {nameOf(f.personId)}</button>}
+      {f.family && <button style={mini} onClick={() => onOpenFamily(f.personId)}>Open the page of {nameOf(f.personId)}</button>}
     </>
   );
   const shown = open.slice(0, count);
