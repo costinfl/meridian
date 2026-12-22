@@ -209,14 +209,15 @@ function SourceForm({ source = null, people, storage, onSave, onClose }) {
   );
 }
 
-export function SourcesPanel({ sources = [], people = [], storage, onAdd, onDelete, onUpdate, onClose, citedCount = () => 0 }) {
+export function SourcesPanel({ sources = [], people = [], storage, onAdd, onDelete, onUpdate, onClose, citedCount = () => 0, portraitsOf = () => [] }) {
   const [filter, setFilter] = useState("all");
   const [addOpen, setAddOpen] = useState(false);
   const [editing, setEditing] = useState(null);   // the source whose form is open
   useEscape(onClose);
   const remove = (s) => {
-    const n = citedCount(s.id);
-    if (n && !window.confirm(`Remove “${s.title}”? ${n === 1 ? "1 fact cites it; its citation goes" : `${n} facts cite it; their citations of it go`} too.`)) return;
+    const n = citedCount(s.id), faces = portraitsOf(s.id);
+    const says = [n && `${n === 1 ? "1 fact cites it; its citation goes" : `${n} facts cite it; their citations of it go`} too.`, faces.length && `It is the portrait of ${faces.join(", ")}; initials will be shown instead.`].filter(Boolean).join(" ");
+    if (says && !window.confirm(`Remove “${s.title}”? ${says}`)) return;
     onDelete(s.id);
   };
 

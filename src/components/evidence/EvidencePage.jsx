@@ -14,7 +14,6 @@ import NameVariants from "./NameVariants.jsx";
 import GivenNames from "./GivenNames.jsx";
 import SearchSection from "./SearchSection.jsx";
 import ReviewSection from "./ReviewSection.jsx";
-import PeopleSection from "./PeopleSection.jsx";
 import MatchesSection from "./MatchesSection.jsx";
 import PlacesSection from "./PlacesSection.jsx";
 import GeoNamesSettings from "./GeoNamesSettings.jsx";
@@ -24,7 +23,7 @@ import { collectPlaceTexts } from "../../gazetteer/linking.js";
 import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/matching.js";
 
 // The Evidence page (its own page beside the timeline; loaded lazily from App.jsx; on unless the project turns it off).
-// Sections: Search, Documents (with the page workspace and the review queue), To review (records with proposed values), People (FAN and kinship, Phase 8), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
+// Sections: Search, Documents (with the page workspace and the review queue), To review (records with proposed values), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
 export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote, treeCount = 0, onCheckTree = null }) {
   // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
@@ -128,7 +127,6 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {navItem("search", "Search")}
         {navItem("documents", "Documents")}
         {navItem("review", "To review", toReview + weakFacts + treeCount > 0 ? <span aria-label="records and facts to review" title={`${toReview} records, ${weakFacts} facts on weak citations, ${treeCount} dates of the tree to check`} style={{ font: "500 11px Archivo, sans-serif" }}>{toReview + weakFacts + treeCount}</span> : null)}
-        {project?.people?.length > 0 && navItem("people", "People")}
         {project?.people?.length > 0 && navItem("matches", "Matches", waitingMatches(currentLinks(project)).length + openGroups(project).length > 0 ? <span aria-label="matches waiting">•</span> : null)}
         {navItem("archives", "Archives indexes")}
         {navItem("places", "Places", placesWaiting > 0 ? <span aria-label="places to link" style={{ font: "500 11px Archivo, sans-serif" }}>{placesWaiting}</span> : null)}
@@ -142,7 +140,6 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {section === "archives" && library && <ArchivesSection key={archivesAt.nonce ?? "a"} library={library} storage={storage} project={project} onProjectChange={onProjectChange}
           personId={archivesAt.personId} around={archivesAt.around} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
         {section === "matches" && library && <MatchesSection library={library} storage={storage} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
-        {section === "people" && library && <PeopleSection library={library} project={project} onOpen={openRecord} />}
         {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} onBack={placesFocus ? onClose : null} />}
         {section === "review" && library && <ReviewSection library={library} onOpen={openRecord} onCount={setToReview} project={project} onProjectChange={onProjectChange} onOpenFact={onOpenNote} treeCount={treeCount} onCheckTree={onCheckTree} />}
         {section === "documents" && library && <DocumentsSection storage={storage} library={library} project={project} onProjectChange={onProjectChange} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} onSeeByRecord={() => setSection("review")} onProposalsChanged={() => setReviewTick((t) => t + 1)} onOpenArchives={() => { setArchivesAt({ personId: null, copyId: null, nonce: Date.now() }); setSection("archives"); }} />}

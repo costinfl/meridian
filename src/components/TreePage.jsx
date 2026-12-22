@@ -6,6 +6,8 @@ import { kinshipLabel, parentLinks } from "../graph/kinship.js";
 import { treeFamily, pathToFocus } from "../tree/family.js";
 import { growTree } from "../tree/grow.js";
 import PeoplePicker from "./PeoplePicker.jsx";
+import Portrait from "./person/Portrait.jsx";
+import { usePortraits } from "../hooks/usePortraits.js";
 
 const years = (p) => [p.birth?.year ?? "?", p.death?.year ?? (p.death?.place || p.living === "no" ? "?" : "")].join("–");
 const media = (q) => typeof window !== "undefined" && !!window.matchMedia?.(q)?.matches;
@@ -24,17 +26,18 @@ const generation = (gen) => (gen === 0 ? "Same generation" : gen < 0 ? ["Parents
  * The family as a 3D tree (feature review, round 2, 2026-12-22): ancestors as roots, descendants as branches, around
  * the timeline's focus person or whoever the tree was grown from. It only reads the project. Without 3D, or when asked,
  * the same people as a list.
- * @param {{ people, focusId, onOpenFamily(id), onFocus(id), onClose(), busy: boolean, loadScene? }} props
- *   onFocus: make them the timeline's focus and go there; busy: a dialog is open over the page; loadScene: for tests
+ * @param {{ people, focusId, onOpenPerson(id), onFocus(id), onClose(), busy: boolean, sources?, storage?, memory?, loadScene? }} props
+ *   memory: { current } keeps the tree while another page is shown; { find: id } in it shows that person;
+ *   sources and storage: for the portraits; onFocus: make them the timeline's focus and go there; busy: a dialog is open over the page; loadScene: for tests
  */
-export default function TreePage({ people, focusId, onOpenFamily, onFocus, onClose, busy = false, loadScene = () => import("../tree/scene/index.js") }) {
+export default function TreePage({ people, focusId, onOpenPerson, onFocus, onClose, busy = false, sources = [], storage = null, memory = null, loadScene = () => import("../tree/scene/index.js") }) {
   const byId = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p])), [people]);
-  const [roots, setRoots] = useState([]);              // whom the tree was grown from, the latest last; empty: the focus
-  const [open, setOpen] = useState(() => new Set());   // people whose further relatives were asked for
-  const [picked, setPicked] = useState(null);
+  const [roots, setRoots] = useState(() => memory?.current?.roots ?? []);   // whom the tree was grown from, the latest last; empty: the focus
+  const [open, setOpen] = useState(() => memory?.current?.open ?? new Set());   // people whose further relatives were asked for
+  const [picked, setPicked] = useState(() => memory?.current?.picked ?? null);
   const [offer, setOffer] = useState(null);            // somebody found who is not on this tree
   const [state, setState] = useState("loading");       // "loading" | "3d" | "none"
-  const [asList, setAsList] = useState(false);
+  const [asList, setAsList] = useState(() => memory?.current?.asList ?? false);
   const [hover, setHover] = useState(null);
   const rootId = [...roots].reverse().find((id) => byId[id]) ?? (byId[focusId] ? focusId : people[0]?.id);
   const root = byId[rootId];
@@ -42,6 +45,9 @@ export default function TreePage({ people, focusId, onOpenFamily, onFocus, onClo
   const tree = useMemo(() => growTree(family), [family]);
   const chosen = picked && family.nodes.has(picked) ? picked : null;
   const list = asList || state === "none";
+  const wanted = useRef(memory?.current?.find ?? null);
+  useEffect(() => { if (memory && !wanted.current) memory.current = { roots, open, picked, asList }; }, [memory, roots, open, picked, asList]);
+  const portraits = usePortraits({ people: useMemo(() => [...family.nodes.keys()].map((id) => byId[id]), [family, byId]), sources, storage });
 
   const box = useRef(null), scene = useRef(null), chip = useRef(null), drawn = useRef(null), now = useRef({});
   now.current = { chosen, tree, family, byId, rootId };
@@ -84,7 +90,7 @@ export default function TreePage({ people, focusId, onOpenFamily, onFocus, onClo
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // a new tree grows; a change to the same one (a parent added in the family panel) shows at once
+  // a new tree grows; a change to the same one (a name changed on their page) shows at once
   useEffect(() => {
     if (state !== "3d") return;
     const items = [...family.nodes.values()].map((n) => ({ id: n.id, name: displayName(byId[n.id]) || "Unnamed", years: years(byId[n.id]), line: n.line, focus: n.id === rootId, more: family.more.get(n.id) ?? 0 }));
@@ -93,7 +99,13 @@ export default function TreePage({ people, focusId, onOpenFamily, onFocus, onClo
     scene.current?.setTree(tree, items, { keep: drawn.current?.rootId === rootId });
     drawn.current = { shape, rootId };
     if (now.current.chosen) scene.current?.select(now.current.chosen, pathToFocus(family, now.current.chosen));
+    painted.current = null;
   }, [state, tree, family, byId, rootId]);
+  const painted = useRef(null);
+  useEffect(() => {
+    if (state !== "3d" || painted.current === portraits || (!painted.current && !portraits.size)) return;
+    painted.current = portraits; scene.current?.setPictures?.(new Map([...portraits].map(([id, p]) => [id, p.canvas])));
+  }, [state, portraits, tree, family, byId, rootId]);
   useEffect(() => {
     if (state !== "3d") return;
     scene.current?.select(chosen, chosen ? pathToFocus(now.current.family, chosen) : null);
@@ -105,6 +117,8 @@ export default function TreePage({ people, focusId, onOpenFamily, onFocus, onClo
   const back = () => { setRoots((r) => r.slice(0, -1)); setOpen(new Set()); setPicked(null); setOffer(null); };
   const before = roots.length ? byId[roots[roots.length - 2]] ?? byId[focusId] : null;
   const find = (p) => { if (family.nodes.has(p.id)) { setPicked(p.id); setOffer(null); } else { setPicked(null); setOffer(p.id); } };
+
+  useEffect(() => { const id = wanted.current; wanted.current = null; if (id && byId[id]) { if (family.nodes.has(id)) setPicked(id); else growFrom(id); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e) => {
@@ -127,12 +141,13 @@ export default function TreePage({ people, focusId, onOpenFamily, onFocus, onClo
     const p = byId[id], kids = people.filter((c) => parentLinks(c).some((x) => x.id === id)).length, facts = (p.events?.length ?? 0) + (p.periods?.length ?? 0), rel = relation(p), more = family.more.get(id) ?? 0;
     const said = (word, f) => { const d = f ? formatFactDate(f, { both: false }) : ""; return d || f?.place ? <div key={word}>{word} {[d, f.place].filter(Boolean).join(", ")}</div> : null; };
     return (<>
+      {portraits.has(id) && <div style={{ float: "left", margin: "0 10px 4px 0" }}><Portrait name={displayName(p)} picture={portraits.get(id)} size={62} /></div>}
       <div style={{ font: "700 16px Fraunces, Georgia, serif", paddingRight: 22 }}>{displayName(p) || "Unnamed"}</div>
       <div style={{ font: "italic 500 12.5px Fraunces, Georgia, serif", color: C.inkSoft, marginBottom: 6 }}>{id === rootId ? "The tree grows from them" : rel ? `${rel} of ${displayName(root)}` : `related to ${displayName(root)}`}</div>
       {said("Born", p.birth)}{said("Died", p.death)}
       <div style={{ color: C.inkSoft, marginTop: 4 }}>{kids ? count(kids, "child", "children") : "no children entered"} · {facts ? `${count(facts, "fact", "facts")} on the timeline` : "nothing on the timeline yet"}</div>
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
-        <button style={btnStyle(true)} onClick={() => onOpenFamily(id)}>Open family</button>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10, clear: "both" }}>
+        <button style={btnStyle(true)} onClick={() => onOpenPerson(id)}>Open their page</button>
         {id !== rootId && <button style={btnStyle(false)} onClick={() => growFrom(id)}>Grow the tree from here</button>}
         {more > 0 && <button style={btnStyle(false)} onClick={() => setOpen((o) => new Set([...o, id]))}>Show {count(more, "more relative", "more relatives")}</button>}
         <button style={btnStyle(false)} onClick={() => onFocus(id)}>{id === focusId ? "Go to the timeline" : "Focus on the timeline"}</button>

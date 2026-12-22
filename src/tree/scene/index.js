@@ -31,7 +31,7 @@ export function createTreeScene(canvas, { onSelect, onHover, onFrame, onLost, co
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = !still; controls.dampingFactor = 0.08; controls.minPolarAngle = 0.12; controls.maxPolarAngle = Math.PI - 0.45; controls.rotateSpeed = 0.75; controls.zoomSpeed = 0.9;
 
-  let parts = [], tree = null, people = null, wood = null, leaves = null, spots = new Map(), size = { w: 1, h: 1 }, ratio = 1, gone = false, chosen = null;
+  let parts = [], shown = [], tree = null, people = null, wood = null, leaves = null, spots = new Map(), size = { w: 1, h: 1 }, ratio = 1, gone = false, chosen = null;
   let growing = null, flight = null, dirty = true, frame = 0, last = 0, slow = 0, frames = 0, plain = still;
 
   const clear = () => { for (const p of parts) { scene.remove(p); p.geometry.dispose(); p.material.dispose(); p.dispose?.(); } people?.texture?.dispose(); parts = []; people = null; };
@@ -98,7 +98,7 @@ export function createTreeScene(canvas, { onSelect, onHover, onFrame, onLost, co
   return {
     /** Show a tree; `keep`: from the same place, without growing again. */
     setTree(next, items, { keep = false } = {}) {
-      clear(); tree = next; spots = new Map(tree.spots.map((s) => [s.id, s]));
+      clear(); tree = next; shown = items; spots = new Map(tree.spots.map((s) => [s.id, s]));
       const f = foliage(tree, small ? 6000 : 17000);
       wood = buildWood(tree, f.twigs, { ...bark, uGrow: uniforms.uGrow, uNear: uniforms.uNear, ribbon: colours.focus });
       leaves = buildLeaves(f.leaves, uniforms);
@@ -116,6 +116,8 @@ export function createTreeScene(canvas, { onSelect, onHover, onFrame, onLost, co
       if (!keep) { stand(w.target, w.dist, w.polar, 0.5); flight = null; if (!still) { uniforms.uGrow.value = 0; growing = { t: 0, time: 2.6 }; stand(w.target, w.dist * 1.12, w.polar, 0.05); fly({ ...w, angle: 0.5 }, 2.8); } }
       dirty = true;
     },
+    /** Portraits for the medallions, Map(id → a square picture); the others show initials. */
+    setPictures(map) { for (const p of shown) p.picture = map.get(p.id) ?? null; people?.repaint(); dirty = true; },
     /** Write the medallions again, once the fonts have come. */
     repaint() { people?.repaint(); dirty = true; },
     resize(w, h, dpr = 1) { size = { w, h }; ratio = level ? 1 : Math.min(dpr, small ? 1.75 : 2); renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); people?.mesh.material.uniforms.uView.value.set(w, h); dirty = true; },

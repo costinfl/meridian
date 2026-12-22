@@ -177,7 +177,7 @@ function SourceView({ source, storage }) {
 const QUALITY = { 0: "unreliable", 1: "questionable", 2: "secondary evidence", 3: "direct evidence" };
 
 /** Every citation of a fact: its source, where in it, what it says, and the page of the document when a GEDZIP brought one (GEDCOM 7.0 import, 2026-12-19). */
-function Citations({ item, sources, onOpenPage }) {
+export function Citations({ item, sources, onOpenPage }) {
   // the fact's own source is shown above, so a citation of it that adds nothing is not repeated
   const list = citationsOf(item).filter((c) => c.page || c.text || c.copyId || QUALITY[c.quality] || c.sourceId !== item?.sourceId);
   if (!list.length) return null;
@@ -271,7 +271,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
     // a date with an optional day and month, in the calendar it was written in
     let date = null;
     if (DATED.has(kind)) {
-      if (couple && !String(form.year).trim()) date = { year: null, month: undefined, day: undefined, calendar: undefined, qualifier: undefined, yearTo: undefined }; // shown in the family panel only
+      if (couple && !String(form.year).trim()) date = { year: null, month: undefined, day: undefined, calendar: undefined, qualifier: undefined, yearTo: undefined }; // shown on their page only
       else if (meta2.fact && !String(form.year).trim()) date = { year: null, qualifier: undefined, yearTo: undefined }; // a birth or death may have no year yet
       else {
         const c = checkFactDate({ year: form.year, month: form.month, day: form.day, calendar: form.calendar || null, qualifier: form.qualifier || null, yearTo: form.yearTo });
@@ -416,7 +416,7 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         <>
           {DATED.has(kind) ? (
             <DateRow value={{ year: form.year, month: form.month, day: form.day, calendar: form.calendar, qualifier: form.qualifier, yearTo: form.yearTo }} onChange={set} yearPlaceholder="1893" qualified
-              hint={dateError ? null : couple ? "Without a year it shows in the family panel only." : "Day and month are optional; the timeline places the fact by its year."} />
+              hint={dateError ? null : couple ? "Without a year it shows on their page only." : "Day and month are optional; the timeline places the fact by its year."} />
           ) : (
             <div>
               <label style={labelStyle}>Year</label>

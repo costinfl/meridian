@@ -17,7 +17,7 @@ import { withholdLiving } from "../gedcomLiving.js";
 import { leftOutLine } from "../gedcomImport.js";
 import { resolveFixture } from "./resolveHelpers.js";
 import { runMatching } from "../workers/resolveClient.js";
-import PersonPanel from "../components/PersonPanel.jsx";
+import PersonPage from "../components/PersonPage.jsx";
 
 // parents by birth and adoptive parents of one child (feature review, round 2, first PR)
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -217,9 +217,9 @@ describe("two sets of parents: GEDCOM", () => {
   });
 });
 
-describe("two sets of parents: the family panel", () => {
+describe("two sets of parents: the person page", () => {
   let latest;
-  const Host = ({ start, id = "Kid" }) => { const [p, set] = useState(start); latest = p; return <PersonPanel project={p} personId={id} onChange={(fn) => set(fn)} onOpenPerson={() => {}} onClose={() => {}} />; };
+  const Host = ({ start, id = "Kid" }) => { const [p, set] = useState(start); latest = p; return <PersonPage project={p} personId={id} onChange={(fn) => set(fn)} onOpenPerson={() => {}} onClose={() => {}} />; };
   const pick = (name, text) => { const box = screen.getByRole("combobox", { name }); fireEvent.focus(box); fireEvent.change(box, { target: { value: text } }); fireEvent.keyDown(box, { key: "Enter" }); };
   it("one set looks as before; the second group is opened, filled and closed again", () => {
     render(<Host start={tree(P("Bio", "M"), P("Mum", "F"), P("Ado", "M"), P("Kid", "M", null, null, { fatherId: "Bio", motherId: "Mum" }))} />);

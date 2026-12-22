@@ -73,7 +73,7 @@ export function addChild(project, parentId, childId) {
   return setParent(project, childId, parent.sex === "F" ? "mother" : "father", parentId);
 }
 
-/** The people a person's family panel shows. */
+/** The people a person's page shows. */
 export function familyOf(project, personId) {
   const byId = byIdOf(project);
   const p = byId[personId];

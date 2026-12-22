@@ -164,7 +164,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const byRecord = roles.get(personId) ?? new Map();
     // which facts of the person rest on which record
     // usedFacts: per record, the facts with the ids of it that Detach may take off (attached with Attach; PR #36)
-    const usedBy = new Map(), usedFactsBy = new Map(), onceBy = new Map();
+    const usedBy = new Map(), usedFactsBy = new Map(), usedInBy = new Map(), onceBy = new Map();   // usedInBy: every fact, detachable or not
     // the trail (PR #36 review, b): facts this record was evidence for and was detached from
     for (const f of allFactsOf(people.get(personId))) {
       const factId = f.kind === "birth" || f.kind === "death" ? null : f.item.id;
@@ -189,6 +189,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
         if (!rid) continue;
         if (!usedBy.has(rid)) { usedBy.set(rid, []); usedFactsBy.set(rid, []); }
         if (!usedBy.get(rid).includes(f.label)) usedBy.get(rid).push(f.label);
+        usedInBy.set(rid, (usedInBy.get(rid) ?? new Set()).add(factId ?? f.kind));
         if (!can.has(id)) continue;
         const uf = usedFactsBy.get(rid);
         let one = uf.find((x) => x.kind === f.kind && x.factId === factId);
@@ -202,7 +203,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); const used = usedBy.get(recordId) ?? [];
       const addOffer = used.length ? null : forCouple(recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, event: records.get(recordId).event ?? null, ...(readings.get(recordId) ?? {}) }), project, personId, COUPLE_FACTS.includes(records.get(recordId).kind) ? spouseInRecord(relIndex(), project, { personId, recordId }) : null);
       const rel = relativesFor(relIndex(), project, { personId, recordId, myPersonas: ps });
-      return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], addOffer,
+      return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], usedIn: [...(usedInBy.get(recordId) ?? [])], addOffer,
       relativeOffers: rel.offers, relativesPresent: rel.present, relativeNotes: rel.notes,
       onceUsed: (onceBy.get(recordId) ?? []).filter((l) => !(usedBy.get(recordId) ?? []).includes(l)), year, day: dayOf(recordId) }; }).sort(byDate);
     // waiting in Matches: a record already accepted for them is not shown twice

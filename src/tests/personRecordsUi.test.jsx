@@ -58,7 +58,7 @@ describe("records on the person lanes", () => {
     expect(father.getAttribute("aria-label")).toMatch(/^1 record of Dumitru S\. Hariton in 1850/);
     fireEvent.mouseEnter(father);
     await waitFor(() => expect(document.body.textContent).toMatch(/baptism \(as father\) · not used yet/));
-    expect(screen.getByRole("button", { name: "Family of Dumitru D. Hariton" }).title).toMatch(/1 record linked$/);
+    expect(screen.getByRole("button", { name: "Page of Dumitru D. Hariton" }).title).toMatch(/1 record linked$/);
     fireEvent.click(mine);
     const dialog = await screen.findByRole("dialog", { name: "Records of Dumitru D. Hariton · 1850" });
     expect(within(dialog).getByTestId("records-row").textContent).toMatch(/baptism · 12 Martie 1850 · as child/);
@@ -109,7 +109,7 @@ describe("records on the person lanes", () => {
     await waitFor(() => expect(within(editor).getByDisplayValue("Ioan Hariton")).toBeTruthy(), { timeout: 4000 });
   }, 25000);
 
-  it("a lane's records list: Show all records… opens the person's family panel on its Records", async () => {
+  it("a lane's records list: Show all records… opens the person's page on its Records", async () => {
     await seed();
     const { default: App } = await import("../App.jsx");
     render(<App />);
@@ -119,16 +119,16 @@ describe("records on the person lanes", () => {
     fireEvent.click(screen.getAllByTestId("person-record")[1]);
     const dialog = await screen.findByRole("dialog", { name: "Records of Dumitru S. Hariton · 1850" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Show all records…" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Family of Dumitru S. Hariton" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("main", { name: "Page of Dumitru S. Hariton" })).toBeTruthy());
     await waitFor(() => expect(screen.getByTestId("panel-records-count").textContent).toBe("1 record · 1 not used yet"), { timeout: 6000 });
   }, 25000);
 
-  it("the Family panel lists a person's records: counts, the filter, waiting ones in research mode, also off the board", async () => {
+  it("the person page lists a person's records: counts, the filter, waiting ones in research mode, also off the board", async () => {
     await seed();
-    const closePanel = () => fireEvent.mouseDown(screen.getByTestId("person-panel").closest("[role=dialog]").parentElement);   // the backdrop
+    const closePanel = () => fireEvent.click(screen.getByRole("button", { name: "← Back to the timeline" }));
     const { default: App } = await import("../App.jsx");
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Family of Dumitru S. Hariton" }, { timeout: 6000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Page of Dumitru S. Hariton" }, { timeout: 6000 }));
     let panel = await screen.findByTestId("panel-records");
     await waitFor(() => expect(within(panel).getByTestId("panel-records-count").textContent).toBe("1 record · 1 not used yet"), { timeout: 6000 });
     const row = within(panel).getByTestId("records-row");
@@ -140,33 +140,31 @@ describe("records on the person lanes", () => {
     expect(within(panel).getAllByTestId("records-row")).toHaveLength(1);
     // off the board: Nicolae, through the family links (Dumitru D.'s children)
     closePanel();
-    fireEvent.click(screen.getByRole("button", { name: "Family of Dumitru D. Hariton" }));
+    fireEvent.click(screen.getByRole("button", { name: "Page of Dumitru D. Hariton" }));
     fireEvent.click(within(await screen.findByTestId("panel-children")).getByRole("button", { name: "Nicolae D. Hariton" }));
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Family of Nicolae D. Hariton" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("main", { name: "Page of Nicolae D. Hariton" })).toBeTruthy());
     panel = screen.getByTestId("panel-records");
     await waitFor(() => expect(within(panel).getByTestId("panel-records-count").textContent).toBe("1 record · 1 not used yet"), { timeout: 6000 });
     closePanel();
 
     // Gheorghe: nothing accepted; in research mode, the waiting record, and Use for a fact… for Dumitru S.
-    fireEvent.click(screen.getByRole("button", { name: "Family of Gheorghe D. Hariton" }));
+    fireEvent.click(screen.getByRole("button", { name: "Page of Gheorghe D. Hariton" }));
     panel = await screen.findByTestId("panel-records");
     await waitFor(() => expect(within(panel).getByTestId("panel-records-count").textContent).toBe("No records linked yet: accept them in Evidence → Matches."), { timeout: 6000 });
     expect(within(panel).queryByTestId("panel-records-waiting")).toBeNull();
     closePanel();
     fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Family of Gheorghe D. Hariton" }));
+    fireEvent.click(screen.getByRole("button", { name: "Page of Gheorghe D. Hariton" }));
     expect((await screen.findByTestId("panel-records-waiting", {}, { timeout: 6000 })).textContent).toMatch(/Waiting in Matches \(1\).*as father.*waiting in Matches: not accepted/);
     closePanel();
-    fireEvent.click(screen.getByRole("button", { name: "Family of Dumitru S. Hariton" }));
+    fireEvent.click(screen.getByRole("button", { name: "Page of Dumitru S. Hariton" }));
     panel = await screen.findByTestId("panel-records");
     fireEvent.click(await within(panel).findByRole("button", { name: "Use for a fact…" }, { timeout: 6000 }));
     fireEvent.click(within(within(panel).getByTestId("fact-choices")).getByRole("button", { name: "Birth" }));
-    await waitFor(() => expect(screen.queryByTestId("panel-records")).toBeNull());
     const editor = await screen.findByRole("dialog", {}, { timeout: 4000 });
     await waitFor(() => expect(within(editor).getByDisplayValue("Ioan Hariton")).toBeTruthy(), { timeout: 4000 });
     // Open the page from the panel
     fireEvent.click(within(editor).getByRole("button", { name: "Cancel" }));
-    fireEvent.click(screen.getByRole("button", { name: "Family of Dumitru S. Hariton" }));
     fireEvent.click(await within(await screen.findByTestId("panel-records")).findByRole("button", { name: "Open the page" }, { timeout: 6000 }));
     await waitFor(() => expect(window.location.hash).toBe("#evidence"));
   }, 30000);
@@ -181,13 +179,13 @@ describe("records on the person lanes", () => {
       conclusionEvidence: [{ id: "ce1", conclusion: { kind: "fact", id: "i1#birth" }, assertionId: date.id, stance: "supports", createdAt: "2026-12-16T09:00:00.000Z" }] });
     const { default: App } = await import("../App.jsx");
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Family of Dumitru D. Hariton" }, { timeout: 6000 }));
+    fireEvent.click(await screen.findByRole("button", { name: "Page of Dumitru D. Hariton" }, { timeout: 6000 }));
     let panel = await screen.findByTestId("panel-records");
     await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("evidence for: Birth"), { timeout: 6000 });
     expect(within(panel).queryByRole("button", { name: "Detach from Birth" })).toBeNull();   // not outside research mode
-    fireEvent.mouseDown(screen.getByTestId("person-panel").closest("[role=dialog]").parentElement);
+    fireEvent.click(screen.getByRole("button", { name: "← Back to the timeline" }));
     fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Family of Dumitru D. Hariton" }));
+    fireEvent.click(screen.getByRole("button", { name: "Page of Dumitru D. Hariton" }));
     panel = await screen.findByTestId("panel-records");
     fireEvent.click(await within(panel).findByRole("button", { name: "Detach from Birth" }, { timeout: 6000 }));
     await waitFor(() => expect(within(panel).getByTestId("records-detached").textContent).toMatch(/^Detached from Birth\. The fact's own values are unchanged\./));
@@ -212,27 +210,27 @@ describe("records on the person lanes", () => {
     const { default: App } = await import("../App.jsx");
     render(<App />);
     const openNicolae = async () => {
-      fireEvent.click(await screen.findByRole("button", { name: "Family of Dumitru D. Hariton" }, { timeout: 6000 }));
+      fireEvent.click(await screen.findByRole("button", { name: "Page of Dumitru D. Hariton" }, { timeout: 6000 }));
       fireEvent.click(within(await screen.findByTestId("panel-children")).getByRole("button", { name: "Nicolae D. Hariton" }));
       return screen.findByTestId("panel-records");
     };
     let panel = await openNicolae();
     await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("not used yet"), { timeout: 6000 });
     expect(within(panel).queryByRole("button", { name: /Add Birth/ })).toBeNull();   // not outside research mode
-    fireEvent.mouseDown(screen.getByTestId("person-panel").closest("[role=dialog]").parentElement);
+    fireEvent.click(screen.getByRole("button", { name: "← Back to the timeline" }));
     fireEvent.click(screen.getByRole("button", { name: /research mode/ }));
     panel = await openNicolae();
     fireEvent.click(await within(panel).findByRole("button", { name: /^(Confirm and add|Add) Birth/ }, { timeout: 6000 }));
     await waitFor(() => expect(within(panel).getByTestId("records-added").textContent).toMatch(/^Added Birth: 12 March 1850.*Săhăteni\. The record is attached as its evidence\.Undo$/), { timeout: 6000 });
     await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("evidence for: Birth"), { timeout: 6000 });
-    expect(screen.getByTestId("person-panel").textContent).toMatch(/born 12 March 1850/);
+    expect(screen.getByTestId("person-page").textContent).toMatch(/Born 12 March 1850/);
     fireEvent.click(within(panel).getByRole("button", { name: "Undo" }));
     await waitFor(() => expect(within(panel).getByTestId("records-used").textContent).toBe("not used yet"), { timeout: 6000 });
     expect(within(panel).getByTestId("records-added").textContent).toBe("Undone. The record's values stay confirmed.");
-    expect(screen.getByTestId("person-panel").textContent).not.toMatch(/born 12 March/);
+    expect(screen.getByTestId("person-page").textContent).not.toMatch(/Born 12 March/);
   }, 30000);
 
-  it("research mode: Add … as father (new person) from the baptism; the Family panel shows him; Undo takes him off (2026-12-17)", async () => {
+  it("research mode: Add … as father (new person) from the baptism; the person page shows him; Undo takes him off (2026-12-17)", async () => {
     const { storage, project } = await seed();
     const ev = await import("../evidence/index.js");
     const { setParents } = await import("../models/families.js");
@@ -246,7 +244,7 @@ describe("records on the person lanes", () => {
       personaLinks: [{ id: "x6", personId: "i6", personaId: child.id, status: "accepted", score: null, signals: null, method: "manual", rationale: "", decidedBy: "user", decidedAt: now, supersedesId: null, createdAt: now }] });
     const { default: App } = await import("../App.jsx");
     render(<App />);
-    const familyButton = await screen.findByRole("button", { name: "Family of Dumitru D. Hariton" }, { timeout: 6000 });
+    const familyButton = await screen.findByRole("button", { name: "Page of Dumitru D. Hariton" }, { timeout: 6000 });
     const mode = screen.getByRole("button", { name: /research mode/ });
     if (!/✓/.test(mode.textContent)) fireEvent.click(mode);
     fireEvent.click(familyButton);

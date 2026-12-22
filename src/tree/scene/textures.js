@@ -1,5 +1,6 @@
 /* Pictures the 3D family tree is painted with, all made here: bark (colour and relief) and the people's medallions. */
 import { CanvasTexture, DataTexture, RepeatWrapping, SRGBColorSpace, LinearFilter, LinearMipmapLinearFilter, RGBAFormat } from "three";
+import { initialsOf } from "../names.js";
 import { randomOf } from "../grow.js";
 
 /** Smooth noise that repeats every px by py cells. */
@@ -36,13 +37,12 @@ export function barkTextures(size = 512) {
   return { map: texture(color, true), normalMap: texture(normal, false) };
 }
 
-export const initialsOf = (name) => { const w = (name ?? "").replace(/\(.*?\)/g, " ").split(/\s+/).filter((x) => /^\p{L}/u.test(x) && !/^\p{L}\.?$/u.test(x)); return ((w[0]?.[0] ?? "") + (w.length > 1 ? w[w.length - 1][0] : "")).toUpperCase() || "?"; };
 const lineColour = (C, line) => (line ? C.rel[(line - 1 + (line > 2 ? 1 : 0)) % C.rel.length] : C.rel[2]);
 
 /** How much of the scene one cell shows, and where the disc's middle is in it (0 = bottom). */
 export const CELL = { width: 2, disc: 0.7, radius: 0.25 };
 
-/** One picture with everybody's medallion: disc with initials, and a small plate with name and years. */
+/** One picture with everybody's medallion: disc with the portrait or initials, and a small plate with name and years. */
 export function medallionAtlas(items, C, { largest = 4096 } = {}) {
   const side = Math.max(1, Math.ceil(Math.sqrt(items.length))), cell = Math.min(512, Math.floor(largest / side));
   const canvas = document.createElement("canvas");
@@ -58,7 +58,8 @@ export function medallionAtlas(items, C, { largest = 4096 } = {}) {
     const disc = (rad, fill) => { g.beginPath(); g.arc(cx, cy, rad, 0, 7); g.fillStyle = fill; g.fill(); };
     disc(r, colour); disc(r * 0.88, C.paperHi); disc(r * 0.845, colour); disc(r * 0.815, p.focus ? C.focus : C.paperHi);
     g.fillStyle = p.focus ? C.paperHi : C.ink; g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = `600 ${r * 0.72}px Fraunces, Georgia, serif`; g.fillText(initialsOf(p.name), cx, cy + r * 0.05);
+    if (p.picture) { const q = r * 0.815; g.save(); g.beginPath(); g.arc(cx, cy, q, 0, 7); g.clip(); g.imageSmoothingQuality = "high"; g.drawImage(p.picture, cx - q, cy - q, q * 2, q * 2); g.restore(); }
+    else { g.font = `600 ${r * 0.72}px Fraunces, Georgia, serif`; g.fillText(initialsOf(p.name), cx, cy + r * 0.05); }
     if (p.more) { const s = r * 0.34; g.beginPath(); g.arc(cx + r * 0.74, cy - r * 0.7, s, 0, 7); g.fillStyle = C.ink; g.fill(); g.fillStyle = C.paperHi; g.font = `600 ${s * (p.more > 99 ? 0.72 : 0.95)}px Archivo, sans-serif`; g.fillText(`+${p.more}`, cx + r * 0.74, cy - r * 0.68); }
     // the plate: the name on one or two lines, then the years
     const size = px * 0.19, wide = cell * 0.94; g.font = `600 ${size}px Fraunces, Georgia, serif`;

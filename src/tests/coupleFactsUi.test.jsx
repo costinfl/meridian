@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import React, { useState } from "react";
 import { render, screen, fireEvent, cleanup, within } from "@testing-library/react";
-import PersonPanel from "../components/PersonPanel.jsx";
+import PersonPage from "../components/PersonPage.jsx";
 import { ItemModal } from "../components/ItemModal.jsx";
 import { createProject, normalizeProject } from "../models/project.js";
 import { setCoupleFact } from "../models/coupleFacts.js";
@@ -15,10 +15,10 @@ const base = (events = true) => normalizeProject({ ...createProject("T"), people
 let now;
 function Host({ start, ...props }) {
   const [p, setP] = useState(start); now = p;
-  return <PersonPanel project={p} personId="i" onChange={(fn) => setP(fn)} onOpenPerson={() => {}} onClose={() => {}} {...props} />;
+  return <PersonPage project={p} personId="i" onChange={(fn) => setP(fn)} onOpenPerson={() => {}} onClose={() => {}} {...props} />;
 }
 
-describe("the couple in the family panel", () => {
+describe("the couple on the person page", () => {
   it("offers to join the two events, lets the date be chosen, joins on the click only, and Undo brings them back", () => {
     const start = base();
     render(<Host start={start} onEditCouple={() => {}} />);

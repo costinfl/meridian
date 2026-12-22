@@ -11,7 +11,7 @@ export function citedBy(project, id) {
 }
 
 /** The project without the source and the citations of it; a fact that had others takes its next one's source. */
-export function removeSource(project, id) {
+export function removeSource(project, id) {   // somebody whose portrait it is has initials again
   const fix = (f) => {
     if (!cites(f, id)) return f;
     const { citations, weakChecked, ...rest } = f;   // the check was of these citations   // eslint-disable-line no-unused-vars
@@ -21,7 +21,8 @@ export function removeSource(project, id) {
   const each = (list) => { const next = (list ?? []).map(fix); return next.some((f, i) => f !== list[i]) ? next : list; };
   const people = (project.people ?? []).map((p) => {
     const next = { birth: fix(p.birth), death: fix(p.death), ...Object.fromEntries(FACT_LISTS.map((k) => [k, each(p[k])])) };
-    return Object.entries(next).some(([k, v]) => v !== p[k]) ? { ...p, ...next } : p;
+    const { portrait, ...rest } = p, q = portrait?.sourceId === id ? rest : p;
+    return q !== p || Object.entries(next).some(([k, v]) => v !== p[k]) ? { ...q, ...next } : p;
   });
   const families = project.families?.map((f) => { const marriage = fix(f.marriage), divorce = fix(f.divorce); return marriage !== f.marriage || divorce !== f.divorce ? { ...f, marriage, ...(divorce ? { divorce } : {}) } : f; });
   return { ...project, people, ...(families ? { families } : {}), sources: (project.sources ?? []).filter((s) => s.id !== id) };

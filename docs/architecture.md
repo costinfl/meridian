@@ -20,6 +20,7 @@ How Meridian is put together. For commands and rules, see the [development guide
   - a **project**: one JSON document holding the timeline, its sources and the researcher's conclusions;
   - the **evidence library**: shared across projects, holding documents, text and atomic claims with their citations.
 - Runtime dependencies are `react`, `react-dom` and `jszip`; others load only when needed ([development.md](development.md)).
+- **The person page** (`#person=<id>`, `components/PersonPage.jsx`, loaded when opened) gathers one person: the parts are in `components/person/`, the facts in order in `models/personFacts.js`. It edits through the same functions as the timeline. Where it was opened from is kept with its entry in the browser's history. Portraits are a frame over a picture of Sources (`models/portrait.js`); `hooks/usePortraits.js` cuts them small, and the tree is handed the finished pictures.
 - **The 3D family tree** (`#tree`, `components/TreePage.jsx`) is read-only and has three layers: `src/tree/family.js` (who is on it), `src/tree/grow.js` and `foliage.js` (where everything grows, steady for a family), and `src/tree/scene/` (Three.js, loaded with the page). Only the last one needs graphics; without WebGL the page shows a list.
 
 ```

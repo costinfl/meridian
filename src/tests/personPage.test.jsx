@@ -5,7 +5,7 @@ import { createProject, normalizeProject } from "../models/project.js";
 import { createPerson, setParent, addSpouse, removeSpouse, addChild, wouldLoop, familyOf, updatePersonBasics } from "../models/personEdit.js";
 import { exportGedcom } from "../gedcom.js";
 import { kinshipLabel } from "../graph/kinship.js";
-import PersonPanel from "../components/PersonPanel.jsx";
+import PersonPage from "../components/PersonPage.jsx";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -50,12 +50,12 @@ describe("Editing parents and spouses (Phase 9 review, d)", () => {
     expect(() => createPerson(p, { name: " " })).toThrow(/name/);
   });
 
-  it("the panel: set a father by picking, add a new spouse by name, remove, guard against a loop", () => {
+  it("the page: set a father by picking, add a new spouse by name, remove, guard against a loop", () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     function Harness() {
       const [project, setProject] = useState(base());
       const [id, setId] = useState("c");
-      return <><PersonPanel key={id} project={project} personId={id} onChange={(fn) => setProject((p) => fn(p))} onOpenPerson={setId} onClose={() => {}} />
+      return <><PersonPage key={id} project={project} personId={id} onChange={(fn) => setProject((p) => fn(p))} onOpenPerson={setId} onClose={() => {}} />
         <output data-testid="out">{JSON.stringify(project.people.map((x) => [x.id, x.fatherId ?? null, x.motherId ?? null, x.spouseIds ?? []]))}</output></>;
     }
     render(<Harness />);
@@ -65,7 +65,7 @@ describe("Editing parents and spouses (Phase 9 review, d)", () => {
     expect(screen.getByTestId("panel-father").textContent).toMatch(/Ion Hariton/);
     // open the father, add a new spouse by name
     fireEvent.click(within(screen.getByTestId("panel-father")).getByRole("button", { name: "Ion Hariton" }));
-    expect(screen.getByText("Family of Ion Hariton")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Ion Hariton" })).toBeTruthy();
     const sp = screen.getByTestId("panel-spouses");
     fireEvent.change(within(sp).getByLabelText("Add spouse"), { target: { value: "Ana Popa" } });
     fireEvent.click(within(sp).getByRole("option", { name: /new person “Ana Popa”/ }));
@@ -85,7 +85,7 @@ describe("Adoptive parents (PR #59 review, a)", () => {
   it("ticked per parent; the adoption can be put on the timeline until it is there; the parent's panel says adopted", () => {
     const add = vi.fn();
     let latest;
-    const Host = ({ id }) => { const [p, set] = useState(() => setParent(base(), "c", "father", "a")); latest = p; return <PersonPanel project={p} personId={id} onChange={(fn) => set(fn)} onOpenPerson={() => {}} onClose={() => {}} onAddAdoption={add} />; };
+    const Host = ({ id }) => { const [p, set] = useState(() => setParent(base(), "c", "father", "a")); latest = p; return <PersonPage project={p} personId={id} onChange={(fn) => set(fn)} onOpenPerson={() => {}} onClose={() => {}} onAddAdoption={add} />; };
     render(<Host id="c" />);
     expect(screen.queryByLabelText("Adoptive mother")).toBeNull();
     expect(screen.queryByText(/Add the adoption/)).toBeNull();
@@ -95,11 +95,11 @@ describe("Adoptive parents (PR #59 review, a)", () => {
     expect(add).toHaveBeenCalledWith("c");
     const adopted = latest;
     cleanup();
-    render(<PersonPanel project={adopted} personId="a" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} />);
+    render(<PersonPage project={adopted} personId="a" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} />);
     expect(screen.getByTestId("panel-children").textContent).toContain("(adopted)");
     cleanup();
     const told = { ...adopted, people: adopted.people.map((p) => (p.id === "c" ? { ...p, events: [{ id: "e", year: 1880, label: "Adopted", type: "adoption" }] } : p)) };
-    render(<PersonPanel project={told} personId="c" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} onAddAdoption={add} />);
+    render(<PersonPage project={told} personId="c" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} onAddAdoption={add} />);
     expect(screen.queryByText(/Add the adoption/)).toBeNull();
   });
 });

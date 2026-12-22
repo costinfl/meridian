@@ -16,12 +16,11 @@ import { mergeGedcomImport } from "./gedcom.js";
 import { readGedcomFile, dedupeSources, leftOutLine, isGedcomZip, dropMediaFiles, factsOf, missingMediaCount } from "./gedcomImport.js";
 import { formatFactDate, boardYearOf, ageAt, boardStartOf, boardEndOf, formatRange, boardQualifiedSpan } from "./models/factDate.js";
 import { layoutEraLabels, ERA_ROW_H } from "./eraLabels.js";
-import PersonPanel from "./components/PersonPanel.jsx";
 import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
 import { createPerson, updatePersonBasics } from "./models/personEdit.js";
 import { coupleRef, coupleEvent, couplesToJoin, patchFact, removeFact, setCoupleFact } from "./models/coupleFacts.js";
 import { coupleFactId, parentLinks, setAdoptive } from "./models/families.js";
-import { exportProjectZip, importProjectBundle } from "./share.js";
+import { evidenceInBundle, exportProjectZip, importProjectBundle } from "./share.js";
 import { storage } from "./storage/StorageService.js";
 import { useProject } from "./hooks/useProject.js";
 import { Modal } from "./components/Modal.jsx";
@@ -33,6 +32,8 @@ import { isEvidenceEnabled } from "./evidenceFlag.js";
 import { requestPersistence } from "./storage/persistence.js";
 import { treeCheck, setTreeChecked } from "./models/treeCheck.js";
 import { citedBy, removeSource } from "./models/sources.js";
+import { livingPortraits, portraitsFrom, withoutLivingPortraits } from "./models/portrait.js";
+import ShareBundle from "./components/ShareBundle.jsx";
 import { useBackup } from "./hooks/useBackup.js";
 import TreeCheck from "./components/TreeCheck.jsx";
 import PeoplePicker from "./components/PeoplePicker.jsx";
@@ -40,8 +41,13 @@ import { kinshipLabel } from "./graph/kinship.js";
 
 // Evidence UI is code-split: nothing is downloaded unless the flag is on and the panel is opened.
 const EvidencePage = lazy(() => import("./components/evidence/EvidencePage.jsx"));
+const PersonPage = lazy(() => import("./components/PersonPage.jsx"));   // with its parts, when somebody's page is opened
 const TreePage = lazy(() => import("./components/TreePage.jsx"));   // with the 3D library, only when opened
-const pageOfHash = () => (typeof window === "undefined" ? "timeline" : { "#evidence": "evidence", "#tree": "tree" }[window.location.hash] ?? "timeline");
+const PERSON_HASH = "#person=";
+const personOfHash = () => { const h = typeof window === "undefined" ? "" : window.location.hash; if (!h.startsWith(PERSON_HASH)) return null; try { return decodeURIComponent(h.slice(PERSON_HASH.length)) || null; } catch { return null; } };
+const pageOfHash = () => (typeof window === "undefined" ? "timeline" : personOfHash() ? "person" : { "#evidence": "evidence", "#tree": "tree" }[window.location.hash] ?? "timeline");
+// where the person page was opened from: kept with the page's entry in the browser's history, so a reload knows it too
+const cameFromOf = () => (typeof window === "undefined" ? null : window.history.state?.cameFrom) ?? { page: "timeline" };
 
 /* Stop a click on an interactive timeline item from starting a board pan/drag. */
 const stopPD = (e) => e.stopPropagation();
@@ -440,8 +446,6 @@ export default function App() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [gedcomOpen, setGedcomOpen] = useState(false);   // Export GEDCOM with sources (2026-12-19)
   const [addRelOpen, setAddRelOpen] = useState(false);
-  const [personPanelId, setPersonPanelId] = useState(null);
-  const [panelFocus, setPanelFocus] = useState(null);   // "records": open the family panel on its Records section   // the family panel of a person (Phase 9 review)
   const [newPersonName, setNewPersonName] = useState("");
   const [toast, setToast] = useState(null);
   // after a person is deleted: { token, name, before, recheck: "running" | { added } | "failed" | null }. The notice
@@ -452,10 +456,14 @@ export default function App() {
   const takeAfter = useRef(false);    // the next project rendered is the one the deletion (or its recheck) made
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  // the Evidence and Tree pages are pages beside the timeline, mirrored in the URL hash (#evidence, #tree) so reload and Back work
+  // the Evidence, Tree and person pages are pages beside the timeline, mirrored in the URL hash (#evidence, #tree, #person=…) so reload and Back work
   const [page, setPage] = useState(pageOfHash);
+  const [pagePersonId, setPagePersonId] = useState(personOfHash);
+  const [pageFocus, setPageFocus] = useState(null);   // "records": open the person page on its Records
+  const [cameFrom, setCameFrom] = useState(cameFromOf);   // { page, check? }: where Back goes; check: to the list of Check the tree
+  const treeMemory = useRef({});                      // the tree as it was left: { project, roots, open, picked, asList }
   useEffect(() => {
-    const onHash = () => { const to = pageOfHash(); setPage(to); if (to !== "evidence") setEvidenceOpen(null); };
+    const onHash = () => { const to = pageOfHash(); setPage(to); setPagePersonId(personOfHash()); setCameFrom(cameFromOf()); setPageFocus(null); if (to !== "evidence") setEvidenceOpen(null); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
@@ -465,6 +473,13 @@ export default function App() {
     else { window.history.pushState(null, "", window.location.pathname + window.location.search); setEvidenceOpen(null); }
     setPage(next);
   };
+  /** Open somebody's page; from one page to a relative's, Back still goes to where the first was opened from. */
+  const openPersonPage = (id, { focus = null, check = false } = {}) => {
+    const from = page === "person" ? cameFrom : { page, ...(check ? { check } : {}) };
+    if (page !== "person" || pagePersonId !== id) window.history.pushState({ cameFrom: from }, "", `${window.location.pathname}${window.location.search}${PERSON_HASH}${encodeURIComponent(id)}`);
+    setCameFrom(from); setPagePersonId(id); setPageFocus(focus); setPage("person"); setSourcesOpen(false);
+  };
+  const leavePersonPage = () => { const { page: to, check } = cameFrom; goTo(to === "evidence" && !evidenceOn ? "timeline" : to); if (check) setTreeOpen(true); };
   const evidenceOn = isEvidenceEnabled(project);
   const onTimeline = page === "timeline" || (page === "evidence" && !evidenceOn);
   const latestProject = useRef(project);
@@ -519,18 +534,27 @@ export default function App() {
   const ctx = useContextLanes({ project, people: [focus, ...relatives], storage, updateProject, withRecords: evidenceOn, recordsKey: page });
   const personRecords = usePersonRecords({ project, people: [focus, ...relatives], storage, enabled: evidenceOn, refreshKey: page });
   const openPersonRecords = (p) => (m) => setRecordsModal({ title: `Records of ${displayName(p)} · ${m.year}${m.waiting ? " · waiting in Matches" : ""}`, item: m, person: p });
-  // "Use for a fact…" (lane lists and the Family panel): the fact's editor, its evidence search run for the record's name
-  // the Family panel's Records section: any person, also off the board
-  // persona → the person of the tree it is accepted for (place lists: names link to their Family panel; PR #37 review, b)
+  // "Use for a fact…" (lane lists and the person page): the fact's editor, its evidence search run for the record's name
+  // the person page's Records: any person, also off the board
+  // persona → the person of the tree it is accepted for (place lists: names link to their page; PR #37 review, b)
   const personOfPersona = useMemo(() => {
     const m = new Map();
     for (const l of currentLinks(project ?? {})) if (l.status === "accepted") { const p = people.find((q) => q.id === l.personId); if (p) m.set(l.personaId, { id: p.id, name: displayName(p) }); }
     return m;
   }, [project?.personaLinks, people]); // eslint-disable-line react-hooks/exhaustive-deps
   const reviewPlaces = (chip) => { setPlacesOpen(false); setEvidenceOpen({ places: chip.unlinked.keys, placesLabel: chip.label }); goTo("evidence"); };
-  const panelPerson = personPanelId ? people.find((q) => q.id === personPanelId) ?? null : null;
-  const panelRecords = usePersonRecords({ project, people: [panelPerson], storage, enabled: evidenceOn && !!panelPerson, refreshKey: page });
+  const pagePerson = page === "person" ? people.find((q) => q.id === pagePersonId) ?? null : null;
+  const pageRecords = usePersonRecords({ project, people: [pagePerson], storage, enabled: evidenceOn && !!pagePerson, refreshKey: page });
+  const [pageLibrary, setPageLibrary] = useState(null);   // the evidence library for the person page (associates, names)
+  useEffect(() => {
+    if (page !== "person" || !evidenceOn || !storage?.dbGet) { setPageLibrary(null); return undefined; }
+    let alive = true;
+    import("./evidence/index.js").then(({ createEvidenceLibrary }) => alive && setPageLibrary(createEvidenceLibrary(storage))).catch((e) => console.warn("Meridian: person page", e));
+    return () => { alive = false; };
+  }, [page === "person", evidenceOn, storage]); // eslint-disable-line react-hooks/exhaustive-deps
   const notOnBoard = useMemo(() => people.filter((p) => p.id !== focusId && !relativeIds.includes(p.id)), [people, focusId, relativeIds]);
+  const memoryOfTree = () => { if (treeMemory.current.project !== project?.id) treeMemory.current = { project: project?.id, current: {} }; return treeMemory.current; };
+  const focusOnTimeline = (id) => { if (id !== focusId) { setFocusId(id); setRelativeIds((r) => r.filter((q) => q !== id)); } goTo("timeline"); };
   const useFactOf = (p, f, query) => openItem({ kind: f.kind, item: f.item, laneKey: "p:" + p.id, laneId: p.id, evidenceQuery: query });
   const ctxLanes = ctx.lanes.filter((l) => ctxOn[l.id]);
   // each lane's height: grows with its overlapping periods, or the height you dragged it to (settings.ctxLaneHeights)
@@ -670,21 +694,21 @@ export default function App() {
     const names = [f.partner1Id, f.partner2Id].map((id) => people.find((p) => p.id === id)).filter(Boolean).map(displayName).join(" and ");
     return { couple: { which: ref.which, names, isNew } };
   };
-  // from the family panel: edit or add the couple's marriage or divorce, then back to the panel
+  // from the person page, over which the form opens: any fact, to be edited whatever the mode; a new one; the couple's marriage or divorce
+  const editFactOf = (personId, { kind, item }) => setItemModal({ kind, mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item) });
+  const newFactOf = (personId) => setItemModal({ kind: "event", mode: "create", item: {}, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true });
   const openCoupleFact = (personId, familyId, which) => {
     const stored = coupleEvent(project, familyId, which, personId);
     const item = stored ?? { id: coupleFactId(familyId, which), familyId, type: which, label: "" };
-    setPersonPanelId(null); setPanelFocus(null);
-    setItemModal({ kind: "event", mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item, !stored), returnTo: personId });
+    setItemModal({ kind: "event", mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item, !stored) });
   };
-  // from the family panel: the adoption as an event of the child, named after who adopted them, then back to the panel
+  // from the person page: the adoption as an event of the child, named after who adopted them
   const addAdoption = (personId) => {
     const p = byId[personId]; if (!p) return;
     const by = parentLinks(p).filter((x) => x.adoptive).map((x) => byId[x.id]).filter(Boolean).map(displayName).join(" and ");
-    setPersonPanelId(null); setPanelFocus(null);
-    setItemModal({ kind: "event", mode: "create", item: { label: `Adopted by ${by}`, type: "adoption" }, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, returnTo: personId });
+    setItemModal({ kind: "event", mode: "create", item: { label: `Adopted by ${by}`, type: "adoption" }, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true });
   };
-  const closeItem = () => { if (itemModal?.returnTo) setPersonPanelId(itemModal.returnTo); if (itemModal?.returnToTree) setTreeOpen(true); setItemModal(null); };
+  const closeItem = () => { if (itemModal?.returnToTree) setTreeOpen(true); setItemModal(null); };
 
   // from Check the tree: a fact's editor (whatever the mode: it is opened to be corrected) or a family, then back to the list
   const openTreeFact = ({ personId, kind, itemId }) => {
@@ -694,8 +718,6 @@ export default function App() {
     setTreeOpen(false);
     setItemModal({ kind, mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item), returnToTree: true });
   };
-  const [panelToTree, setPanelToTree] = useState(false);   // the family panel was opened from the list: closing it goes back there
-  useEffect(() => { if (!personPanelId) setPanelToTree(false); }, [personPanelId]);
 
   /* open an existing item: read-only in view mode, editable in research mode */
   const openItem = (descriptor) => setItemModal({
@@ -843,7 +865,7 @@ export default function App() {
     const recheck = evidenceOn && summary.linked + summary.proposed > 0;
     updateProject((prev) => (prev === project ? after : deletePerson(prev, personId, { decidedBy: "user" }).project));
     takeAfter.current = true;
-    setPersonPanelId(null);
+    if (page === "person") goTo(cameFrom.page === "evidence" && !evidenceOn ? "timeline" : cameFrom.page);
     recheckFor.current = token;
     setUndoDelete({ token, name: summary.name, before, recheck: recheck ? "running" : null });
     if (recheck) recheckMatches(token, after);
@@ -907,6 +929,21 @@ export default function App() {
     ? async () => (await import("./conclusions/gedcomEvidence.js")).gedcomEvidence(await evidenceLibrary(), project)
     : null;
   const loadGedcomImage = async (image) => exportRecordImage({ library: await evidenceLibrary(), storage, image });
+  // Back up keeps everything, without a question; a bundle to share asks about portraits of living people (2026-12-22)
+  const [sharing, setSharing] = useState(null);   // what leaving them out would do, while the question is open
+  const askShare = async () => {
+    setExportMenuOpen(false);
+    if (!livingPortraits(project).length) { doExportZip(); return; }
+    try { setSharing(withoutLivingPortraits(project, await evidenceInBundle(project, storage))); }
+    catch (err) { console.error("Meridian: bundle export failed", err); flash("Bundle export failed — see console."); }
+  };
+  const doExportWithout = async ({ project: less }) => {
+    setSharing(null);
+    try {
+      downloadBlob(await exportProjectZip(less, storage), `${safeProjectName}.shared.meridian.zip`);
+      flash("Exported Meridian bundle (.zip) — without the portraits of living people. It is not a backup");
+    } catch (err) { console.error("Meridian: bundle export failed", err); flash("Bundle export failed — see console."); }
+  };
   const doExportZip = async () => {
     try {
       const at = new Date().toISOString();   // what changes while it is written is not in it
@@ -996,8 +1033,8 @@ export default function App() {
   const relColor = (i) => C.rel[i % C.rel.length];
 
   const nameButton = (p, style) => (
-    <button onClick={() => { setPanelFocus(null); setPersonPanelId(p.id); }} aria-label={`Family of ${displayName(p)}`}
-      title={`Family: parents, spouses, children${personRecords[p.id]?.count ? ` · ${personRecords[p.id].count} record${personRecords[p.id].count === 1 ? "" : "s"} linked${personRecords[p.id].undated ? ` (${personRecords[p.id].undated} undated)` : ""}` : ""}`}
+    <button onClick={() => openPersonPage(p.id)} aria-label={`Page of ${displayName(p)}`}
+      title={`Their page: facts, family, records${personRecords[p.id]?.count ? ` · ${personRecords[p.id].count} record${personRecords[p.id].count === 1 ? "" : "s"} linked${personRecords[p.id].undated ? ` (${personRecords[p.id].undated} undated)` : ""}` : ""}`}
       style={{ ...style, background: "none", border: "none", padding: 0, cursor: "pointer", textAlign: "left" }}>{displayName(p)}</button>
   );
 
@@ -1098,7 +1135,7 @@ export default function App() {
               <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, zIndex: 20, minWidth: 230,
                 background: C.paperHi, border: `1px solid ${C.ink}`, borderRadius: 4, boxShadow: "0 6px 18px rgba(0,0,0,.18)",
                 display: "flex", flexDirection: "column", padding: 4, gap: 2 }}>
-                <button onClick={doExportZip} style={{ ...btnStyle(false), border: "none", textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1, padding: "6px 8px" }}>
+                <button onClick={askShare} style={{ ...btnStyle(false), border: "none", textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1, padding: "6px 8px" }}>
                   <span style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>Meridian project (.zip)</span>
                   <span style={{ font: "400 10.5px Archivo, sans-serif", color: C.inkSoft }}>Everything, incl. media and living people in full</span>
                 </button>
@@ -1155,8 +1192,24 @@ export default function App() {
       {/* ------- board ------- */}
       {page === "tree" && (
         <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
-          <TreePage key={project?.id} people={people} focusId={focusId} busy={!!personPanelId || !!itemModal} onOpenFamily={(id) => { setPanelFocus(null); setPersonPanelId(id); }}
-            onFocus={(id) => { if (id !== focusId) { setFocusId(id); setRelativeIds((r) => r.filter((q) => q !== id)); } goTo("timeline"); }} onClose={() => goTo("timeline")} />
+          <TreePage key={project?.id} people={people} focusId={focusId} busy={!!itemModal} onOpenPerson={(id) => openPersonPage(id)} sources={sources} storage={storage} memory={memoryOfTree()}
+            onFocus={focusOnTimeline} onClose={() => goTo("timeline")} />
+        </Suspense>
+      )}
+      {page === "person" && project && (
+        <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
+          <PersonPage key={`${project.id}:${pagePersonId}`} project={project} personId={pagePersonId} storage={storage} library={pageLibrary} focus={pageFocus} research={research}
+            onChange={(fn) => updateProject((prev) => fn(prev))} onOpenPerson={(id) => openPersonPage(id)} onDelete={removePerson}
+            onClose={leavePersonPage} backTo={cameFrom.check ? "Check the tree" : { tree: "the tree", evidence: evidenceOn ? "Evidence" : "the timeline" }[cameFrom.page] ?? "the timeline"}
+            focusId={focusId} onFocus={focusOnTimeline}
+            onShowTree={(id) => { memoryOfTree().current.find = id; goTo("tree"); }}
+            records={!evidenceOn ? undefined : !pageRecords.ready && !pageRecords[pagePersonId] ? null : pageRecords[pagePersonId] ?? { list: [], waitingList: [], undated: 0 }}
+            onEditFact={(f) => editFactOf(pagePersonId, f)} onNewFact={() => newFactOf(pagePersonId)}
+            onOpenPage={evidenceOn ? (open) => { setEvidenceOpen(open); goTo("evidence"); } : null}
+            onUseFact={(f, query) => useFactOf(pagePerson, f, query)}
+            onDetach={(uf) => detachUsedFact(pagePerson, uf)} onUndoDetach={(uf) => undoUsedFact(pagePerson, uf)}
+            onAddFact={(entry) => addFactFromRecord(pagePerson, entry)} onAddRelative={(entry, o) => addRelativeFromRecord(pagePerson, entry, o)} onLinkSame={(entry, n, to) => linkSameFromRecord(n, to)}
+            onEditCouple={(familyId, which) => openCoupleFact(pagePersonId, familyId, which)} onAddAdoption={addAdoption} />
         </Suspense>
       )}
       {onTimeline && <>
@@ -1374,8 +1427,8 @@ export default function App() {
                 onClick={() => { const key = recordsModal.item.chip; setRecordsModal(null); setPlaceRecordsKey(key); }}>Show all records here…</button>
             )}
             {recordsModal.person && (
-              <button style={btnStyle(false)} title="Every record of this person, by date, in their family panel"
-                onClick={() => { const p = recordsModal.person; setRecordsModal(null); setPanelFocus("records"); setPersonPanelId(p.id); }}>Show all records…</button>
+              <button style={btnStyle(false)} title="Every record of this person, by date, on their page"
+                onClick={() => { const p = recordsModal.person; setRecordsModal(null); openPersonPage(p.id, { focus: "records" }); }}>Show all records…</button>
             )}
             <button style={btnStyle(false)} onClick={() => setRecordsModal(null)}>Close</button>
           </div>
@@ -1383,6 +1436,7 @@ export default function App() {
       )}
 
       {/* item modal — create / edit / view */}
+      {sharing && <ShareBundle plan={sharing} onInclude={() => { setSharing(null); doExportZip(); }} onLeaveOut={() => doExportWithout(sharing)} onClose={() => setSharing(null)} />}
       {gedcomOpen && (
         <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0}
           onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage}
@@ -1471,7 +1525,7 @@ export default function App() {
               const { person } = createPerson(project, { name: newPersonName });
               updateProject((prev) => ({ ...prev, people: [...(prev.people ?? []), person] }));
               setRelativeIds((r) => [...r, person.id]);
-              setPersonPanelId(person.id);
+              openPersonPage(person.id);
               setNewPersonName(""); setAddRelOpen(false);
             }}>Add new person</button>
           </div>
@@ -1494,7 +1548,7 @@ export default function App() {
         return (
           <PlaceRecords key={chip.key} label={chip.label} data={ctx.placeRecords(chip)} onClose={() => setPlaceRecordsKey(null)}
             personOf={(personaId) => personOfPersona.get(personaId) ?? null}
-            onOpenPerson={(id) => { setPlaceRecordsKey(null); setPanelFocus("records"); setPersonPanelId(id); }}
+            onOpenPerson={(id) => { setPlaceRecordsKey(null); openPersonPage(id, { focus: "records" }); }}
             onOpenPage={(open) => { setPlaceRecordsKey(null); setEvidenceOpen(open); goTo("evidence"); }}
             onReviewPlaces={chip.unlinked ? () => { setPlaceRecordsKey(null); reviewPlaces(chip); } : null} />
         );
@@ -1502,23 +1556,9 @@ export default function App() {
 
       {treeOpen && project && (
         <TreeCheck open={tree.open} aside={tree.aside} nameOf={(id) => displayName(people.find((p) => p.id === id)) || "Unnamed"} onClose={() => setTreeOpen(false)}
-          onOpenFact={openTreeFact} onOpenFamily={(id) => { setTreeOpen(false); setPanelToTree(true); setPanelFocus(null); setPersonPanelId(id); }}
+          onOpenFact={openTreeFact} onOpenFamily={(id) => { setTreeOpen(false); openPersonPage(id, { check: true }); }}
           onAdopted={(id, parent) => updateProject((prev) => setAdoptive(prev, id, parent, true))}
           onRight={(id, right) => updateProject((prev) => setTreeChecked(prev, id, right))} />
-      )}
-
-      {/* family panel */}
-      {personPanelId && project && (
-        <PersonPanel key={personPanelId} project={project} personId={personPanelId} onClose={() => { setPersonPanelId(null); setPanelFocus(null); if (panelToTree) setTreeOpen(true); }}
-          focus={panelFocus}
-          onOpenPerson={(id) => { setPanelFocus(null); setPersonPanelId(id); }} onChange={(fn) => updateProject((prev) => fn(prev))} onDelete={removePerson}
-          records={!evidenceOn ? undefined : !panelRecords.ready && !panelRecords[personPanelId] ? null : panelRecords[personPanelId] ?? { list: [], waitingList: [], undated: 0 }} research={research}
-          onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
-          onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }}
-          onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)}
-          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)} onEditCouple={(familyId, which) => openCoupleFact(personPanelId, familyId, which)} onAddAdoption={addAdoption}
-          onAddRelative={(entry, o) => addRelativeFromRecord(panelPerson, entry, o)}
-          onLinkSame={(entry, n, to) => linkSameFromRecord(n, to)} />
       )}
 
       {/* project manager */}
@@ -1544,7 +1584,7 @@ export default function App() {
           storage={storage}
           onAdd={addSource}
           onDelete={(id) => updateProject((prev) => removeSource(prev, id))}
-          citedCount={(id) => citedBy(project, id)}
+          citedCount={(id) => citedBy(project, id)} portraitsOf={(id) => portraitsFrom(project, id).map((p) => displayName(p) || "Unnamed")}
           onUpdate={updateSource}
           onClose={() => setSourcesOpen(false)}
         />
