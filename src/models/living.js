@@ -5,7 +5,7 @@
  * "Living" in a file can be corrected, a published detail cannot be taken back. Pure.
  */
 import { qualifiedYears } from "./factDate.js";
-import { isAdoptive } from "./families.js";
+import { parentLinks } from "./families.js";
 
 export const LIVING_YEARS = 100;
 const PARENT_AGE = 12;   // the youngest a parent can be, so a child's birth bounds the parent's
@@ -23,7 +23,7 @@ const lastYear = (fact) => (fact?.year == null ? null : qualifiedYears(fact)?.[1
  */
 export function livingStatuses(people, { year = new Date().getFullYear() } = {}) {
   const kids = new Map();
-  for (const c of people ?? []) for (const par of [c.fatherId, c.motherId]) if (par) { if (!kids.has(par)) kids.set(par, []); kids.get(par).push(c); }
+  for (const c of people ?? []) for (const { id, adoptive } of parentLinks(c)) { if (!kids.has(id)) kids.set(id, []); kids.get(id).push({ c, adoptive }); }
   const memo = new Map();
   const min = (a, b) => (a == null ? b : b == null ? a : Math.min(a, b));
   // the latest year of birth, with what says so; `open` guards against a loop in the tree
@@ -37,7 +37,7 @@ export function livingStatuses(people, { year = new Date().getFullYear() } = {})
     for (const e of p.events ?? []) own = min(own, lastYear(e));
     for (const r of p.periods ?? []) own = min(own, r.start ?? null);
     take(own, "dates");
-    for (const c of kids.get(p.id) ?? []) { const y = bornBy(c, open).year; const role = c.fatherId === p.id ? "father" : "mother"; take(y == null ? null : isAdoptive(c, role) ? y : y - PARENT_AGE, "relatives"); }
+    for (const { c, adoptive } of kids.get(p.id) ?? []) { const y = bornBy(c, open).year; take(y == null ? null : adoptive ? y : y - PARENT_AGE, "relatives"); }
     open.delete(p.id);
     if (out.year == null) out = { year: null, why: "unknown" };
     memo.set(p.id, out);

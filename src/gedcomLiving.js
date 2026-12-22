@@ -35,7 +35,8 @@ export function withholdLiving({ people, families = [], evidence = null }, livin
 
   const outPeople = [];
   for (const p of people) {
-    const links = { fatherId: to(p.fatherId), motherId: to(p.motherId), spouseIds: (p.spouseIds ?? []).map(to).filter(Boolean) };
+    const two = p.adoptiveParents && { ...p.adoptiveParents, fatherId: to(p.adoptiveParents.fatherId), motherId: to(p.adoptiveParents.motherId) };
+    const links = { fatherId: to(p.fatherId), motherId: to(p.motherId), spouseIds: (p.spouseIds ?? []).map(to).filter(Boolean), ...(two ? { adoptiveParents: two } : {}) };
     if (living.has(p.id)) {
       if (mode === "living") outPeople.push({ id: alias.get(p.id), name: "Living", withheld: true, sex: "U", birth: {}, death: {}, events: [], periods: [], groups: [], media: [], ...links });
       continue;

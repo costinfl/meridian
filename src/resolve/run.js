@@ -15,7 +15,7 @@ export const RESOLVE_VERSION = "1";
 /** A small stable hash of what matching knows about a person (FNV-1a), to find persons changed since the last run. */
 export function personPrint(person, acceptedPersonaIds = []) {
   const s = JSON.stringify([person.name, person.displayNameChoice?.name ?? null, person.sex, person.birth?.year ?? null, person.birth?.place ?? "", person.death?.year ?? null, person.death?.place ?? "",
-    person.fatherId ?? null, person.motherId ?? null, [...(person.spouseIds ?? [])].sort(), [...acceptedPersonaIds].sort(), ...(person.adoptedBy ? [person.adoptedBy] : [])]);
+    person.fatherId ?? null, person.motherId ?? null, [...(person.spouseIds ?? [])].sort(), [...acceptedPersonaIds].sort(), ...(person.adoptedBy ? [person.adoptedBy] : []), ...(person.adoptiveParents ? [person.adoptiveParents] : [])]);
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
   return h.toString(36);

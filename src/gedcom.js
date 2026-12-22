@@ -1,6 +1,6 @@
 import { createEvent, createPeriod, createGroup, createSource, citationsOf } from "./models/project.js";
 import { isWeakFact } from "./conclusions/weakCitations.js";
-import { createFamily, derivePeopleFromFamilies, COUPLE_FACTS, coupleFactId, coupleFactOf } from "./models/families.js";
+import { adoptedByIn, createFamily, derivePeopleFromFamilies, COUPLE_FACTS, coupleFactId, coupleFactOf } from "./models/families.js";
 import { joinOffer } from "./models/coupleFacts.js";
 import { factDateOf, checkFactDate, factDateFields, rangeEnd, rangeEndFields, formatRange, qualifierOf } from "./models/factDate.js";
 import { likelyCalendar } from "./evidence/domain/calendar.js";
@@ -137,13 +137,13 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
 
   const famKey = (f, m) => `${f || ""}|${m || ""}`;
   const fams = new Map();
-  people.forEach((p) => {
-    if (p.fatherId || p.motherId) {
-      const k = famKey(p.fatherId, p.motherId);
-      if (!fams.has(k)) fams.set(k, { husb: p.fatherId, wife: p.motherId, chil: [] });
-      fams.get(k).chil.push(p.id);
-    }
-  });
+  // a child's sets of parents: by birth, and the adoptive ones when both are known
+  const parentSets = (p) => [p, adoptedByIn(p.adoptiveParents) ? p.adoptiveParents : null].filter((x) => x && (x.fatherId || x.motherId));
+  people.forEach((p) => parentSets(p).forEach((x) => {
+    const k = famKey(x.fatherId, x.motherId);
+    if (!fams.has(k)) fams.set(k, { husb: x.fatherId, wife: x.motherId, chil: [] });
+    if (!fams.get(k).chil.includes(p.id)) fams.get(k).chil.push(p.id);
+  }));
   people.forEach((p) => (p.spouseIds || []).forEach((s) => {
     const a = p.sex === "F" ? s : p.id, b = p.sex === "F" ? p.id : s;
     const k = famKey(a, b);
@@ -285,13 +285,16 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       citeRecord(2, r.citation);
     }
 
-    const k = famKey(p.fatherId, p.motherId);
-    if ((p.fatherId || p.motherId) && famIds.has(k)) {
+    const sets = parentSets(p);
+    for (const set of sets) {
+      const k = famKey(set.fatherId, set.motherId);
+      if (!famIds.has(k)) continue;
       // adopted by every parent in the family: PEDI; by one of them: the ADOP event, which can say which
-      const by = p.adoptedBy, all = by && (by === "both" || !p.fatherId || !p.motherId);
+      const by = adoptedByIn(set), all = by && (by === "both" || !set.fatherId || !set.motherId);
       if (by && !all) L.push(v7 ? "1 ADOP Y" : "1 ADOP", `2 FAMC @${famIds.get(k)}@`, `3 ADOP ${by === "father" ? "HUSB" : "WIFE"}`);
       L.push(`1 FAMC @${famIds.get(k)}@`);
       if (all) L.push(`2 PEDI ${v7 ? "ADOPTED" : "adopted"}`);
+      else if (!by && sets.length > 1) L.push(`2 PEDI ${v7 ? "BIRTH" : "birth"}`);   // said only beside an adoption
     }
     fams.forEach((f, kk) => { if (f.husb === p.id || f.wife === p.id) L.push(`1 FAMS @${famIds.get(kk)}@`); });
   });
@@ -438,7 +441,7 @@ export function parseGedcom(text) {
   const ref = (v) => { const m = String(v ?? "").trim().match(/^@([^@]+)@$/); return m && m[1] !== "VOID" ? m[1] : null; };
   const records = (tag) => root.filter((n) => n.tag === tag);
   const byXref = new Map(root.filter((n) => n.xref).map((n) => [n.xref, n]));
-  const skipped = { tags: {}, records: {}, undated: 0, media: 0 };
+  const skipped = { tags: {}, records: {}, undated: 0, media: 0, parents: 0 };
 
   // notes: a pointer to a NOTE (5.5.1) or SNOTE (7.0) record gives that record's text
   const noteText = (n) => {
@@ -636,6 +639,10 @@ export function parseGedcom(text) {
     for (const o of fam.children.filter((c) => c.tag === "OBJE")) ownMediaOf(o, couple ? `Family of ${couple}` : "Family");
     families.push(createFamily({ partner1Id, partner2Id, children, marriage, divorce, rationale: "Imported from GEDCOM" }));
   }
+  // a child in several families: one by birth and one adoptive can be kept (mergeGedcomImport); the others are counted
+  const listed = new Map();
+  for (const f of families) for (const c of f.children) { const k = `${c.personId}|${c.adoptedBy ? "a" : "b"}`; listed.set(k, (listed.get(k) ?? 0) + 1); }
+  skipped.parents = new Set([...listed].filter(([, n]) => n > 1).map(([k]) => k.slice(0, -2))).size;
   // the legacy fields, consistent with the families (normalizeProject derives them again from families)
   const byId = new Map(keep.map((p) => [p.id, p]));
   for (const f of families) {
@@ -736,13 +743,16 @@ export function mergeGedcomImport(project, { people: imp = [], families: impFams
   let families = [...(project.families ?? [])];
   let addedFamilies = 0, updatedFamilies = 0;
   const same = (f, g) => (f.partner1Id ?? null) === (g.partner1Id ?? null) && (f.partner2Id ?? null) === (g.partner2Id ?? null);
+  // a child keeps the parents they have: one family by birth and one adoptive (marked in the file), never two of a kind
+  const unplaced = (into = null) => {
+    const placed = new Set(families.flatMap((f) => f.children.map((c) => `${c.personId}|${!!c.adoptedBy}`)));
+    return (c) => !placed.has(`${c.personId}|${!!c.adoptedBy}`) && !into?.children.some((x) => x.personId === c.personId);
+  };
   for (const g of impFams) {
     // a couple matches an existing family; a single parent only matches when they share a child
     const i = families.findIndex((f) => same(f, g) && ((g.partner1Id && g.partner2Id) || f.children.some((c) => g.children.some((d) => d.personId === c.personId))));
     if (i < 0) {
-      // a child already placed in another family keeps those parents (never two sets)
-      const placed = new Set(families.flatMap((f) => f.children.map((c) => c.personId)));
-      const children = g.children.filter((c) => !placed.has(c.personId));
+      const children = g.children.filter(unplaced());
       if (!children.length && !(g.partner1Id && g.partner2Id)) continue;
       families.push({ ...g, children: children.map((c, k) => ({ ...c, order: k })) });
       addedFamilies++;
@@ -752,8 +762,7 @@ export function mergeGedcomImport(project, { people: imp = [], families: impFams
     // the file's marriage or divorce, when the couple has none here (nor separate events waiting to be joined)
     const adds = COUPLE_FACTS.filter((w) => coupleFactOf(g, w) && !coupleFactOf(f, w) && !joinOffer({ ...project, families }, f.id, w));
     if (adds.length) f = families[i] = { ...f, ...Object.fromEntries(adds.map((w) => [w, g[w]])) };
-    const placed = new Set(families.flatMap((x) => x.children.map((c) => c.personId)));
-    const extra = g.children.filter((c) => !placed.has(c.personId));
+    const extra = g.children.filter(unplaced(f));
     if (extra.length) {
       families[i] = { ...f, children: [...f.children, ...extra.map((c, k) => ({ ...c, order: f.children.length + k }))] };
     }

@@ -12,7 +12,7 @@ import { createPersonFromPersonas } from "./matching.js";
 import { addConclusionEvidence, addRelationship } from "./conclusions.js";
 import { displayName } from "../models/project.js";
 import { setParent, addSpouse, wouldLoop } from "../models/personEdit.js";
-import { setParents, removePartners } from "../models/families.js";
+import { parentLinks, parentSetsOf, parentSlots, restoreParentSets, removePartners, derivePeopleFromFamilies } from "../models/families.js";
 
 const STATED = ["childOf", "parentOf", "spouseOf", "godparentOf"];
 const BIRTH_KINDS = ["baptism", "birth"];
@@ -79,6 +79,13 @@ export function relationIn(idx, record, me, other) {
 const slotFor = (persona, sex) => (persona.role === "mother" ? "mother" : persona.role === "father" ? "father" : sex === "F" ? "mother" : "father");
 const WORD = { parent: (slot) => slot, child: () => "child", godparent: () => "godparent", godchild: () => "godchild",
   spouse: (_, sex) => (sex === "F" ? "wife" : sex === "M" ? "husband" : "spouse") };
+/**
+ * Which of a child's parents a record speaks of: a birth or baptism the parents by birth, an adoption the adoptive
+ * ones; another record (a marriage, a death) does not say, so there any parent in the place counts.
+ */
+const kindOfParent = (record) => (record?.kind === "adoption" ? "adoptive" : BIRTH_KINDS.includes(record?.kind) ? "birth" : null);
+const isParentIn = (child, slot, id) => parentLinks(child).some((x) => x.id === id && x.role === slot);
+const holderOf = (child, slot, kind) => { const s = parentSlots(child); return kind ? s[kind][slot] : s.birth[slot] ?? s.adoptive[slot]; };
 const isGodpair = (r, godparentId, godchildId) => r.type === "godparent" && r.status !== "rejected"
   && ((r.personAId === godparentId && r.personBId === godchildId) || (r.personAId === godchildId && r.personBId === godparentId));
 
@@ -136,12 +143,13 @@ export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
       seen.add(key);
       // the slot a parent takes: the record person's role, else the sex
       const slot = rel.relation === "parent" ? slotFor(other, sex) : rel.relation === "child" ? slotFor(my, me.sex) : null;
-      const word = WORD[rel.relation](slot, sex);
+      const kind = kindOfParent(record), adoptive = kind === "adoptive" && ["parent", "child"].includes(rel.relation);
+      const word = `${adoptive ? (rel.relation === "parent" ? "adoptive " : "adopted ") : ""}${WORD[rel.relation](slot, sex)}`;
       // already on the timeline? a different parent in the slot? (shown, not changed)
       if (them) {
         let has = false, held = null;
-        if (rel.relation === "parent") { const cur = me[`${slot}Id`]; has = cur === them.id; if (cur && !has) held = { who: me, current: people.get(cur) }; }
-        else if (rel.relation === "child") { const cur = them[`${slot}Id`]; has = cur === personId; if (cur && !has) held = { who: them, current: people.get(cur) }; }
+        if (rel.relation === "parent") { const cur = holderOf(me, slot, kind); has = isParentIn(me, slot, them.id); if (cur && !has) held = { who: me, current: people.get(cur) }; }
+        else if (rel.relation === "child") { const cur = holderOf(them, slot, kind); has = isParentIn(them, slot, personId); if (cur && !has) held = { who: them, current: people.get(cur) }; }
         else if (rel.relation === "spouse") has = (me.spouseIds ?? []).includes(them.id);
         else has = (project.relationships ?? []).some((r) => (rel.relation === "godparent" ? isGodpair(r, them.id, personId) : isGodpair(r, personId, them.id)));
         if (has) { out.present.push(`${word} ${name}`); continue; }
@@ -159,15 +167,15 @@ export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
           sameAs: spouses.map((sp) => ({ personId: sp.id, name: displayName(sp) })),
           text: `The record names ${name} as ${word}; the timeline has ${spouses.map(displayName).join(", ")}.` });
         continue;
-      } else if (rel.relation === "parent" && me[`${slot}Id`]) {
-        const current = people.get(me[`${slot}Id`]);
+      } else if (rel.relation === "parent" && holderOf(me, slot, kind)) {
+        const current = people.get(holderOf(me, slot, kind));
         out.notes.push({ key, kind: "conflict", text: `The record names ${name} as ${slot}; the timeline has ${current ? displayName(current) : "someone else"}.` });
         continue;
       }
       const a = rel.assertion;
       const needsConfirm = a?.status === "proposed";
       out.offers.push({
-        key, relation: rel.relation, slot, word, otherPersonaId: other.id, otherName: name, otherPersonId: them?.id ?? null,
+        key, relation: rel.relation, slot, word, ...(adoptive ? { adoptive } : {}), otherPersonaId: other.id, otherName: name, otherPersonId: them?.id ?? null,
         newPerson: draft, assertionIds: a ? [a.id] : [], needsConfirm,
         label: `${needsConfirm ? "Confirm and add" : "Add"} ${name} as ${word}${draft ? " (new person)" : ""}`,
       });
@@ -198,11 +206,12 @@ export function applyRecordRelative(project, { personId, recordId, offer, decide
   if (offer.relation === "parent" || offer.relation === "child") {
     const childId = offer.relation === "parent" ? personId : otherId, parentId = offer.relation === "parent" ? otherId : personId;
     const child = next.people.find((p) => p.id === childId);
-    if (child[`${offer.slot}Id`] && child[`${offer.slot}Id`] !== parentId) throw new Error(`${displayName(child)} already has a ${offer.slot} on the timeline`);
+    const held = parentSlots(child)[offer.adoptive ? "adoptive" : "birth"][offer.slot];
+    if (held && held !== parentId) throw new Error(`${displayName(child)} already has a ${offer.slot} on the timeline`);
     if (wouldLoop(next, childId, parentId)) throw new Error("That would make a person their own ancestor");
-    done.childId = childId; done.before = { fatherId: child.fatherId ?? null, motherId: child.motherId ?? null };
-    next = setParent(next, childId, offer.slot, parentId);
-    const fam = (next.families ?? []).find((f) => f.children.some((c) => c.personId === childId));
+    done.childId = childId; done.before = parentSetsOf(next, childId);
+    next = setParent(next, childId, offer.slot, parentId, { adoptive: !!offer.adoptive });
+    const fam = (next.families ?? []).find((f) => [f.partner1Id, f.partner2Id].includes(parentId) && f.children.some((c) => c.personId === childId));
     if (fam) { next = { ...next, families: next.families.map((f) => (f.id === fam.id ? { ...f, fromRecordId: f.fromRecordId ?? recordId } : f)) }; conclusion = { kind: "family", id: fam.id }; }
   } else if (offer.relation === "spouse") {
     done.spouseAdded = !(next.people.find((p) => p.id === personId)?.spouseIds ?? []).includes(otherId);
@@ -227,7 +236,7 @@ export function applyRecordRelative(project, { personId, recordId, offer, decide
 /** Pure: Undo of an added relative: exactly what was added goes (the parent slot as it was, the couple, the godparent tie, the evidence entry, the person made from the record and their link); other changes since are kept. */
 export function undoRecordRelative(project, done) {
   let next = project;
-  if (done.childId && done.before) next = setParents(next, done.childId, done.before);
+  if (done.childId && done.before) next = restoreParentSets(next, done.childId, done.before);
   if (done.spouseAdded) next = removePartners(next, done.personId, done.otherPersonId);
   if (done.relationshipId) next = { ...next, relationships: (next.relationships ?? []).filter((r) => r.id !== done.relationshipId) };
   if (done.evidenceId) next = { ...next, conclusionEvidence: (next.conclusionEvidence ?? []).filter((e) => e.id !== done.evidenceId) };
@@ -235,8 +244,7 @@ export function undoRecordRelative(project, done) {
     const gone = done.otherPersonId;
     const families = (next.families ?? []).map((f) => ({ ...f, partner1Id: f.partner1Id === gone ? null : f.partner1Id, partner2Id: f.partner2Id === gone ? null : f.partner2Id,
       children: f.children.filter((c) => c.personId !== gone) })).filter((f) => f.children.length || (f.partner1Id && f.partner2Id));
-    next = { ...next, families, people: (next.people ?? []).filter((p) => p.id !== gone).map((p) => ({ ...p,
-      fatherId: p.fatherId === gone ? null : p.fatherId, motherId: p.motherId === gone ? null : p.motherId, spouseIds: (p.spouseIds ?? []).filter((s) => s !== gone) })),
+    next = { ...next, families, people: derivePeopleFromFamilies((next.people ?? []).filter((p) => p.id !== gone), families),
       personaLinks: (next.personaLinks ?? []).filter((l) => l.personId !== gone),
       relationships: (next.relationships ?? []).filter((r) => r.personAId !== gone && r.personBId !== gone) };
   }

@@ -225,7 +225,7 @@ export function compareRelatives(p, q, ctx = {}) {
   for (const a of ra) {
     const options = rb.filter((b) => MATCHING_RELATION[a.relation]?.includes(b.relation));
     if (!options.length) continue;
-    let best = null;
+    let best = null, byBirth = null;   // byBirth: the best among the relatives who are not adoptive parents
     for (const b of options) {
       let v;
       let linked = false, dated = false;
@@ -243,10 +243,13 @@ export function compareRelatives(p, q, ctx = {}) {
           else if (gap > 5) v *= 0.3;
         }
       }
-      if (v != null && (!best || v > best.value)) best = { relation: a.relation, a: [...a.given, ...a.surnames].join(" "), b: [...b.given, ...b.surnames].join(" "), value: Math.round(v * 1000) / 1000, linked, dated };
+      if (v == null) continue;
+      const m = { relation: a.relation, a: [...a.given, ...a.surnames].join(" "), b: [...b.given, ...b.surnames].join(" "), value: Math.round(v * 1000) / 1000, linked, dated };
+      if (!best || v > best.value) best = m;
+      if (!a.adoptive && !b.adoptive && (!byBirth || v > byBirth.value)) byBirth = m;
     }
     // a record of the birth names the parents by birth: an adoptive parent can agree with a record, never speak against it
-    if (best && best.value < 0.9 && (a.adoptive || options.some((b) => b.adoptive))) continue;
+    if (best && best.value < 0.9) best = byBirth;
     if (best) matches.push(best);
   }
   if (!matches.length) return { value: null, matches };

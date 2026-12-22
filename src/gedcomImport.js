@@ -75,6 +75,7 @@ export function leftOutLine(skipped) {
   if (nTags) parts.push(`${plural(nTags, "tag")} not read (${tags.slice(0, 5).map(([t, n]) => (n > 1 ? `${t} ×${n}` : t)).join(", ")}${tags.length > 5 ? "…" : ""})`);
   for (const [t, n] of Object.entries(skipped.records ?? {}).sort((a, b) => b[1] - a[1])) parts.push(`${plural(n, `${t} record`)}`);
   if (skipped.undated) parts.push(`${plural(skipped.undated, "event")} without a date`);
+  if (skipped.parents) parts.push(`more parents for ${plural(skipped.parents, "child", "children")} (one family by birth and one marked adoptive are kept)`);
   if (skipped.media) parts.push(`${plural(skipped.media, "media file")} (not images Meridian reads, or the evidence layer is off)`);
   if (skipped.missingMedia) parts.push(`${plural(skipped.missingMedia, "picture")} named in the file but not in it`);
   return parts.length ? `Left out: ${parts.join(", ")}.` : "";

@@ -3,7 +3,7 @@
  * Families stay the source of truth (setParents / addPartners / removePartners in families.js); the legacy fields on
  * people are derived from them. Pure functions on the project object.
  */
-import { setParents, addPartners, removePartners, derivePeopleFromFamilies } from "./families.js";
+import { parentLinks, parentSlots, setParentSlots, addPartners, removePartners, derivePeopleFromFamilies } from "./families.js";
 
 const byIdOf = (project) => Object.fromEntries((project.people ?? []).map((p) => [p.id, p]));
 
@@ -34,8 +34,7 @@ export function wouldLoop(project, personId, newParentId) {
     if (seen.has(id)) continue;
     seen.add(id);
     const p = byId[id];
-    for (const par of [p?.fatherId, p?.motherId]) {
-      if (!par) continue;
+    for (const { id: par } of parentLinks(p)) {
       if (par === personId) return true;
       stack.push(par);
     }
@@ -43,14 +42,19 @@ export function wouldLoop(project, personId, newParentId) {
   return false;
 }
 
-/** Set one parent (role "father" or "mother"), keeping the other. Null clears it. Throws on a loop. */
-export function setParent(project, childId, role, parentId) {
+/**
+ * Set one parent (role "father" or "mother"), keeping the others. Null clears it. Throws on a loop. `adoptive` says
+ * which place: the adoptive parent, or (as without it) the one by birth; clearing without it clears the parent shown first.
+ */
+export function setParent(project, childId, role, parentId, { adoptive } = {}) {
   const child = byIdOf(project)[childId];
   if (!child) throw new Error(`No person ${childId}`);
   if (wouldLoop(project, childId, parentId)) throw new Error("That would make a person their own ancestor");
-  const fatherId = role === "father" ? parentId || null : child.fatherId ?? null;
-  const motherId = role === "mother" ? parentId || null : child.motherId ?? null;
-  return setParents(project, childId, { fatherId, motherId });
+  const slots = parentSlots(child);
+  const kind = (adoptive ?? (!parentId && !slots.birth[role])) ? "adoptive" : "birth", other = kind === "birth" ? "adoptive" : "birth";
+  slots[kind][role] = parentId || null;
+  if (parentId && slots[other][role] === parentId) slots[other][role] = null;   // the same person: moved
+  return setParentSlots(project, childId, slots);
 }
 
 export function addSpouse(project, personId, spouseId) {
@@ -79,6 +83,7 @@ export function familyOf(project, personId) {
     father: byId[p.fatherId] ?? null,
     mother: byId[p.motherId] ?? null,
     spouses: (p.spouseIds ?? []).map((id) => byId[id]).filter(Boolean),
-    children: (project.people ?? []).filter((c) => c.fatherId === personId || c.motherId === personId),
+    parents: Object.fromEntries(Object.entries(parentSlots(p)).map(([kind, s]) => [kind, { father: byId[s.father] ?? null, mother: byId[s.mother] ?? null }])),
+    children: (project.people ?? []).filter((c) => parentLinks(c).some((x) => x.id === personId)),
   };
 }

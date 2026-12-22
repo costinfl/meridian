@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { parentLinks } from "../graph/kinship.js";
 import { personRecordsFor } from "../conclusions/personRecords.js";
 
 // Records on the person lanes (reviewer's choices, 2026-12-16): read from the evidence library, which is loaded only
@@ -13,7 +14,7 @@ export function usePersonRecords({ project, people, storage, enabled = false, re
   const ids = people.filter(Boolean).map((p) => p.id);
   const links = project?.personaLinks;
   // what "used" depends on: the facts' assertion ids of the people on the board
-  const factsKey = JSON.stringify(people.filter(Boolean).map((p) => [p.id, p.birth?.assertionIds, p.death?.assertionIds, p.spouseIds,
+  const factsKey = JSON.stringify(people.filter(Boolean).map((p) => [p.id, p.birth?.assertionIds, p.death?.assertionIds, p.spouseIds, parentLinks(p),
     ...[...(p.events ?? []), ...(p.periods ?? []), ...(p.groups ?? [])].map((f) => [f.label, f.assertionIds])]));
   useEffect(() => {
     if (!enabled || !storage?.dbGet || !(links ?? []).length || !ids.length) { setOut((o) => (o.ready && !Object.keys(o).length ? o : withReady(EMPTY, true))); return undefined; }
