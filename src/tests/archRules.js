@@ -14,6 +14,7 @@ export const ALLOWED = {
   search: ["evidence"],
   graph: ["evidence"],
   resolve: ["evidence", "graph"],
+  tree: ["graph", "models"],   // the 3D family tree: read-only
   context: ["evidence", "models"],
   gazetteer: ["evidence", "context"],
   storage: [],

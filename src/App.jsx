@@ -40,6 +40,8 @@ import { kinshipLabel } from "./graph/kinship.js";
 
 // Evidence UI is code-split: nothing is downloaded unless the flag is on and the panel is opened.
 const EvidencePage = lazy(() => import("./components/evidence/EvidencePage.jsx"));
+const TreePage = lazy(() => import("./components/TreePage.jsx"));   // with the 3D library, only when opened
+const pageOfHash = () => (typeof window === "undefined" ? "timeline" : { "#evidence": "evidence", "#tree": "tree" }[window.location.hash] ?? "timeline");
 
 /* Stop a click on an interactive timeline item from starting a board pan/drag. */
 const stopPD = (e) => e.stopPropagation();
@@ -450,20 +452,21 @@ export default function App() {
   const takeAfter = useRef(false);    // the next project rendered is the one the deletion (or its recheck) made
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
   const [sourcesOpen, setSourcesOpen] = useState(false);
-  // the Evidence page is its own page beside the timeline, mirrored in the URL hash (#evidence) so reload and Back work
-  const [page, setPage] = useState(() => (typeof window !== "undefined" && window.location.hash === "#evidence" ? "evidence" : "timeline"));
+  // the Evidence and Tree pages are pages beside the timeline, mirrored in the URL hash (#evidence, #tree) so reload and Back work
+  const [page, setPage] = useState(pageOfHash);
   useEffect(() => {
-    const onHash = () => { const ev = window.location.hash === "#evidence"; setPage(ev ? "evidence" : "timeline"); if (!ev) setEvidenceOpen(null); };
+    const onHash = () => { const to = pageOfHash(); setPage(to); if (to !== "evidence") setEvidenceOpen(null); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   const goTo = (next) => {
     if (next === page) return;
-    if (next === "evidence") window.location.hash = "evidence";
+    if (next !== "timeline") { window.location.hash = next; if (next !== "evidence") setEvidenceOpen(null); }
     else { window.history.pushState(null, "", window.location.pathname + window.location.search); setEvidenceOpen(null); }
     setPage(next);
   };
   const evidenceOn = isEvidenceEnabled(project);
+  const onTimeline = page === "timeline" || (page === "evidence" && !evidenceOn);
   const latestProject = useRef(project);
   latestProject.current = project;
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
@@ -1115,6 +1118,10 @@ export default function App() {
         >
           Sources{sources.length > 0 ? ` (${sources.length})` : ""}
         </button>
+        <button style={btnStyle(page === "tree")} onClick={() => goTo(page === "tree" ? "timeline" : "tree")} aria-pressed={page === "tree"}
+          title={page === "tree" ? "Back to the timeline" : "The family of the focus person as a tree in 3D"}>
+          Tree
+        </button>
         {evidenceOn && (
           <button style={btnStyle(page === "evidence")} onClick={() => goTo(page === "evidence" ? "timeline" : "evidence")} aria-pressed={page === "evidence"}
             title={page === "evidence" ? "Back to the timeline" : "Evidence: documents, their text, records and facts"}>
@@ -1129,7 +1136,7 @@ export default function App() {
           </button>
         )}
 
-        {!(evidenceOn && page === "evidence") && <>
+        {onTimeline && <>
         <span style={{ width: 1, height: 22, background: C.rule }} />
         <button style={btnStyle(false)} onClick={() => zoomAt(trackW / 2, 1.45)}>+</button>
         <button style={btnStyle(false)} onClick={() => zoomAt(trackW / 2, 1 / 1.45)}>−</button>
@@ -1146,7 +1153,13 @@ export default function App() {
       )}
 
       {/* ------- board ------- */}
-      {!(evidenceOn && page === "evidence") && <>
+      {page === "tree" && (
+        <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
+          <TreePage key={project?.id} people={people} focusId={focusId} busy={!!personPanelId || !!itemModal} onOpenFamily={(id) => { setPanelFocus(null); setPersonPanelId(id); }}
+            onFocus={(id) => { if (id !== focusId) { setFocusId(id); setRelativeIds((r) => r.filter((q) => q !== id)); } goTo("timeline"); }} onClose={() => goTo("timeline")} />
+        </Suspense>
+      )}
+      {onTimeline && <>
       <div style={{ flex: 1, overflowY: "auto", overflowX: "hidden", position: "relative" }}>
         <div ref={contentRefCb} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
           onPointerLeave={() => { setCrosshair(null); }}

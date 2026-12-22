@@ -23,7 +23,7 @@ How to run, test, build and deploy Meridian, and the rules to follow when changi
 
 There is no backend, database server, Docker setup or environment file. Everything runs in the browser.
 
-Runtime dependencies: `react`, `react-dom`, `jszip`, and for document reading `pdfjs-dist`, `mammoth`, `tesseract.js` with `@tesseract.js-data/ron` (Romanian OCR data). The document libraries are loaded only when a document is read.
+Runtime dependencies: `react`, `react-dom`, `jszip`, and for document reading `pdfjs-dist`, `mammoth`, `tesseract.js` with `@tesseract.js-data/ron` (Romanian OCR data). The document libraries are loaded only when a document is read. `three` (pinned to an exact version) draws the 3D family tree and is loaded only with the Tree page.
 
 ## Set up
 
