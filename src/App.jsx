@@ -20,7 +20,7 @@ import PersonPanel from "./components/PersonPanel.jsx";
 import { deletePerson, sameButView } from "./conclusions/deletePerson.js";
 import { createPerson, updatePersonBasics } from "./models/personEdit.js";
 import { coupleRef, coupleEvent, couplesToJoin, patchFact, removeFact, setCoupleFact } from "./models/coupleFacts.js";
-import { coupleFactId } from "./models/families.js";
+import { coupleFactId, isAdoptive, setAdoptive } from "./models/families.js";
 import { exportProjectZip, importProjectBundle } from "./share.js";
 import { storage } from "./storage/StorageService.js";
 import { useProject } from "./hooks/useProject.js";
@@ -673,6 +673,13 @@ export default function App() {
     const item = stored ?? { id: coupleFactId(familyId, which), familyId, type: which, label: "" };
     setPersonPanelId(null); setPanelFocus(null);
     setItemModal({ kind: "event", mode: "edit", id: item.id, item, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, ...coupleOf(item, !stored), returnTo: personId });
+  };
+  // from the family panel: the adoption as an event of the child, named after who adopted them, then back to the panel
+  const addAdoption = (personId) => {
+    const p = byId[personId]; if (!p) return;
+    const by = ["father", "mother"].filter((r) => isAdoptive(p, r)).map((r) => byId[p[`${r}Id`]]).filter(Boolean).map(displayName).join(" and ");
+    setPersonPanelId(null); setPanelFocus(null);
+    setItemModal({ kind: "event", mode: "create", item: { label: `Adopted by ${by}`, type: "adoption" }, laneKey: "p:" + personId, laneId: personId, laneIsPerson: true, returnTo: personId });
   };
   const closeItem = () => { if (itemModal?.returnTo) setPersonPanelId(itemModal.returnTo); if (itemModal?.returnToTree) setTreeOpen(true); setItemModal(null); };
 
@@ -1483,6 +1490,7 @@ export default function App() {
       {treeOpen && project && (
         <TreeCheck open={tree.open} aside={tree.aside} nameOf={(id) => displayName(people.find((p) => p.id === id)) || "Unnamed"} onClose={() => setTreeOpen(false)}
           onOpenFact={openTreeFact} onOpenFamily={(id) => { setTreeOpen(false); setPanelToTree(true); setPanelFocus(null); setPersonPanelId(id); }}
+          onAdopted={(id, parent) => updateProject((prev) => setAdoptive(prev, id, parent, true))}
           onRight={(id, right) => updateProject((prev) => setTreeChecked(prev, id, right))} />
       )}
 
@@ -1495,7 +1503,7 @@ export default function App() {
           onOpenPage={(open) => { setPersonPanelId(null); setEvidenceOpen(open); goTo("evidence"); }}
           onUseFact={(f, query) => { const p = panelPerson; setPersonPanelId(null); useFactOf(p, f, query); }}
           onDetach={(uf) => detachUsedFact(panelPerson, uf)} onUndoDetach={(uf) => undoUsedFact(panelPerson, uf)}
-          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)} onEditCouple={(familyId, which) => openCoupleFact(personPanelId, familyId, which)}
+          onAddFact={(entry) => addFactFromRecord(panelPerson, entry)} onEditCouple={(familyId, which) => openCoupleFact(personPanelId, familyId, which)} onAddAdoption={addAdoption}
           onAddRelative={(entry, o) => addRelativeFromRecord(panelPerson, entry, o)}
           onLinkSame={(entry, n, to) => linkSameFromRecord(n, to)} />
       )}

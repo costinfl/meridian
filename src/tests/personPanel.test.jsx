@@ -80,3 +80,26 @@ describe("Editing parents and spouses (Phase 9 review, d)", () => {
     expect(screen.getByTestId("panel-spouses").textContent).toMatch(/none/);
   });
 });
+
+describe("Adoptive parents (PR #59 review, a)", () => {
+  it("ticked per parent; the adoption can be put on the timeline until it is there; the parent's panel says adopted", () => {
+    const add = vi.fn();
+    let latest;
+    const Host = ({ id }) => { const [p, set] = useState(() => setParent(base(), "c", "father", "a")); latest = p; return <PersonPanel project={p} personId={id} onChange={(fn) => set(fn)} onOpenPerson={() => {}} onClose={() => {}} onAddAdoption={add} />; };
+    render(<Host id="c" />);
+    expect(screen.queryByLabelText("Adoptive mother")).toBeNull();
+    expect(screen.queryByText(/Add the adoption/)).toBeNull();
+    fireEvent.click(screen.getByLabelText("Adoptive father"));
+    expect(byId(latest).c.adoptedBy).toBe("father");
+    fireEvent.click(screen.getByText(/Add the adoption/));
+    expect(add).toHaveBeenCalledWith("c");
+    const adopted = latest;
+    cleanup();
+    render(<PersonPanel project={adopted} personId="a" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} />);
+    expect(screen.getByTestId("panel-children").textContent).toContain("(adopted)");
+    cleanup();
+    const told = { ...adopted, people: adopted.people.map((p) => (p.id === "c" ? { ...p, events: [{ id: "e", year: 1880, label: "Adopted", type: "adoption" }] } : p)) };
+    render(<PersonPanel project={told} personId="c" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} onAddAdoption={add} />);
+    expect(screen.queryByText(/Add the adoption/)).toBeNull();
+  });
+});

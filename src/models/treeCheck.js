@@ -4,6 +4,8 @@
  * one or says "It is right", kept in project.treeChecked by the finding's id. The id holds the dates it rests on, so
  * a changed date is checked again.
  *
+ * An adoptive parent's age says nothing about a birth, so only the order of the births is checked for them.
+ *
  * Dates are compared as real days, so Julian and Gregorian mix correctly. A date covers a range (a year alone, the
  * whole year in either calendar; about, ±5 years; before and after are open); a finding is made only when no day in
  * the ranges would fit. Pure.
@@ -11,6 +13,7 @@
 import { daysInMonth, toJdn } from "../evidence/domain/fuzzyDate.js";
 import { factDateOf, formatFactDate, qualifierOf, rangeEnd } from "./factDate.js";
 import { displayName } from "./project.js";
+import { isAdoptive } from "./families.js";
 
 export const LIMITS = { parentMin: 12, parentLow: 15, motherHigh: 50, fatherHigh: 75, marriageLow: 15, lifeHigh: 105, fatherDeadDays: 305, burialDays: 30, twinDays: 2, siblingDays: 243 };
 
@@ -57,16 +60,16 @@ const kindOf = (e) => {
 /**
  * @param {{ people: object[] }} project
  * @returns {{ id, level: "impossible"|"unlikely", check: string, personId: string, text: string,
- *   facts: { personId, kind, itemId, label }[], family: boolean }[]}  impossible first, in the order of the people
+ *   facts: { personId, kind, itemId, label }[], family: boolean, parent: "father"|"mother"|null }[]}  impossible first, in the order of the people
  */
 export function treeFindings(project, { today = new Date() } = {}) {
   const people = project?.people ?? [], byId = new Map(people.map((p) => [p.id, p])), out = [];
   const now = toJdn(today.getFullYear(), today.getMonth() + 1, today.getDate(), "gregorian");
   const when = (f) => formatFactDate(f, { both: false });
   const own = (p, kind, fact, label) => ({ personId: p.id, kind, itemId: fact.id ?? null, label, date: when(fact), span: daySpan(fact) });
-  const add = (level, check, p, text, facts, family = false) => out.push({
+  const add = (level, check, p, text, facts, family = false, parent = null) => out.push({
     id: [check, p.id, ...facts.flatMap((f) => [f.personId, f.itemId ?? f.kind, f.date])].join("|"), level, check, personId: p.id, text,
-    facts: facts.map(({ personId, kind, itemId, label }) => ({ personId, kind, itemId, label })), family,
+    facts: facts.map(({ personId, kind, itemId, label }) => ({ personId, kind, itemId, label })), family, parent,
   });
 
   const facts = new Map(people.map((p) => {
@@ -114,9 +117,10 @@ export function treeFindings(project, { today = new Date() } = {}) {
       if (q.birth) {
         const both = [birth, q.birth], ages = `the ${role}, ${who}, was born ${q.birth.date}`;
         if (before(birth.span, q.birth.span)) add("impossible", `${role}-younger`, p, `${born}, but ${ages}`, both, true);
-        else if (under(q.birth.span, birth.span, L.parentMin)) add("impossible", `${role}-too-young`, p, `${born}, and ${ages}: under ${L.parentMin}`, both, true);
-        else if (under(q.birth.span, birth.span, L.parentLow)) add("unlikely", `${role}-young`, p, `${born}, and ${ages}: under ${L.parentLow}`, both, true);
-        else { const high = role === "mother" ? L.motherHigh : L.fatherHigh; if (over(q.birth.span, birth.span, high)) add("unlikely", `${role}-old`, p, `${born}, and ${ages}: over ${high}`, both, true); }
+        else if (isAdoptive(p, role)) { /* their age at the birth says nothing */ }
+        else if (under(q.birth.span, birth.span, L.parentMin)) add("impossible", `${role}-too-young`, p, `${born}, and ${ages}: under ${L.parentMin}`, both, true, role);
+        else if (under(q.birth.span, birth.span, L.parentLow)) add("unlikely", `${role}-young`, p, `${born}, and ${ages}: under ${L.parentLow}`, both, true, role);
+        else { const high = role === "mother" ? L.motherHigh : L.fatherHigh; if (over(q.birth.span, birth.span, high)) add("unlikely", `${role}-old`, p, `${born}, and ${ages}: over ${high}`, both, true, role); }
       }
       const gone = q.death ?? q.events.find((e) => e.is === "burial");
       const spare = role === "father" ? L.fatherDeadDays : 0;
@@ -126,7 +130,7 @@ export function treeFindings(project, { today = new Date() } = {}) {
 
   // children of one mother, one after the other
   const byMother = new Map();
-  for (const p of people) if (p.motherId && byId.has(p.motherId) && facts.get(p.id).birth?.span) { if (!byMother.has(p.motherId)) byMother.set(p.motherId, []); byMother.get(p.motherId).push(p); }
+  for (const p of people) if (p.motherId && !isAdoptive(p, "mother") && byId.has(p.motherId) && facts.get(p.id).birth?.span) { if (!byMother.has(p.motherId)) byMother.set(p.motherId, []); byMother.get(p.motherId).push(p); }
   for (const kids of byMother.values()) {
     const born = (p) => facts.get(p.id).birth;
     kids.sort((a, b) => born(a).span[0] - born(b).span[0]);
@@ -150,7 +154,7 @@ export function treeFindings(project, { today = new Date() } = {}) {
       if (state.get(up) === 1) {
         const loop = path.slice(path.indexOf(up));
         const names = loop.map((x) => displayName(byId.get(x)) || "Unnamed");
-        out.push({ id: ["own-ancestor", ...[...loop].sort()].join("|"), level: "impossible", check: "own-ancestor", personId: up, text: `${names[0]} is among their own ancestors: ${[...names, names[0]].join(" ← ")}`, facts: [], family: true });
+        out.push({ id: ["own-ancestor", ...[...loop].sort()].join("|"), level: "impossible", check: "own-ancestor", personId: up, text: `${names[0]} is among their own ancestors: ${[...names, names[0]].join(" ← ")}`, facts: [], family: true, parent: null });
       } else if (state.get(up) !== 2) walk.push([up, 0]);
     }
   }

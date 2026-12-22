@@ -7,7 +7,7 @@ import { displayName } from "../models/project.js";
 import { formatFactDate } from "../models/factDate.js";
 import CoupleFacts from "./CoupleFacts.jsx";
 import { familyOfCouple } from "../models/coupleFacts.js";
-import { COUPLE_FACTS, coupleFactOf } from "../models/families.js";
+import { COUPLE_FACTS, coupleFactOf, isAdoptive, setAdoptive } from "../models/families.js";
 import { livingStatuses } from "../models/living.js";
 import { deletionSummary, sameButView } from "../conclusions/deletePerson.js";
 import { createPerson, updatePersonBasics, setParent, addSpouse, removeSpouse, addChild, familyOf } from "../models/personEdit.js";
@@ -98,7 +98,7 @@ function RecordsSection({ records, person, research, onOpenPage, onUseFact, onDe
   );
 }
 
-export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null, onAddFact = null, onAddRelative = null, onLinkSame = null, onEditCouple = null }) {
+export default function PersonPanel({ project, personId, onChange, onOpenPerson, onClose, onDelete = null, focus = null, records = undefined, research = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null, onAddFact = null, onAddRelative = null, onLinkSame = null, onEditCouple, onAddAdoption = null }) {
   const fam = useMemo(() => familyOf(project, personId), [project, personId]);
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState(false);
@@ -152,11 +152,17 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
           <div key={role} style={row} data-testid={`panel-${role}`}>
             <span style={head}>{title}</span>
             {current ? <span>{link(current)} <span style={small} title={fullDates(current)}>{years(current)}</span></span> : <span style={small}>not known</span>}
+            {current && <label style={{ ...small, display: "inline-flex", gap: 4, alignItems: "center" }} title="Not a parent by birth: their age at the birth is not checked">
+              <input type="checkbox" aria-label={`Adoptive ${role}`} checked={isAdoptive(fam.person, role)} onChange={(e) => { const on = e.target.checked; apply((p) => setAdoptive(p, personId, role, on)); }} />adoptive</label>}
             <PickPerson label={current ? `Change ${role}` : `Set ${role}`} people={people} exclude={[personId]} sex={sex}
               onPick={(pick) => confirmReplace(current, role) && withPick(pick, sex, (p, id) => setParent(p, personId, role, id))} />
             {current && <button style={mini} onClick={() => apply((p) => setParent(p, personId, role, null))}>Remove</button>}
           </div>
         ))}
+
+        {fam.person.adoptedBy && onAddAdoption && !(fam.person.events ?? []).some((e) => e.type === "adoption") && (
+          <div style={{ ...small, margin: "0 0 6px 76px" }}><button style={mini} onClick={() => onAddAdoption(personId)}>Add the adoption to the timeline…</button></div>
+        )}
 
         <div style={row} data-testid="panel-spouses">
           <span style={head}>Spouses</span>
@@ -177,7 +183,7 @@ export default function PersonPanel({ project, personId, onChange, onOpenPerson,
 
         <div style={row} data-testid="panel-children">
           <span style={head}>Children</span>
-          {fam.children.length ? fam.children.map((c) => <span key={c.id}>{link(c)} <span style={small} title={fullDates(c)}>{years(c)}</span></span>) : <span style={small}>none</span>}
+          {fam.children.length ? fam.children.map((c) => <span key={c.id}>{link(c)} <span style={small} title={fullDates(c)}>{years(c)}{isAdoptive(c, c.fatherId === personId ? "father" : "mother") ? " (adopted)" : ""}</span></span>) : <span style={small}>none</span>}
           <PickPerson label="Add child" people={people} exclude={[personId, ...fam.children.map((c) => c.id)]}
             onPick={(pick) => withPick(pick, "U", (p, id) => addChild(p, personId, id))} />
         </div>

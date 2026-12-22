@@ -6,6 +6,8 @@
  * DERIVED event on both partners' timelines (id "<familyId>#marriage"), as fatherId and spouseIds are derived, so it
  * reads like any event; it is changed through models/coupleFacts.js. Families imported before that have a raw
  * { date, placeText } (GEDCOM text): not a fact, left as it is and offered to be joined.
+ * A child's `adoptedBy` ("father" | "mother" | "both"; absent: by birth) says which of these parents adopted them; it
+ * is derived onto the person as `adoptedBy`, for the parents there are.
  * `partner1Id` fills the `fatherId` slot and `partner2Id` the `motherId` slot of the legacy person
  * fields (same convention as the GEDCOM HUSB/WIFE export); either may be null (unknown).
  * `fatherId`, `motherId` and `spouseIds` on people are DERIVED from families by normalizeProject so
@@ -13,6 +15,9 @@
  * Pure functions: nothing here touches storage or the evidence library.
  */
 
+import { isAdoptive } from "../graph/kinship.js";
+
+export { isAdoptive };
 export const COUPLE_FACTS = ["marriage", "divorce"];
 /** The couple's marriage or divorce as a fact, or null (none, or the raw text of an earlier GEDCOM import). */
 export const coupleFactOf = (family, which) => { const f = family?.[which]; return f && !("placeText" in f) ? f : null; };
@@ -26,6 +31,9 @@ const weddingName = (person) => {
 const VERB = { marriage: ["Marries", "Marriage"], divorce: ["Divorces", "Divorce"] };
 export const coupleLabel = (which, other) => (other ? `${VERB[which][0]} ${weddingName(other)}` : VERB[which][1]);
 
+const adoptedByOf = (father, mother) => (father && mother ? "both" : father ? "father" : mother ? "mother" : null);
+const childEntry = (personId, order, adoptedBy) => ({ personId, order, ...(adoptedBy ? { adoptedBy } : {}) });
+
 const key = (a, b) => `${a || ""}|${b || ""}`;
 const sameSet = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
@@ -34,7 +42,7 @@ export function createFamily({ partner1Id = null, partner2Id = null, children = 
     id: crypto.randomUUID(),
     partner1Id: partner1Id || null,
     partner2Id: partner2Id || null,
-    children: children.map((c, i) => ({ personId: c.personId ?? c, order: c.order ?? i })),
+    children: children.map((c, i) => childEntry(c.personId ?? c, c.order ?? i, c.adoptedBy)),
     marriage,
     ...(divorce ? { divorce } : {}),
     status,
@@ -53,7 +61,7 @@ export function buildFamilies(people) {
   for (const p of people ?? []) {
     if (p.fatherId || p.motherId) {
       const f = byKey.get(key(p.fatherId, p.motherId)) ?? make(p.fatherId, p.motherId, "Built from legacy fatherId/motherId");
-      f.children.push({ personId: p.id, order: f.children.length });
+      f.children.push(childEntry(p.id, f.children.length, p.adoptedBy));
     }
   }
   for (const p of people ?? []) {
@@ -78,6 +86,8 @@ export function derivePeopleFromFamilies(people, families) {
     const childOf = families.find((f) => f.children.some((c) => c.personId === p.id));
     const father = childOf ? childOf.partner1Id ?? null : null;
     const mother = childOf ? childOf.partner2Id ?? null : null;
+    const entry = childOf?.children.find((c) => c.personId === p.id);
+    const adoptedBy = adoptedByOf(father && isAdoptive(entry, "father"), mother && isAdoptive(entry, "mother"));
     const spouses = [];
     for (const f of families) {
       const other = f.partner1Id === p.id ? f.partner2Id : f.partner2Id === p.id ? f.partner1Id : undefined;
@@ -88,6 +98,7 @@ export function derivePeopleFromFamilies(people, families) {
     const patch = {};
     if ((p.fatherId ?? null) !== father) patch.fatherId = father;
     if ((p.motherId ?? null) !== mother) patch.motherId = mother;
+    if ((p.adoptedBy ?? null) !== adoptedBy) patch.adoptedBy = adoptedBy;
     if (spouseIds !== existing || (p.spouseIds === undefined && spouseIds.length)) patch.spouseIds = spouseIds;
     const events = withCoupleEvents(p.events, couples.get(p.id));
     if (events !== p.events) patch.events = events;
@@ -143,16 +154,30 @@ export const withFamilies = (project, families) => {
   return { ...project, families, people };
 };
 
-/** Set (or clear) the parents of a child. Removes the child from its previous family; drops families left empty. */
+/** Set (or clear) the parents of a child; a parent who stays keeps being adoptive or not. Removes the child from its previous family; drops families left empty. */
 export function setParents(project, childId, { fatherId = null, motherId = null } = {}) {
+  const was = (project.people ?? []).find((p) => p.id === childId);
+  const keeps = (role, id) => !!id && was?.[`${role}Id`] === id && isAdoptive(was, role);
+  const adoptedBy = adoptedByOf(keeps("father", fatherId), keeps("mother", motherId));
   let families = (project.families ?? []).map((f) => ({ ...f, children: f.children.filter((c) => c.personId !== childId) }));
   if (fatherId || motherId) {
     const target = families.find((f) => (f.partner1Id ?? null) === (fatherId || null) && (f.partner2Id ?? null) === (motherId || null));
-    if (target) target.children = [...target.children, { personId: childId, order: target.children.length }];
-    else families = [...families, createFamily({ partner1Id: fatherId, partner2Id: motherId, children: [childId], rationale: "Parents set by the researcher" })];
+    if (target) target.children = [...target.children, childEntry(childId, target.children.length, adoptedBy)];
+    else families = [...families, createFamily({ partner1Id: fatherId, partner2Id: motherId, children: [{ personId: childId, adoptedBy }], rationale: "Parents set by the researcher" })];
   }
   families = families.filter((f) => f.children.length || (f.partner1Id && f.partner2Id) || COUPLE_FACTS.some((w) => coupleFactOf(f, w))); // keep couples, drop empty single-parent shells
   return withFamilies(project, families);
+}
+
+/** The child was adopted by this parent ("father" | "mother"), or is theirs by birth. */
+export function setAdoptive(project, childId, role, adoptive) {
+  const child = (project.people ?? []).find((p) => p.id === childId);
+  if (!child?.[`${role}Id`]) return project;
+  const is = (r) => (r === role ? adoptive : isAdoptive(child, r));
+  const adoptedBy = adoptedByOf(is("father"), is("mother"));
+  const at = (project.families ?? []).findIndex((f) => f.children.some((c) => c.personId === childId));
+  if (at < 0) return project;
+  return withFamilies(project, project.families.map((f, i) => (i !== at ? f : { ...f, children: f.children.map((c) => (c.personId === childId ? childEntry(c.personId, c.order, adoptedBy) : c)) })));
 }
 
 /** Record that two people are partners (creates a childless family unless one exists). */

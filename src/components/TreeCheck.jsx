@@ -10,8 +10,8 @@ const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
 const PAGE = 50;
 const TITLE = { impossible: "Impossible", unlikely: "Unlikely" };
 
-/** @param {{ open, aside, nameOf: (id) => string, onOpenFact, onOpenFamily, onRight: (id, right) => void, onClose }} props */
-export default function TreeCheck({ open, aside, nameOf, onOpenFact, onOpenFamily, onRight, onClose }) {
+/** @param {{ open, aside, nameOf: (id) => string, onOpenFact, onOpenFamily, onAdopted: (childId, parent) => void, onRight: (id, right) => void, onClose }} props */
+export default function TreeCheck({ open, aside, nameOf, onOpenFact, onOpenFamily, onAdopted, onRight, onClose }) {
   const [count, setCount] = useState(PAGE);
   const [showAside, setShowAside] = useState(false);
   const buttons = (f) => (
@@ -36,6 +36,7 @@ export default function TreeCheck({ open, aside, nameOf, onOpenFact, onOpenFamil
                 <div style={{ font: "500 12.5px Archivo, sans-serif", color: C.ink, lineHeight: 1.45 }}>{f.text}</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
                   {buttons(f)}
+                  {f.parent && <button style={mini} onClick={() => onAdopted(f.personId, f.parent)} title={`The ${f.parent} adopted ${nameOf(f.personId)}: noted in the family, and the age is not checked any more`}>Adopted</button>}
                   <button style={mini} onClick={() => onRight(f.id, true)} title="You looked and the dates are right: it leaves this list and the count">It is right</button>
                 </div>
               </div>

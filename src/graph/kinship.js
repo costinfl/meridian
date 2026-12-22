@@ -3,6 +3,9 @@
 // endogamy (the same ancestor through several lines) and even bad data (a person entered as their own ancestor)
 // always terminate. Labels describe how `person` is related TO `focus` ("father" = person is focus's father).
 
+/** Is this parent ("father" | "mother") an adoptive one? For a person or a family's child entry (`adoptedBy`: "father" | "mother" | "both"). */
+export const isAdoptive = (x, role) => x?.adoptedBy === "both" || (!!role && x?.adoptedBy === role);
+
 export const MAX_GENERATIONS = 30;
 const parentsOf = (byId, id) => { const p = byId[id]; return p ? [p.fatherId, p.motherId].filter((x) => x && byId[x]) : []; };
 
@@ -83,12 +86,12 @@ const times = (n) => TIMES[n] ?? `${n} times`;
 const sexed = (p, m, f, neutral) => (p?.sex === "M" ? m : p?.sex === "F" ? f : neutral);
 const greats = (n) => (n <= 0 ? "" : n === 1 ? "great-" : `${n}× great-`);
 
-/** Today's labels (kept exactly, reviewer decision): the first matching rule wins. */
+/** Today's labels (kept exactly, reviewer decision): the first matching rule wins. An adoption is said for parent and child. */
 function closeLabel(byId, f, p) {
-  if (p.id === f.fatherId) return "father";
-  if (p.id === f.motherId) return "mother";
+  if (p.id === f.fatherId) return isAdoptive(f, "father") ? "adoptive father" : "father";
+  if (p.id === f.motherId) return isAdoptive(f, "mother") ? "adoptive mother" : "mother";
   if ((f.spouseIds || []).includes(p.id)) return "spouse";
-  if (p.fatherId === f.id || p.motherId === f.id) return "child";
+  if (p.fatherId === f.id || p.motherId === f.id) return isAdoptive(p, p.fatherId === f.id ? "father" : "mother") ? "adopted child" : "child";
   if ((p.fatherId && p.fatherId === f.fatherId) || (p.motherId && p.motherId === f.motherId)) return "sibling";
   const fF = byId[f.fatherId], fM = byId[f.motherId];
   if ((fF && (p.id === fF.fatherId || p.id === fF.motherId)) || (fM && (p.id === fM.fatherId || p.id === fM.motherId))) return "grandparent";

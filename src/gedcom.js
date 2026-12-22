@@ -286,7 +286,13 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
     }
 
     const k = famKey(p.fatherId, p.motherId);
-    if ((p.fatherId || p.motherId) && famIds.has(k)) L.push(`1 FAMC @${famIds.get(k)}@`);
+    if ((p.fatherId || p.motherId) && famIds.has(k)) {
+      // adopted by every parent in the family: PEDI; by one of them: the ADOP event, which can say which
+      const by = p.adoptedBy, all = by && (by === "both" || !p.fatherId || !p.motherId);
+      if (by && !all) L.push(v7 ? "1 ADOP Y" : "1 ADOP", `2 FAMC @${famIds.get(k)}@`, `3 ADOP ${by === "father" ? "HUSB" : "WIFE"}`);
+      L.push(`1 FAMC @${famIds.get(k)}@`);
+      if (all) L.push(`2 PEDI ${v7 ? "ADOPTED" : "adopted"}`);
+    }
     fams.forEach((f, kk) => { if (f.husb === p.id || f.wife === p.id) L.push(`1 FAMS @${famIds.get(kk)}@`); });
   });
 
@@ -502,6 +508,8 @@ export function parseGedcom(text) {
   };
 
   const people = [];
+  const adoptions = new Map(), pediAdopted = new Set();   // "<child xref>|<family xref>" -> "father" | "mother" | "both"; PEDI says it for the family, the event may say by whom
+  const adopted = (kid, fam, by) => { const k = `${kid}|${fam}`, was = adoptions.get(k); adoptions.set(k, !was || was === by ? by : "both"); };
   for (const indi of records("INDI")) {
     use(indi);
     const p = { _xref: indi.xref || String(people.length), id: null, name: "Unnamed", sex: "U", birth: {}, death: {}, events: [], periods: [], groups: [], media: [], spouseIds: [] };
@@ -544,6 +552,14 @@ export function parseGedcom(text) {
         const std = STANDARD_EVENTS[tag];
         const typeVal = use(child(n, "TYPE"))?.value?.trim() ?? "";
         const d = parseGedcomDate(use(child(n, "DATE"))?.value);
+        // whose adoption it was: said on the event (GEDCOM: ADOP.FAMC.ADOP), the parents' link otherwise as usual
+        const adoptFam = tag === "ADOP" ? child(n, "FAMC") : null;
+        if (adoptFam && ref(adoptFam.value)) {
+          use(adoptFam);
+          const who = String(use(child(adoptFam, "ADOP"))?.value ?? "").trim().toUpperCase();
+          adopted(indi.xref, ref(adoptFam.value), who === "HUSB" ? "father" : who === "WIFE" ? "mother" : "both");
+          if (!d.year && !child(n, "DATE") && !child(n, "PLAC") && !child(n, "NOTE") && !child(n, "SOUR")) continue;   // only says who adopted
+        }
         if (std && !d.year) { skipped.undated++; useAll(n); continue; }   // needs a year to sit on the timeline; counted once
         const label = tag === "EVEN" ? (n.value || typeVal) : `${std.label}${n.value ? `: ${n.value}` : ""}`;
         const e = createEvent({ ...d, year: d.year, label, type: tag === "EVEN" ? (typeVal || "note") : std.type, note: notesOf(n), place: use(child(n, "PLAC"))?.value?.trim() || "" });
@@ -554,7 +570,12 @@ export function parseGedcom(text) {
         const m = t.match(/^(.*?)\s*\((\d{3,4})\s*[–-]\s*(\d{3,4})\)\s*\.?\s*(.*)$/s);
         if (m) p.groups.push(createGroup({ start: +m[2], end: +m[3], label: m[1].trim(), note: m[4].trim() }));
         else n.used = false;   // a note that is not an event band: not read (counted)
-      } else if (tag === "FAMC" || tag === "FAMS") use(n);   // relationships are read from the FAM records
+      } else if (tag === "FAMC") {
+        use(n);
+        const pedi = child(n, "PEDI");
+        if (/^adopted$/i.test(pedi?.value?.trim() ?? "") && ref(n.value)) { use(pedi); pediAdopted.add(`${indi.xref}|${ref(n.value)}`); }
+        else if (/^birth$/i.test(pedi?.value?.trim() ?? "")) use(pedi);
+      } else if (tag === "FAMS") use(n);   // relationships are read from the FAM records
       else if (tag === "OBJE") ownMediaOf(n, p.name);
     }
     people.push(p);
@@ -576,9 +597,18 @@ export function parseGedcom(text) {
   for (const fam of records("FAM")) {
     use(fam);
     const husb = use(child(fam, "HUSB")), wife = use(child(fam, "WIFE"));
-    const chil = fam.children.filter((c) => c.tag === "CHIL").map((c) => { use(c); return pid(c.value); }).filter(Boolean);
+    const adoptedKids = new Map();
+    const chil = fam.children.filter((c) => c.tag === "CHIL").map((c) => {
+      use(c);
+      // some programs say it per parent on the family's child line
+      for (const [t, by] of [["_FREL", "father"], ["_MREL", "mother"]]) if (/^adopted$/i.test(child(c, t)?.value?.trim() ?? "")) { use(child(c, t)); adopted(ref(c.value), fam.xref, by); }
+      const id = pid(c.value);
+      const k = `${ref(c.value)}|${fam.xref}`, by = adoptions.get(k) ?? (pediAdopted.has(k) ? "both" : null);
+      if (id && by) adoptedKids.set(id, by);
+      return id;
+    }).filter(Boolean);
     const partner1Id = pid(husb?.value), partner2Id = pid(wife?.value);
-    const children = [...new Set(chil)];
+    const children = [...new Set(chil)].map((id, order) => ({ personId: id, order, ...(adoptedKids.has(id) ? { adoptedBy: adoptedKids.get(id) } : {}) }));
     if (!children.length && !(partner1Id && partner2Id)) continue;         // nothing to relate
     // the couple's marriage and divorce, with their citations, like a person's facts (PR #56 review, a; stored on the
     // couple since the feature review, round 1). A second MARR (a religious one after the civil) is kept in the note.
@@ -645,7 +675,7 @@ const STANDARD_EVENTS = {
   CONF: { label: "Confirmation", type: "note" }, FCOM: { label: "First communion", type: "note" }, ORDN: { label: "Ordination", type: "office" },
   GRAD: { label: "Graduation", type: "note" }, RETI: { label: "Retirement", type: "note" }, EDUC: { label: "Education", type: "note" },
   RELI: { label: "Religion", type: "note" }, PROP: { label: "Property", type: "property" }, TITL: { label: "Title", type: "office" },
-  WILL: { label: "Will", type: "property" }, PROB: { label: "Probate", type: "property" }, ADOP: { label: "Adoption", type: "note" },
+  WILL: { label: "Will", type: "property" }, PROB: { label: "Probate", type: "property" }, ADOP: { label: "Adoption", type: "adoption" },
 };
 
 /**
@@ -714,7 +744,7 @@ export function mergeGedcomImport(project, { people: imp = [], families: impFams
       const placed = new Set(families.flatMap((f) => f.children.map((c) => c.personId)));
       const children = g.children.filter((c) => !placed.has(c.personId));
       if (!children.length && !(g.partner1Id && g.partner2Id)) continue;
-      families.push({ ...g, children: children.map((c, k) => ({ personId: c.personId, order: k })) });
+      families.push({ ...g, children: children.map((c, k) => ({ ...c, order: k })) });
       addedFamilies++;
       continue;
     }
@@ -725,7 +755,7 @@ export function mergeGedcomImport(project, { people: imp = [], families: impFams
     const placed = new Set(families.flatMap((x) => x.children.map((c) => c.personId)));
     const extra = g.children.filter((c) => !placed.has(c.personId));
     if (extra.length) {
-      families[i] = { ...f, children: [...f.children, ...extra.map((c, k) => ({ personId: c.personId, order: f.children.length + k }))] };
+      families[i] = { ...f, children: [...f.children, ...extra.map((c, k) => ({ ...c, order: f.children.length + k }))] };
     }
     if (extra.length || adds.length) updatedFamilies++;
   }
