@@ -7,14 +7,14 @@ const note = { font: "italic 500 11px Archivo, sans-serif" };
 const small = { ...btnStyle(false), padding: "1px 6px", fontSize: 11 };
 
 /**
- * One record in a list (the records modal of the lanes, and the Records section of the Family panel): kind, date,
+ * One record in a list (the records modal of the lanes, and the Records of the person page): kind, date,
  * role, names, where it counts, what it is evidence for. In research mode a record of a person not used yet offers
  * "Use for a fact…" (PR #34 review, a): the choice opens that fact's editor with the record's name to search.
  * @param {{ r, person?, year?, research?, showYear?, onOpenPage?: (open) => void, onUseFact?: (fact, query) => void }} props
  */
 // onDetach(usedFact) / onUndoDetach(usedFact): "Detach from Birth" in research mode, with Undo (PR #36)
 // personOf(personaId) → { id, name } | null and onOpenPerson(id): the people of the record accepted for someone in the
-// tree are links to their Family panel (place lists; PR #37 review, b)
+// tree are links to their page (place lists; PR #37 review, b)
 export default function RecordRow({ r, person = null, year = null, research = false, showYear = false, onOpenPage = null, onUseFact = null, onDetach = null, onUndoDetach = null,
   personOf = null, onOpenPerson = null, onAddFact = null, onAddRelative = null, onLinkSame = null }) {
   const [choosing, setChoosing] = useState(false);

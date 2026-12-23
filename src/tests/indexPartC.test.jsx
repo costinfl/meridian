@@ -14,7 +14,7 @@ import { createProject } from "../models/project.js";
 import ArchivesSection from "../components/evidence/ArchivesSection.jsx";
 import IndexMatches, { resetNotThis } from "../components/evidence/IndexMatches.jsx";
 import RecordRow from "../components/RecordRow.jsx";
-import PersonPanel from "../components/PersonPanel.jsx";
+import PersonPage from "../components/PersonPage.jsx";
 import { displayName } from "../models/project.js";
 import { recordsOfPage } from "../evidence/index.js";
 import { idxFetch, R101, R102, MANIFEST } from "./idxFixture.js";
@@ -188,7 +188,7 @@ describe("search around a person (PR #47 review, a)", () => {
   it("Search around them in the Family panel; the Archives section searches the family", async () => {
     const project = createProject("P", { people: [person("p1", "Ion Hariton", { year: 1866, place: "Ploiești" }, { year: 1867 })] });
     const onOpenPage = vi.fn();
-    render(<PersonPanel project={project} personId="p1" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} records={{ list: [], waitingList: [], undated: 0 }} onOpenPage={onOpenPage} />);
+    render(<PersonPage project={project} personId="p1" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} records={{ list: [], waitingList: [], undated: 0 }} onOpenPage={onOpenPage} />);
     fireEvent.click(within(screen.getByTestId("panel-records")).getByRole("button", { name: "Search around them" }));
     expect(onOpenPage).toHaveBeenCalledWith({ section: "archives", archives: { personId: "p1", around: true } });
     cleanup();

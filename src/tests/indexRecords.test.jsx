@@ -3,7 +3,7 @@ import React from "react";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import ArchivesSection from "../components/evidence/ArchivesSection.jsx";
 import DocumentsSection from "../components/evidence/DocumentsSection.jsx";
-import PersonPanel from "../components/PersonPanel.jsx";
+import PersonPage from "../components/PersonPage.jsx";
 import { memoryDeviceStorage } from "./ingestHelpers.js";
 import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary, recordsOfPage, recordsToReview } from "../evidence/index.js";
@@ -205,7 +205,7 @@ describe("Find in Archives indexes on a person", () => {
   it("the Family panel's Records offers it; it opens Archives indexes for the person", () => {
     const project = createProject("P", { people: [{ id: "p1", name: "Ion Hariton", events: [], periods: [], groups: [] }] });
     const onOpenPage = vi.fn();
-    render(<PersonPanel project={project} personId="p1" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} records={{ list: [], waitingList: [], undated: 0 }} onOpenPage={onOpenPage} />);
+    render(<PersonPage project={project} personId="p1" onChange={() => {}} onOpenPerson={() => {}} onClose={() => {}} records={{ list: [], waitingList: [], undated: 0 }} onOpenPage={onOpenPage} />);
     fireEvent.click(within(screen.getByTestId("panel-records")).getByRole("button", { name: "Find in Archives indexes" }));
     expect(onOpenPage).toHaveBeenCalledWith({ section: "archives", archives: { personId: "p1" } });
   });

@@ -23,6 +23,16 @@ const safeName = (s) => String(s || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
 
 const hasLibrary = (storage) => typeof storage?.dbTransact === "function";
 
+/** The files of evidence that travel in a bundle: blob keys, and the library sources they are copies of. */
+export async function evidenceInBundle(project, storage) {
+  const { evidenceSeedsOf, projectReferencesEvidence } = await import("./conclusions/evidenceSeeds.js");
+  if (!hasLibrary(storage) || !projectReferencesEvidence(project)) return { evidenceKeys: [], evidenceSources: [] };
+  const { createEvidenceLibrary } = await import("./evidence/index.js");
+  const copies = (await createEvidenceLibrary(storage).bundle.collect(evidenceSeedsOf(project))).copies.filter((c) => c.storage?.mode === "blob");
+  return { evidenceKeys: copies.map((c) => c.storage.blobKey), evidenceSources: [...new Set(copies.map((c) => c.sourceId))] };
+}
+
+/** The whole project with its media; to leave portraits of living people out, pass what withoutLivingPortraits returns. */
 export async function exportProjectZip(project, storage) {
   const zip = new JSZip();
   const normalized = normalizeProject(project);

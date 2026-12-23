@@ -160,7 +160,7 @@ describe("your records on the Local lane", () => {
     expect(links.map((b) => b.textContent)).toEqual(["Dumitru Hariton"]);   // only the persona accepted for someone; Ioan stays plain text
     expect(within(dialog).getAllByTestId("records-others")[0].textContent).toBe("also in it: Ioan Hariton (father)");
     fireEvent.click(links[0]);
-    await waitFor(() => expect(screen.getByRole("dialog", { name: "Family of Dumitru D. Hariton" })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("main", { name: "Page of Dumitru D. Hariton" })).toBeTruthy());
     expect(screen.queryByRole("dialog", { name: "Records at Săhăteni" })).toBeNull();
   }, 25000);
 

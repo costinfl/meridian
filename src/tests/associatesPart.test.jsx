@@ -1,8 +1,14 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import React from "react";
+import React, { useState } from "react";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { graphFixture } from "./graphHelpers.js";
-import PeopleSection from "../components/evidence/PeopleSection.jsx";
+import AssociatesPart from "../components/person/AssociatesPart.jsx";
+
+// the page around the part: whose associates they are, and going to somebody's page
+function PeopleSection({ library, project, onOpen }) {
+  const [id, setId] = useState(project.settings?.focusPersonId);
+  return <><input aria-label="Person" value={id} onChange={(e) => setId(e.target.value)} /><AssociatesPart library={library} project={project} personId={id} onOpenPerson={setId} onOpen={onOpen} /></>;
+}
 
 afterEach(() => cleanup());
 
@@ -15,8 +21,8 @@ const projectOf = (fx, extra = {}) => ({
   families: fx.families, personaLinks: fx.links, relationships: [], settings: { focusPersonId: "i2" }, ...extra,
 });
 
-describe("People section (P8.T5)", () => {
-  it("lists records by person, follows accepted links, marks possible ones, filters, switches person, shows kinship, opens a page", async () => {
+describe("Associates on the person page (P8.T5; moved from Evidence → People)", () => {
+  it("lists records by person, follows accepted links, marks possible ones, filters, switches person, opens a page", async () => {
     const fx = await graphFixture();
     const onOpen = vi.fn();
     render(<PeopleSection library={fx.library} project={projectOf(fx)} onOpen={onOpen} />);
@@ -30,7 +36,6 @@ describe("People section (P8.T5)", () => {
     expect(others.some((t) => /godparent.*Ana Popescu/.test(t))).toBe(true);
     expect(others.some((t) => /father.*Dumitru Hariton.*same house|father.*Dumitru Hariton/.test(t))).toBe(true);
     expect(others.join("|")).not.toMatch(/Maria Hariton$/);        // rejected link (Ana -> Maria) never shown as a person
-    expect(screen.queryByTestId("kinship")).toBeNull();               // the focus person itself
 
     // open the page
     fireEvent.click(within(card).getByRole("button", { name: "Open page" }));
@@ -46,11 +51,10 @@ describe("People section (P8.T5)", () => {
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/^No records/));
     fireEvent.change(screen.getByLabelText("From year"), { target: { value: "" } });
 
-    // click the linked father: switch person; kinship to the focus is shown
+    // click the linked father: switch person
     card = await screen.findByTestId("fan-record");
     fireEvent.click(within(card).getByRole("button", { name: "Dumitru Hariton" }));
     await waitFor(() => expect(screen.getByLabelText("Person").value).toBe("i1"));
-    expect(screen.getByTestId("kinship").textContent).toMatch(/Dumitru Hariton is the father of Ion Hariton/);
     await waitFor(() => expect(screen.getByRole("status").textContent).toMatch(/^1 record$/));
     expect(screen.getByTestId("fan-record").textContent).toMatch(/As father \(“Dumitru Hariton”\)/);
     expect(screen.getByTestId("fan-record").textContent).not.toMatch(/possible: this link/);
@@ -86,10 +90,5 @@ describe("People section (P8.T5)", () => {
     fireEvent.change(screen.getByLabelText("Person"), { target: { value: "i1" } });
     await waitFor(() => expect(screen.getByTestId("fan-second").textContent).toMatch(/Records of possible: Ion Hariton/));
     expect(screen.getByTestId("fan-second").textContent).toMatch(/census/);
-  });
-
-  it("says so when the project has no people", () => {
-    render(<PeopleSection library={{}} project={{ people: [] }} />);
-    expect(screen.getByTestId("people-section").textContent).toMatch(/no people yet/);
   });
 });

@@ -6,7 +6,7 @@ Are Meridian's features complete, do they fit together, and do they serve geneal
 
 **Round 1 built 2026-12-22**, in two pull requests: marriages, living people and the source rule (#58); check the tree, the small repairs, Legacy facts moved and Notable people dropped (the next one).
 
-**Round 2, first part built 2026-12-22**: parents by birth and adoptive parents of one child. **Second part, built 2026-12-22**, brought forward from Round 3 and made larger: the **tree as a 3D tree** (8). The person page (5) is next.
+**Round 2, first part built 2026-12-22**: parents by birth and adoptive parents of one child. **Second part, built 2026-12-22**, brought forward from Round 3 and made larger: the **tree as a 3D tree** (8). **Third part, built 2026-12-22**: the **person page** (5), with portraits; Evidence → People moved into it.
 
 ## In short
 

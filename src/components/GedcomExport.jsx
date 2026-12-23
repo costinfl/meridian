@@ -146,7 +146,7 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
             <div style={small}>{mode === "full" ? "Everything about them is written." : "Their marriages are left out too, and the words and images of records they are in. Names typed in other people's notes, labels, sources or citations are not searched: check those yourself."}</div>
           </fieldset>
         )}
-        {toJoin > 0 && <div data-testid="gedcom-to-join" style={small}>{plural(toJoin, "couple has", "couples have")} a marriage or divorce as separate events; those are written as events, not as MARR or DIV. Join them in the family panel (click a person's name).</div>}
+        {toJoin > 0 && <div data-testid="gedcom-to-join" style={small}>{plural(toJoin, "couple has", "couples have")} a marriage or divorce as separate events; those are written as events, not as MARR or DIV. Join them on their page (click a person's name).</div>}
         {error && <div role="alert" style={{ ...small, color: C.accent ?? C.ink }}>{error}</div>}
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 8 }}>
           <button style={btnStyle(false)} onClick={onClose}>Cancel</button>

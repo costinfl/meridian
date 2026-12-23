@@ -5,7 +5,7 @@ import { joinOffer, joinCoupleEvents } from "../models/coupleFacts.js";
 import { formatFactDate } from "../models/factDate.js";
 import { parseGedcomDate } from "../gedcom.js";
 
-// The marriage and divorce of a couple in the family panel (feature review, round 1): one line each, with Edit, or Add;
+// The marriage and divorce of a couple on their page (feature review, round 1): one line each, with Edit, or Add;
 // and the offer to join separate "Marries …" events of the two timelines into the couple's one. Nothing is joined
 // without the click (I6).
 

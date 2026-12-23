@@ -159,7 +159,7 @@ describe("the Check the tree window", () => {
     expect(screen.getAllByTestId("tree-finding")).toHaveLength(61);
     const first = within(screen.getAllByTestId("tree-finding")[0]);
     fireEvent.click(first.getByRole("button", { name: "Open Birth" }));
-    fireEvent.click(first.getByRole("button", { name: "Open the family of Ana" }));
+    fireEvent.click(first.getByRole("button", { name: "Open the page of Ana" }));
     fireEvent.click(first.getByRole("button", { name: "It is right" }));
     fireEvent.click(screen.getByRole("button", { name: "Show put aside (1)" }));
     fireEvent.click(screen.getByRole("button", { name: "Look again" }));

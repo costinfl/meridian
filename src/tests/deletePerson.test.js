@@ -5,7 +5,7 @@ import { addLink, currentLinks, currentLinkFor } from "../conclusions/personaLin
 import { acceptMatch } from "../conclusions/matching.js";
 import { addConclusionEvidence, addProofNote, addRelationship } from "../conclusions/conclusions.js";
 import { deletePerson, deletionSummary, PERSON_DELETED, sameButView } from "../conclusions/deletePerson.js";
-import { describeDeletion } from "../components/PersonPanel.jsx";
+import { describeDeletion } from "../components/person/DeletePart.jsx";
 
 const byId = (p) => Object.fromEntries(p.people.map((x) => [x.id, x]));
 

@@ -8,7 +8,7 @@ import { SAMPLE_PEOPLE } from "../sampleData.js";
 let made;
 const fake = async () => ({ createTreeScene: (canvas, opts) => { made = { canvas, opts, setTree: vi.fn(), resize: vi.fn(), select: vi.fn(), flyTo: vi.fn(), whole: vi.fn(), turn: vi.fn(), zoom: vi.fn(), pan: vi.fn(), placeOf: () => ({ x: 100, y: 100, r: 20 }), repaint: vi.fn(), dispose: vi.fn() }; return made; } });
 const show = async (more = {}) => {
-  const p = { people: [...SAMPLE_PEOPLE, { id: "x", name: "Vasile Străinul", birth: {}, death: {}, spouseIds: [] }], focusId: "i1", onOpenFamily: vi.fn(), onFocus: vi.fn(), onClose: vi.fn(), loadScene: fake, ...more };
+  const p = { people: [...SAMPLE_PEOPLE, { id: "x", name: "Vasile Străinul", birth: {}, death: {}, spouseIds: [] }], focusId: "i1", onOpenPerson: vi.fn(), onFocus: vi.fn(), onClose: vi.fn(), loadScene: fake, ...more };
   const r = render(<TreePage {...p} />);
   await waitFor(() => expect(screen.queryByText("The tree is growing…")).toBeNull());
   return { ...p, ...r, again: (q) => r.rerender(<TreePage {...p} {...q} />) };
@@ -29,8 +29,8 @@ describe("the Tree page", () => {
     expect(chip).toHaveTextContent("1 child");
     expect(made.select).toHaveBeenLastCalledWith("i8", ["i8", "i2", "i1"]);
     expect(made.flyTo).toHaveBeenLastCalledWith("i8");
-    fireEvent.click(within(chip).getByRole("button", { name: "Open family" }));
-    expect(p.onOpenFamily).toHaveBeenCalledWith("i8");
+    fireEvent.click(within(chip).getByRole("button", { name: "Open their page" }));
+    expect(p.onOpenPerson).toHaveBeenCalledWith("i8");
     fireEvent.click(within(chip).getByRole("button", { name: "Focus on the timeline" }));
     expect(p.onFocus).toHaveBeenCalledWith("i8");
     fireEvent.keyDown(window, { key: "Escape" });
@@ -67,8 +67,8 @@ describe("the Tree page", () => {
     const p = await show({ loadScene: async () => { throw new Error("no WebGL"); } });
     expect(screen.getByRole("status")).toHaveTextContent("cannot draw in 3D");
     fireEvent.click(within(screen.getByRole("region", { name: "Grandparents" })).getByRole("button", { name: /Stoian Hariton/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Open family" }));
-    expect(p.onOpenFamily).toHaveBeenCalledWith("i8");
+    fireEvent.click(screen.getByRole("button", { name: "Open their page" }));
+    expect(p.onOpenPerson).toHaveBeenCalledWith("i8");
   });
   it("as a list on request; everything is released on leaving; nobody in the project", async () => {
     const p = await show();
