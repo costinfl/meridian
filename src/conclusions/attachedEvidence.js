@@ -46,6 +46,12 @@ export function detachableIds(project, personId, kind, factId = null) {
   return (project.conclusionEvidence ?? []).filter((e) => isEntryOf(e, ref) && !e.detachedAt && on.has(e.assertionId)).map((e) => e.assertionId);
 }
 
+/** The ids attached to a fact as contradicting it (conflicts, 2026-12-23). */
+export function contradictingIds(project, personId, kind, factId = null) {
+  const ref = factRefOf(personId, kind, factId);
+  return (project?.conclusionEvidence ?? []).filter((e) => isEntryOf(e, ref) && !e.detachedAt && e.stance === "contradicts").map((e) => e.assertionId);
+}
+
 /** The evidence once attached to a fact and detached since, newest first: [{ assertionId, detachedAt, ... }]. */
 export function detachedEvidenceOf(project, personId, kind, factId = null) {
   const ref = factRefOf(personId, kind, factId);

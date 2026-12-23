@@ -154,7 +154,7 @@ export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
         else has = (project.relationships ?? []).some((r) => (rel.relation === "godparent" ? isGodpair(r, them.id, personId) : isGodpair(r, personId, them.id)));
         if (has) { out.present.push(`${word} ${name}`); continue; }
         if (held) {
-          out.notes.push({ key, kind: "conflict", text: `The record names ${name} as ${held.who === me ? "" : `${displayName(held.who)}'s `}${slot}; the timeline has ${held.current ? displayName(held.current) : "someone else"}.` });
+          out.notes.push({ key, kind: "conflict", childId: held.who.id, parentId: held.current?.id ?? null, slot, otherPersonaId: held.who === me ? other.id : my.id, otherName: held.who === me ? name : displayName(me), linked: !!them, proposed: rel.assertion?.status === "proposed", text: `The record names ${name} as ${held.who === me ? "" : `${displayName(held.who)}'s `}${slot}; the timeline has ${held.current ? displayName(held.current) : "someone else"}.` });
           continue;
         }
       } else if (isWaiting) {
@@ -169,7 +169,7 @@ export function relativesFor(idx, project, { personId, recordId, myPersonas }) {
         continue;
       } else if (rel.relation === "parent" && holderOf(me, slot, kind)) {
         const current = people.get(holderOf(me, slot, kind));
-        out.notes.push({ key, kind: "conflict", text: `The record names ${name} as ${slot}; the timeline has ${current ? displayName(current) : "someone else"}.` });
+        out.notes.push({ key, kind: "conflict", childId: me.id, parentId: current?.id ?? null, slot, otherPersonaId: other.id, otherName: name, linked: !!them, proposed: rel.assertion?.status === "proposed", text: `The record names ${name} as ${slot}; the timeline has ${current ? displayName(current) : "someone else"}.` });
         continue;
       }
       const a = rel.assertion;

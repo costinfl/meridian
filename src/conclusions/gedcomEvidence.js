@@ -80,6 +80,7 @@ export async function gedcomEvidence(lib, project) {
 
   // the facts and their confirmed values (a fact with confirmed evidence goes out even when not ticked Verified)
   const factCitations = {};
+  const against = new Set((project.conclusionEvidence ?? []).filter((e) => e.stance === "contradicts" && !e.detachedAt).map((e) => `${e.conclusion?.id}|${e.assertionId}`));   // cited, said to contradict
   const couples = (project.families ?? []).flatMap((f) => COUPLE_FACTS.filter((w) => coupleFactOf(f, w)).map((w) => [coupleFactId(f.id, w), f[w]]));   // once for both partners
   for (const p of [...(project.people ?? []), null]) {
     const facts = !p ? couples : [
@@ -99,7 +100,7 @@ export async function gedcomEvidence(lib, project) {
         await noteSource(ev.source);
         const imageKey = await noteImage(ev.region, ev.record, ev.page, ev.copy, ev.source, ev.record?.kind ? `${ev.record.kind} record` : "");
         const who = ev.persona?.nameAsWritten ? `${ev.persona.nameAsWritten}: ` : "";
-        out.push({ sourceId: ev.source.id, page: pageText(ev.copy, ev.page), pageOnly: pageText(null, ev.page), text: `${who}${a.originalValue ?? ""}`.trim(), pageId: ev.page?.id ?? null, recordId: ev.record?.id ?? null, imageKey });
+        out.push({ ...(against.has(`${ref}|${a.id}`) ? { contradicts: true } : {}), sourceId: ev.source.id, page: pageText(ev.copy, ev.page), pageOnly: pageText(null, ev.page), text: `${who}${a.originalValue ?? ""}`.trim(), pageId: ev.page?.id ?? null, recordId: ev.record?.id ?? null, imageKey });
       }
       if (out.length) factCitations[ref] = out;
     }
@@ -141,11 +142,14 @@ export async function gedcomEvidence(lib, project) {
   return { sources: [...sources.values()], factCitations, linkedRecords, images: [...images.values()] };
 }
 
+/** How many facts have a confirmed record that supports them (one that only contradicts is not evidence for it). */
+export const supportedFacts = (evidence) => Object.values(evidence?.factCitations ?? {}).filter((l) => l.some((c) => !c.contradicts)).length;
+
 /** What an export will carry, for the dialog: { people, facts, records, images }. */
 export function gedcomEvidenceCounts(project, evidence) {
   return {
     people: (project.people ?? []).length,
-    facts: Object.keys(evidence?.factCitations ?? {}).length,
+    facts: supportedFacts(evidence),
     records: Object.values(evidence?.linkedRecords ?? {}).reduce((n, l) => n + l.length, 0),
     images: (evidence?.images ?? []).length,
   };

@@ -5,8 +5,9 @@ import { SAMPLE_PEOPLE, SAMPLE_ANNOTATIONS, SAMPLE_ERAS } from "./sampleData.js"
 import { LANES } from "./context/lanes.js";
 import { useContextLanes } from "./hooks/useContextLanes.js";
 import { usePersonRecords } from "./hooks/usePersonRecords.js";
-import RecordRow from "./components/RecordRow.jsx";
-import { detachFromProject, detachableIds, detachedEvidenceOf, factOf } from "./conclusions/attachedEvidence.js";
+import RecordRow, { usedWords } from "./components/RecordRow.jsx";
+import { currentConclusions } from "./conclusions/proofNotes.js";
+import { contradictingIds, detachFromProject, detachableIds, detachedEvidenceOf, factOf } from "./conclusions/attachedEvidence.js";
 import { ROW, laneLayout, clampHeight } from "./context/laneLayout.js";
 import PlacesPanel from "./components/PlacesPanel.jsx";
 import PlaceRecords from "./components/PlaceRecords.jsx";
@@ -395,7 +396,7 @@ function ContextLane({ lane, layout, x, ppy, viewRange, onHover, onLeave, onOpen
 
 // the hover of a person's records mark: each record, their role in it, and what it is evidence for
 function personRecordsHover(m) {
-  const lines = m.records.slice(0, 8).map((r) => `${r.kind}${r.role ? ` (as ${r.role})` : ""}${r.fromIndex ? " · from the Archives index" : ""} · ${r.waiting ? "waiting in Matches" : r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}`);
+  const lines = m.records.slice(0, 8).map((r) => `${r.kind}${r.role ? ` (as ${r.role})` : ""}${r.fromIndex ? " · from the Archives index" : ""} · ${r.waiting ? "waiting in Matches" : usedWords(r)}`);
   if (m.records.length > 8) lines.push(`… and ${m.records.length - 8} more`);
   return [`${m.year} · ${m.records.length} record${m.records.length === 1 ? "" : "s"} ${m.waiting ? "waiting in Matches (not accepted yet)" : "of this person"}`, ...lines, "click to see them (all of this person's records: Show all records…)"];
 }
@@ -741,6 +742,7 @@ export default function App() {
     }
     const person = people.find((p) => p.id === open.personId);
     if (!person) return;
+    if (open.kind === "person") { openPersonPage(person.id, open.ref ? { focus: { compare: open.ref } } : {}); return; }   // a conclusion: it is on their page
     const item = open.kind === "birth" || open.kind === "death" ? person[open.kind] : (person[ARR_KEY[open.kind]] ?? []).find((x) => x.id === open.itemId);
     if (item) openItem({ kind: open.kind, item, laneKey: "p:" + person.id, laneId: person.id });
   };
@@ -764,11 +766,23 @@ export default function App() {
   };
 
   /* P6.T5: attach a confirmed assertion to a fact (a user action; the fact's own values do not change) */
-  const attachEvidence = async ({ kind, id, laneId, assertionId }) => {
+  const attachEvidence = async ({ kind, id, laneId, assertionId, stance = null }) => {
     const [{ createEvidenceLibrary }, { attachAssertionToFact, attachToProject }] = await Promise.all([import("./evidence/index.js"), import("./conclusions/factEvidence.js")]);
-    const target = { personId: laneId, kind, factId: kind === "birth" || kind === "death" ? null : id, assertionId };
+    const target = { personId: laneId, kind, factId: kind === "birth" || kind === "death" ? null : id, assertionId, stance };
     await attachAssertionToFact({ library: createEvidenceLibrary(storage), project, ...target });   // checks: confirmed, fact exists
-    updateProject((prev) => attachToProject(prev, target));                                           // applied to the latest project
+    const judged = stance === "contradicts" ? await judge(target) : (p) => p;
+    updateProject((prev) => judged(attachToProject(prev, target)));                                   // applied to the latest project
+  };
+  // the researcher's word on an attached record, from the fact's editor (conflicts, 2026-12-23). It is kept with the
+  // two values, so the question comes back when one of them changes
+  const judge = async ({ personId, kind, factId, assertionId, stance }) => {
+    const [{ createEvidenceLibrary }, { readWeighing }, { sayStance }] = await Promise.all([import("./evidence/index.js"), import("./hooks/useConflicts.js"), import("./conclusions/conflicts.js")]);
+    const w = await readWeighing(createEvidenceLibrary(storage), project);
+    return (p) => sayStance(w.idx, p, { personId, kind, factId, assertionId, stance }, { ancestors: w.ancestors });
+  };
+  const stanceEvidence = async ({ kind, id, laneId, assertionId, stance }) => {
+    const judged = await judge({ personId: laneId, kind, factId: factIdOf(kind, id), assertionId, stance });
+    updateProject((prev) => judged(prev));
   };
   // detach evidence from a fact (PR #36): the entry is kept, marked detached; assertions and the fact's values untouched
   const factIdOf = (kind, id) => (kind === "birth" || kind === "death" ? null : id);
@@ -778,7 +792,8 @@ export default function App() {
     updateProject((prev) => detachFromProject(prev, target));
   };
   const evidenceProps = (laneQuery) => ({
-    onAttach: attachEvidence, onDetach: detachEvidence,
+    onAttach: attachEvidence, onDetach: detachEvidence, onStance: stanceEvidence,
+    contradictingFor: ({ kind, id, laneId }) => contradictingIds(project, laneId, kind, factIdOf(kind, id)),
     onOpenRecord: (open) => { setItemModal(null); setEvidenceOpen(open); goTo("evidence"); },
     detachableFor: ({ kind, id, laneId }) => detachableIds(project, laneId, kind, factIdOf(kind, id)),
     detachedFor: ({ kind, id, laneId }) => detachedEvidenceOf(project, laneId, kind, factIdOf(kind, id)),
@@ -1185,7 +1200,7 @@ export default function App() {
       {/* ------- evidence page (replaces the board while shown; the timeline keeps its state) ------- */}
       {evidenceOn && page === "evidence" && (
         <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
-          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} onOpenNote={openNote} treeCount={tree.open.length} onCheckTree={() => setTreeOpen(true)} />
+          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} onOpenNote={openNote} treeCount={tree.open.length} onOpenPerson={(id, ref) => openPersonPage(id, ref ? { focus: { compare: ref } } : {})} onCheckTree={() => setTreeOpen(true)} />
         </Suspense>
       )}
 
@@ -1438,7 +1453,7 @@ export default function App() {
       {/* item modal — create / edit / view */}
       {sharing && <ShareBundle plan={sharing} onInclude={() => { setSharing(null); doExportZip(); }} onLeaveOut={() => doExportWithout(sharing)} onClose={() => setSharing(null)} />}
       {gedcomOpen && (
-        <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0}
+        <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0} conclusions={project ? currentConclusions(project) : null}
           onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage}
           onDownload={downloadBlob} onDone={(msg) => { setGedcomOpen(false); flash(msg); }} onClose={() => setGedcomOpen(false)} />
       )}

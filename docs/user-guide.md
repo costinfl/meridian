@@ -97,6 +97,35 @@ Click a person's **name** in their lane to open **their page**: everything Merid
 - **Parents by birth and adoptive parents.** A child can have both. Once a parent is marked *adoptive*, their page shows **Parents by birth** and **Adoptive parents**, each with a father and a mother; for a child whose parents by birth are entered, **Add adoptive parents…** opens the second group. When a step-parent adopts, the other parent stays in both as the parent by birth. Relatives of both families have names, and those through the adoption say so (*grandparent, by adoption*); somebody related both ways has the relation by birth. A baptism offers the parents by birth even when the adoptive ones are there, and an adoption record offers the adoptive ones. A child has one set of each kind: note a second adoption in the text of the first. When a GEDCOM file gives a child two families and marks neither as adoptive, the first is used and the import message says so.
 - **Associates** (with the evidence layer on): everyone they stood beside in the records: godparents, witnesses, informants, neighbours from the same house. Each record shows its kind, date, place, source and page, their own role, and the others named in it with their role, the relation the record states, **same house** when the house number is the same, and the person of your tree they are linked to; click that name for their page. Links you **accepted** are followed, links not decided yet are shown as **possible**, rejected ones are never used. Filter by **Records with a** role and by **Years**; **Steps** 2 also shows the records of the people linked to those associates. Nothing here is saved: it is worked out from your records and tree.
 
+### When records disagree
+
+![A fact, its records and the conclusion](images/weigh.jpg)
+
+Under a fact, *1 record to weigh* means that a record does not agree with it. **Compare** puts the fact and its records side by side: date, place, role, source, and a link to the page. Say for each record:
+
+- **Supports**: you accept it as evidence for the fact all the same.
+- **Contradicts**: it says something else, and you keep your fact.
+- **Not a conflict**: it can be left aside, for example an age that was guessed.
+
+Supports and Contradicts also attach the record to the fact. The fact itself never changes by this, and every click has **Undo**. If the record is right and your fact is wrong, change the fact with **Edit**.
+
+**What Meridian compares.** Only values you confirmed, in records attached to the fact or accepted for the person in Matches:
+
+| Fact | A record disagrees when |
+| --- | --- |
+| Birth | a birth record or a *born* date cannot be the same date; a baptism is before the birth; a stated age gives a birth more than 3 years away |
+| Death | a death record or a *died* date cannot be the same date; a burial is before the death |
+| Marriage, divorce, events, roles, groups | the date of a record attached to that fact is outside the fact's dates |
+| The places of all these | both places are linked to the gazetteer and neither lies inside the other |
+
+*1849* and *12 March 1849* agree. Julian and Gregorian dates are compared as days. Places not linked to the gazetteer are never called a conflict, since two spellings may be one village.
+
+**Parents.** When a record names another father or mother, the **Family** part says so at that parent, with **Not a conflict**. A parent written with fewer or slightly different names (*Maria* for *Maria Hariton*) is not another parent.
+
+**Write a conclusion…** answers *Why did you decide this way?* on any fact, parent or marriage, whether or not records disagree. **Reword** and **Remove** keep what you wrote before under **Earlier wordings**, with its date. Conclusions go with the project's bundle and with GEDCOM, and **Search by meaning** finds them.
+
+**The question comes back** when you change the fact's date or place, or when the record's value changes. **Evidence → To review** lists every open one as **Conflicts to weigh**.
+
 ## The family tree in 3D
 
 **Tree** in the toolbar opens the family of the focus person as a large tree that you can turn all the way round.
@@ -270,6 +299,8 @@ GEDCOM is the common exchange format of genealogy programs. Meridian reads and w
 - the sources those facts cite, whether or not a source is marked **Verified**;
 - with the evidence layer, **the records behind your facts**, and also any fact not ticked **Verified** that has a confirmed record behind it (the record counts as its verification): each fact cites the confirmed values it was read from, as a citation of the library source with where it is (`PAGE registru-1850.jpg, f. 12v`) and the words as written (`TEXT Ion: născut la 2 mai 1850`);
 - **the records you accepted in Matches**: a record of the same event as a fact whose date agrees is cited on that fact (a death record on the death); a marriage of a couple of your tree is cited on their marriage when the dates agree, else goes on their family as a `MARR` of its own; any other record becomes its own event (`BAPM` for a baptism, `BURI`, `CENS`, or an event with its type), with its date and place, citing the record (*Iohannes Hariton, father · baptism 20 Feb 1877 (Julian)*). A record already cited by a fact is not repeated.
+
+- **your conclusions**, as a note *Conclusion: …* on the fact, or on the family for a parent or a marriage. A record that contradicts a fact is cited there with the note *Contradicts this fact*, and does not count as its verification. When Meridian reads such a file back, the mark on the citation stays and the conclusion on a fact becomes its note; those on families are not read.
 
 Only **confirmed** values and **accepted** links go out: proposed or AI-read values, candidates, waiting or rejected links, and withdrawn records never do.
 
@@ -465,6 +496,8 @@ Dates before 1919 are read as Julian-calendar dates (Romania's civil and church 
 - **Skip for now** moves a record to the end of the list for this browser session (**Show skipped in order again** brings it back).
 - On a page, once the last proposed value of a record is decided, **Next record to review** takes you to the next one, on this page or in another document.
 
+**Conflicts to weigh**, below the records, lists the facts and parents that a confirmed record does not agree with. **Compare on their page** opens the comparison (see [When records disagree](#when-records-disagree)). They count in the number beside **To review**.
+
 In Documents, **See them by record** next to *N proposed values waiting for review* opens this list. On the timeline, the toolbar shows *N to review* beside **Evidence** while records wait; it opens this list.
 
 ### Search
@@ -585,7 +618,7 @@ People created here are added to your tree; add them to the timeline with **+ re
 
 ### Evidence on the timeline
 
-With the evidence layer on, the editor of a birth, death, event, role or group shows an **Evidence** section: the evidence attached to that fact, where it was read, and a crop of the page. In research mode, **Attach evidence…** searches confirmed values by a person's name as written (for example "Loti") and attaches the one that supports the fact. Attaching does not change the fact itself. **Detach** takes off evidence you attached (a wrong one): the line *Detached. The fact's own values are unchanged.* has **Undo**, and the fact keeps what it had, also a date taken from the record. Detached evidence is kept under **Detached earlier (n)**, with the day it was detached and **Attach again**. If the fact's day and month came from the record you detached (and no attached record still gives them), the section offers **Go back to the year only** (for a role or group, per end); nothing changes until you click. The fact's own evidence from converting the old timeline is not offered. When an attached record gives a day or month in the fact's year that the fact does not have yet, the section offers it: *The record gives the date 26 March 1866 (Julian) = 7 April 1866 (Gregorian).* **Use the record's date** puts it on the fact (as an edit you made, so the evidence records it); nothing changes until you click. For a role or group the offer names the end it fits, by year: **Use it for the start** or **Use it for the end** (never one that would put the start after the end). **Add to timeline** in Matches (from stamps and notes) also keeps a record's day and month.
+With the evidence layer on, the editor of a birth, death, event, role or group shows an **Evidence** section: the evidence attached to that fact, where it was read, and a crop of the page. In research mode, **Attach evidence…** searches confirmed values by a person's name as written (for example "Loti") and attaches the one that supports the fact, or, with **Attach as contradicting**, one that speaks against it. Each attached value says *supports* or *contradicts*, and **It contradicts** or **It supports** changes that. One that contradicts never offers its date to the fact. Attaching does not change the fact itself. **Detach** takes off evidence you attached (a wrong one): the line *Detached. The fact's own values are unchanged.* has **Undo**, and the fact keeps what it had, also a date taken from the record. Detached evidence is kept under **Detached earlier (n)**, with the day it was detached and **Attach again**. If the fact's day and month came from the record you detached (and no attached record still gives them), the section offers **Go back to the year only** (for a role or group, per end); nothing changes until you click. The fact's own evidence from converting the old timeline is not offered. When an attached record gives a day or month in the fact's year that the fact does not have yet, the section offers it: *The record gives the date 26 March 1866 (Julian) = 7 April 1866 (Gregorian).* **Use the record's date** puts it on the fact (as an edit you made, so the evidence records it); nothing changes until you click. For a role or group the offer names the end it fits, by year: **Use it for the start** or **Use it for the end** (never one that would put the start after the end). **Add to timeline** in Matches (from stamps and notes) also keeps a record's day and month.
 
 **Records on a person's lane.** Every record where someone in it is linked to a person (accepted in **Matches**) shows as a small square just above that person's life line, at the record's year, in any role: their own baptism, but also as father at a child's baptism, witness or godparent. A square is **solid** when the record is evidence for one of their facts (its date, place or name is attached to their birth, an event, a role…), **hollow** while it is not used yet; so you see at a glance which parts of a life rest on records, and which linked records still wait. Hover for each record, the role and what it is evidence for; click to list them, with **Open the page**. The hover of the person's name counts their records (and how many have no date).
 

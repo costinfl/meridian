@@ -119,7 +119,7 @@ export function createMediaPin({ year, sourceId = null, label = "", color = null
    `assertionIds` / `preferredAssertionId`, and families become the source of truth for
    fatherId / motherId / spouseIds. Projects without `families` get them built from the legacy
    fields; afterwards the legacy fields are derived from families. */
-const EVIDENCE_LISTS = ["personaLinks", "relationships", "conclusionEvidence", "proofNotes"];
+const EVIDENCE_LISTS = ["personaLinks", "relationships", "conclusionEvidence", "proofNotes"];   // (conflictChecks: optional, made by the first mark)
 
 export function normalizeProject(project) {
   if (!project) return project;

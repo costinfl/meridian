@@ -179,7 +179,7 @@ const QUALITY = { 0: "unreliable", 1: "questionable", 2: "secondary evidence", 3
 /** Every citation of a fact: its source, where in it, what it says, and the page of the document when a GEDZIP brought one (GEDCOM 7.0 import, 2026-12-19). */
 export function Citations({ item, sources, onOpenPage }) {
   // the fact's own source is shown above, so a citation of it that adds nothing is not repeated
-  const list = citationsOf(item).filter((c) => c.page || c.text || c.copyId || QUALITY[c.quality] || c.sourceId !== item?.sourceId);
+  const list = citationsOf(item).filter((c) => c.page || c.text || c.copyId || c.contradicts || QUALITY[c.quality] || c.sourceId !== item?.sourceId);
   if (!list.length) return null;
   return (
     <div>
@@ -189,6 +189,7 @@ export function Citations({ item, sources, onOpenPage }) {
           <div key={i} data-testid="fact-citation" style={{ font: "400 11px Archivo, sans-serif", color: C.inkSoft, marginTop: 4, whiteSpace: "pre-wrap" }}>
             {src && <span style={{ fontWeight: 600 }}>{src.title}{(c.page || c.text) ? " — " : ""}</span>}
             {c.page && <span>Where: {c.page}</span>}{c.page && c.text && " · "}{c.text && <span>Says: “{c.text}”</span>}
+            {c.contradicts && <span style={{ color: C.focus, fontWeight: 600 }}>{(c.page || c.text) ? " · " : ""}Contradicts this fact</span>}
             {QUALITY[c.quality] && <span>{(c.page || c.text) ? " · " : ""}Quality: {QUALITY[c.quality]}</span>}
             {c.copyId && onOpenPage && (
               <button type="button" onClick={() => onOpenPage({ copyId: c.copyId, pageId: c.pageId ?? null })} style={{ ...btnStyle, marginLeft: 8, padding: "1px 6px", fontSize: 10 }}>Open the page</button>
@@ -324,7 +325,9 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
       <FactEvidence storage={storage} fact={descriptor.item} defaultQuery={evidence.defaultQuery} autoSearch={!!evidence.autoSearch}
         onUseDate={mode === "edit" && DATED.has(kind) ? (d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: factDateFields(d) }) : null}
         onUseRangeDate={mode === "edit" && DATED_RANGE.has(kind) ? (which, d) => onSave({ kind, mode: "edit", id: descriptor.id, laneKey: descriptor.laneKey, laneId: descriptor.laneId, values: rangeEndFields(which, d) }) : null}
-        onAttach={mode === "edit" ? (assertionId) => evidence.onAttach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionId }) : null}
+        onAttach={mode === "edit" ? (assertionId, stance) => evidence.onAttach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionId, stance }) : null}
+        onStance={mode === "edit" && evidence.onStance ? (assertionId, stance) => evidence.onStance({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionId, stance }) : null}
+        contradicting={evidence.contradictingFor?.({ kind, id: descriptor.id, laneId: descriptor.laneId }) ?? []}
         onDetach={mode === "edit" && evidence.onDetach ? (assertionIds) => evidence.onDetach({ kind, id: descriptor.id, laneId: descriptor.laneId, assertionIds }) : null}
         detachable={evidence.detachableFor?.({ kind, id: descriptor.id, laneId: descriptor.laneId }) ?? []}
         detached={evidence.detachedFor?.({ kind, id: descriptor.id, laneId: descriptor.laneId }) ?? []}

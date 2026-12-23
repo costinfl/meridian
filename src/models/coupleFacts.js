@@ -169,7 +169,8 @@ export function movedRefs(project, rename) {
     else if (conclusionEvidence[seen.get(k)].detachedAt && !moved.detachedAt) conclusionEvidence[seen.get(k)] = moved;   // attached on one of them: attached
   }
   const proofNotes = (project.proofNotes ?? []).map((n) => (n.subjects?.some((s) => s.kind === "fact" && rename(s.id) !== s.id) ? { ...n, subjects: n.subjects.map((s) => (s.kind === "fact" ? { ...s, id: rename(s.id) } : s)) } : n));
-  return { conclusionEvidence, proofNotes };
+  const conflictChecks = project.conflictChecks?.map((c) => (c.conclusion?.kind === "fact" && rename(c.conclusion.id) !== c.conclusion.id ? { ...c, conclusion: { ...c.conclusion, id: rename(c.conclusion.id) } } : c));
+  return { conclusionEvidence, proofNotes, ...(conflictChecks ? { conflictChecks } : {}) };
 }
 
 /** The couple's fact as an ordinary event of one partner (the other is deleted from the tree). */

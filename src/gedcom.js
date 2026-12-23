@@ -106,7 +106,7 @@ function pushText(L, level, tag, value) {
  * `families`: the project's, for the marriage and divorce of each couple (MARR and DIV on their FAM; feature review,
  * round 1). Without them a couple's derived events go out as events, so nothing is lost silently.
  */
-export function exportGedcom(people, { families = [], sources = [], version = "5.5.1", evidence = null, media = null } = {}) {
+export function exportGedcom(people, { families = [], sources = [], version = "5.5.1", evidence = null, media = null, conclusions = null } = {}) {
   const v7 = version === "7.0";
   const L = v7 ? ["0 HEAD", "1 GEDC", "2 VERS 7.0", "1 SOUR MERIDIAN"] : ["0 HEAD", "1 SOUR MERIDIAN", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"];
   const text = (level, tag, value) => (v7 ? pushText7(L, level, tag, value) : pushText(L, level, tag, value));
@@ -135,6 +135,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
   const repoXref = new Map();
   const objXref = new Map();   // 7.0: one OBJE record per record image
 
+  const byId = new Map(people.map((p) => [p.id, p]));
   const famKey = (f, m) => `${f || ""}|${m || ""}`;
   const fams = new Map();
   // a child's sets of parents: by birth, and the adoptive ones when both are known
@@ -159,7 +160,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
   // a weak fact checked with no better source (PR #56 review, b): a NOTE on its first citation written, read back
   const citeAll = (fact) => {
     let noted = !fact?.weakChecked;
-    for (const c of citationsOf(fact)) if (cite(c.sourceId, c) && !noted) { L.push(`3 NOTE ${WEAK_CHECKED_NOTE}`); noted = true; }
+    for (const c of citationsOf(fact)) if (cite(c.sourceId, c) && c.contradicts) L.push(`3 NOTE ${CONTRADICTS_NOTE}`); else if (!noted && srcXref.has(c.sourceId)) { L.push(`3 NOTE ${WEAK_CHECKED_NOTE}`); noted = true; }
   };
   const cite = (sourceId, citation = null) => {
     if (sourceId && srcXref.has(sourceId)) {
@@ -179,6 +180,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
     L.push(`${level} SOUR @${libXref.get(c.sourceId)}@`);
     if (c.page) text(level + 1, "PAGE", c.page);
     if (c.text) { L.push(`${level + 1} DATA`); text(level + 2, "TEXT", c.text); }
+    if (c.contradicts) L.push(`${level + 1} NOTE ${CONTRADICTS_NOTE}`);
     const file = c.imageKey ? media?.get(c.imageKey) : null;
     if (file) {
       if (v7) {
@@ -190,6 +192,8 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       }
     }
   };
+  // the researcher's conclusion on a fact (conflicts, 2026-12-23): Map "fact|<ref>" | "parent|<child>><parent>" | "family|<id>" -> text
+  const concluded = (ref) => { const said = conclusions?.get(`fact|${ref}`); if (said) text(2, "NOTE", `${CONCLUSION}${said}`); };
   const factCitations = evidence?.factCitations ?? {};
   const citedRecords = new Map();   // personId -> Set(recordId) already cited by a fact
   const citeFact = (p, ref) => {
@@ -200,7 +204,8 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
   };
   // a linked record (an accepted Matches link) of the same event as a fact whose date agrees is cited on that fact
   // a fact goes out when verified, or when confirmed evidence stands behind it (PR #52 review, a)
-  const out = (f, ref) => !!f?.verified || !!factCitations[ref]?.length || checkedWeak(f);
+  const out = (f, ref) => !!f?.verified || !!factCitations[ref]?.some((c) => !c.contradicts) ||   // a record that only contradicts it does not prove it
+    checkedWeak(f);
   const linksOf = (p) => (evidence?.linkedRecords?.[p.id] ?? []);
   const agrees = (fact, r) => fact?.year && r.years && fact.year >= r.years[0] - 1 && fact.year <= r.years[1] + 1;
   const onFact = (p, kind) => linksOf(p).filter((r) => r.kind === kind && agrees(p[kind], r) && !citedRecords.get(p.id)?.has(r.recordId));
@@ -223,12 +228,14 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
     const done = new Set();
     if (p.birth?.year && out(p.birth, `${p.id}#birth`)) {
       L.push("1 BIRT", `2 DATE ${date(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`);
+      concluded(`${p.id}#birth`);
       citeAll(p.birth);
       citeFact(p, `${p.id}#birth`);
       for (const r of onFact(p, "birth")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
     if (p.death?.year && out(p.death, `${p.id}#death`)) {
       L.push("1 DEAT", `2 DATE ${date(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`);
+      concluded(`${p.id}#death`);
       citeAll(p.death);
       citeFact(p, `${p.id}#death`);
       for (const r of onFact(p, "death")) { citeRecord(2, r.citation); done.add(r.recordId); }
@@ -240,6 +247,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       L.push(`1 OCCU ${r.label}`, `2 DATE FROM ${date(rangeEnd(r, "start"))} TO ${date(rangeEnd(r, "end"))}`);
       if (r.place) L.push(`2 PLAC ${r.place}`);
       if (r.note) text(2, "NOTE", r.note);
+      concluded(`${p.id}#period:${r.id}`);
       citeAll(r);
       citeFact(p, `${p.id}#period:${r.id}`);
     });
@@ -249,6 +257,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       L.push(`1 EVEN ${e.label}`, `2 TYPE ${e.type || "note"}`, `2 DATE ${date(e)}`);
       if (e.place) L.push(`2 PLAC ${e.place}`);
       if (e.note) text(2, "NOTE", e.note);
+      concluded(`${p.id}#event:${e.id}`);
       citeAll(e);
       citeFact(p, `${p.id}#event:${e.id}`);
     });
@@ -257,7 +266,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
     (p.groups || []).filter((g) => out(g, `${p.id}#group:${g.id}`)).forEach((g) => {
       // years in brackets, as before (the import reads them back); a day or month is added to the note text
       const exact = [g.startMonth, g.endMonth].some((m) => m != null) ? formatRange(g) : "";
-      text(1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}`);
+      text(1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}${conclusions?.get(`fact|${p.id}#group:${g.id}`) ? `. ${CONCLUSION}${conclusions.get(`fact|${p.id}#group:${g.id}`)}` : ""}`);
       citeAll(g);
       citeFact(p, `${p.id}#group:${g.id}`);
     });
@@ -304,6 +313,16 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
     if (f.husb) L.push(`1 HUSB @${xref(f.husb)}@`);
     if (f.wife) L.push(`1 WIFE @${xref(f.wife)}@`);
     f.chil.forEach((c) => L.push(`1 CHIL @${xref(c)}@`));
+    // conclusions on the ties of this family; not on one with a living person who is not written out
+    if (conclusions?.size) {
+      const named = (id) => { const p = byId.get(id); return p && !p.withheld ? p.name : null; };
+      for (const c of f.chil) for (const [parent, role] of [[f.husb, "father"], [f.wife, "mother"]]) {
+        const said = conclusions.get(`parent|${c}>${parent}`);
+        if (said && named(c) && named(parent)) text(1, "NOTE", `${CONCLUSION.trim().slice(0, -1)} on ${named(parent)} as ${role} of ${named(c)}: ${said}`);
+      }
+      const couple = families.find((x) => famKeyOf(x.partner1Id, x.partner2Id) === k && x.partner1Id && x.partner2Id), said = couple && conclusions.get(`family|${couple.id}`);
+      if (said && named(couple.partner1Id) && named(couple.partner2Id)) text(1, "NOTE", `${CONCLUSION.trim().slice(0, -1)} on ${named(couple.partner1Id)} and ${named(couple.partner2Id)}: ${said}`);
+    }
     const recordsLeft = [...(famMarriages.get(k) ?? [])];
     for (const { which, fact, ref } of famFacts.get(k) ?? []) {
       const tag = which === "divorce" ? "DIV" : "MARR";
@@ -312,6 +331,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       if (dated) L.push(`2 DATE ${date(fact)}`);
       if (fact.place) L.push(`2 PLAC ${fact.place}`);
       if (fact.note) text(2, "NOTE", fact.note);
+      concluded(ref);
       citeAll(fact);
       for (const c of factCitations[ref] ?? []) citeRecord(2, c);
       // an accepted marriage record that agrees is cited here, not written as a second marriage
@@ -502,10 +522,12 @@ export function parseGedcom(text) {
       const says = use(child(data, "TEXT"))?.value ?? use(child(c, "TEXT"))?.value ?? "";
       const media = mediaOf(c);
       // QUAY: how far the citation can be trusted, 0 (unreliable) to 3 (direct evidence); PR #56 review, a
+      const against = c.children.find((x) => x.tag === "NOTE" && x.value.trim() === CONTRADICTS_NOTE);
+      if (against) use(against);
       const quay = use(child(c, "QUAY"))?.value?.trim();
-      list.push({ sourceId: sourceRecords[to].id, page, text: says, ...(/^[0-3]$/.test(quay ?? "") ? { quality: +quay } : {}), ...(media.length ? { mediaFiles: media } : {}) });
+      list.push({ sourceId: sourceRecords[to].id, page, text: says, ...(/^[0-3]$/.test(quay ?? "") ? { quality: +quay } : {}), ...(against ? { contradicts: true } : {}), ...(media.length ? { mediaFiles: media } : {}) });
     }
-    if (list.length) { fact.sourceId = list[0].sourceId; fact.citations = list; }
+    if (list.length) { fact.sourceId = list.find((c) => !c.contradicts)?.sourceId ?? null; fact.citations = list; }   // one that contradicts is not its source
     // Meridian's "checked: no better source exists" (a NOTE on a citation)
     for (const c of node.children.filter((x) => x.tag === "SOUR" && x.used)) for (const n of c.children.filter((x) => x.tag === "NOTE" && x.value.trim() === WEAK_CHECKED_NOTE)) { use(n); fact.weakChecked = true; }
   };
@@ -533,6 +555,8 @@ export function parseGedcom(text) {
         if (d.year) Object.assign(fact, d);
         const place = use(child(n, "PLAC"))?.value;
         if (place) fact.place = place;
+        const said = n.children.find((c) => c.tag === "NOTE" && c.value.startsWith(CONCLUSION));   // our own conclusion, kept as the fact's note
+        if (said) fact.note = noteText(use(said));
         citeOn(fact, n);
       } else if (tag === "OCCU") {
         use(n);
@@ -667,6 +691,10 @@ export function parseGedcom(text) {
   // own pictures of the people and families kept (their files, for a GEDZIP)
   return { version: v7 ? "7.0" : version, people: derivePeopleFromFamilies(keep, families), sources, families, skipped, ownMedia };
 }
+
+/** A record cited on a fact that it contradicts, and the researcher's conclusion (conflicts, 2026-12-23). */
+export const CONTRADICTS_NOTE = "Contradicts this fact";
+export const CONCLUSION = "Conclusion: ";
 
 /** The note a citation carries when its fact was checked and no better source exists (Meridian; PR #56 review, b). */
 export const WEAK_CHECKED_NOTE = "Meridian: checked, no better source exists";

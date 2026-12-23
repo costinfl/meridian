@@ -14,6 +14,8 @@ import NameVariants from "./NameVariants.jsx";
 import GivenNames from "./GivenNames.jsx";
 import SearchSection from "./SearchSection.jsx";
 import ReviewSection from "./ReviewSection.jsx";
+import { useWeighing } from "../../hooks/useConflicts.js";
+import { openConflicts, countConflicts } from "../../conclusions/conflicts.js";
 import MatchesSection from "./MatchesSection.jsx";
 import PlacesSection from "./PlacesSection.jsx";
 import GeoNamesSettings from "./GeoNamesSettings.jsx";
@@ -24,7 +26,7 @@ import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/ma
 
 // The Evidence page (its own page beside the timeline; loaded lazily from App.jsx; on unless the project turns it off).
 // Sections: Search, Documents (with the page workspace and the review queue), To review (records with proposed values), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
-export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote, treeCount = 0, onCheckTree = null }) {
+export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote, treeCount = 0, onCheckTree = null, onOpenPerson = null }) {
   // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
   const placesFocus = initialOpen?.places ? initialOpen : null;
@@ -74,6 +76,10 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
   // records with values still proposed (the To review counter), counted again when a section opens
   const [toReview, setToReview] = useState(0);
   const weakFacts = useMemo(() => weakCitationFacts(project).length, [project]);   // counted with the records (PR #56 review, b)
+  // records that do not agree with the timeline (conflicts, 2026-12-23): worked out again when the project changes
+  const weighing = useWeighing(library, project, `${section}|${toReview}`);
+  const conflicts = useMemo(() => (weighing ? openConflicts(weighing.idx, project, { ancestors: weighing.ancestors }) : []), [weighing, project]);
+  const toWeigh = countConflicts(conflicts);
   const [reviewTick, setReviewTick] = useState(0);   // bumped when Documents finds proposals changed
   useEffect(() => {
     let alive = true;
@@ -126,7 +132,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         <div style={{ ...small, marginBottom: 12 }}>Documents, their text, and the records and facts read from them. Your timeline changes only when you attach evidence to a fact.</div>
         {navItem("search", "Search")}
         {navItem("documents", "Documents")}
-        {navItem("review", "To review", toReview + weakFacts + treeCount > 0 ? <span aria-label="records and facts to review" title={`${toReview} records, ${weakFacts} facts on weak citations, ${treeCount} dates of the tree to check`} style={{ font: "500 11px Archivo, sans-serif" }}>{toReview + weakFacts + treeCount}</span> : null)}
+        {navItem("review", "To review", toReview + toWeigh + weakFacts + treeCount > 0 ? <span aria-label="records and facts to review" title={`${toReview} records, ${toWeigh} conflicts to weigh, ${weakFacts} facts on weak citations, ${treeCount} dates of the tree to check`} style={{ font: "500 11px Archivo, sans-serif" }}>{toReview + toWeigh + weakFacts + treeCount}</span> : null)}
         {project?.people?.length > 0 && navItem("matches", "Matches", waitingMatches(currentLinks(project)).length + openGroups(project).length > 0 ? <span aria-label="matches waiting">•</span> : null)}
         {navItem("archives", "Archives indexes")}
         {navItem("places", "Places", placesWaiting > 0 ? <span aria-label="places to link" style={{ font: "500 11px Archivo, sans-serif" }}>{placesWaiting}</span> : null)}
@@ -141,7 +147,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
           personId={archivesAt.personId} around={archivesAt.around} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
         {section === "matches" && library && <MatchesSection library={library} storage={storage} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}
         {section === "places" && library && <PlacesSection library={library} project={project} onProjectChange={onProjectChange} storage={storage} focusKeys={placesFocus?.places ?? null} focusLabel={placesFocus?.placesLabel ?? ""} onBack={placesFocus ? onClose : null} />}
-        {section === "review" && library && <ReviewSection library={library} onOpen={openRecord} onCount={setToReview} project={project} onProjectChange={onProjectChange} onOpenFact={onOpenNote} treeCount={treeCount} onCheckTree={onCheckTree} />}
+        {section === "review" && library && <ReviewSection library={library} onOpen={openRecord} onCount={setToReview} project={project} onProjectChange={onProjectChange} onOpenFact={onOpenNote} treeCount={treeCount} onCheckTree={onCheckTree} conflicts={conflicts} onCompare={onOpenPerson} />}
         {section === "documents" && library && <DocumentsSection storage={storage} library={library} project={project} onProjectChange={onProjectChange} inlineWorkspace openAt={openAt} onNoteLinked={noteLinked} onSeeByRecord={() => setSection("review")} onProposalsChanged={() => setReviewTick((t) => t + 1)} onOpenArchives={() => { setArchivesAt({ personId: null, copyId: null, nonce: Date.now() }); setSection("archives"); }} />}
         {section === "ai" && library && project && <LegacySection library={library} storage={storage} project={project} onProjectChange={onProjectChange} pending={pending} onPending={setPending} candidates={candidates} />}
         {section === "ai" && library && storage?.getSetting && <><AiSettings storage={storage} /><TranskribusSettings storage={storage} /><GeoNamesSettings storage={storage} /><NameVariants library={library} project={project} storage={storage} onOpen={openRecord} onProjectChange={onProjectChange} /><GivenNames storage={storage} /><DateConverter /></>}
