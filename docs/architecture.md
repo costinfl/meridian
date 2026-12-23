@@ -21,6 +21,7 @@ How Meridian is put together. For commands and rules, see the [development guide
   - the **evidence library**: shared across projects, holding documents, text and atomic claims with their citations.
 - Runtime dependencies are `react`, `react-dom` and `jszip`; others load only when needed ([development.md](development.md)).
 - **The person page** (`#person=<id>`, `components/PersonPage.jsx`, loaded when opened) gathers one person: the parts are in `components/person/`, the facts in order in `models/personFacts.js`. It edits through the same functions as the timeline. Where it was opened from is kept with its entry in the browser's history. Portraits are a frame over a picture of Sources (`models/portrait.js`); `hooks/usePortraits.js` cuts them small, and the tree is handed the finished pictures.
+- **Conflicts and conclusions**: the rules are pure functions in `conclusions/conflicts.js`, over an index of confirmed values made once per read of the library (`hooks/useConflicts.js`); `conclusions/proofNotes.js` keeps the written conclusions. Shown by `components/person/Weigh.jsx`, `Conclusion.jsx` and `components/evidence/ConflictsList.jsx`.
 - **The 3D family tree** (`#tree`, `components/TreePage.jsx`) is read-only and has three layers: `src/tree/family.js` (who is on it), `src/tree/grow.js` and `foliage.js` (where everything grows, steady for a family), and `src/tree/scene/` (Three.js, loaded with the page). Only the last one needs graphics; without WebGL the page shows a list.
 
 ```
@@ -138,7 +139,8 @@ One object per project, stored whole in the `projects` store.
                          decidedBy, decidedAt, supersedesId, createdAt }],
   relationships:      [{ id, personAId, personBId, type, status, rationale, createdAt }],
   conclusionEvidence: [{ id, conclusion: { kind, id }, assertionId, stance, createdAt }],
-  proofNotes:         [{ id, subjects: [{ kind, id }], text, createdAt }],
+  proofNotes:         [{ id, subjects: [{ kind, id }], text, createdAt, supersedesId?, removedAt? }],   // written conclusions
+  conflictChecks:     [{ conclusion: { kind, id }, recordId, decision, print, at }],   // optional: the researcher's word on a conflict
   legacyEvidence:     { librarySourceId, copyId, regionId, convertedAt, runIds } | null,
 
   settings: { focusPersonId, relativeIds, view: { left, ppy }, ctxOn, evidenceUi }

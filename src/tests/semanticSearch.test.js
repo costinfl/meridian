@@ -46,7 +46,7 @@ describe("passages (semantic search)", () => {
     expect(ps.map((p) => p.noteKind)).toEqual(["event", "annotation", "proof", "source"]);
     expect(ps[0]).toMatchObject({ kind: "note", year: 1866, label: "Ion Popa · Death", open: { kind: "event", personId: "i1", itemId: "e1" } });
     expect(ps[0].text).toBe("Ion Popa: Death. died of cholera, says the priest");
-    expect(ps[2].open).toEqual({ kind: "event", personId: "i1", itemId: "e1" });   // a proof note opens its fact
+    expect(ps[2].open).toEqual({ kind: "person", personId: "i1", ref: "i1#event:e1" });   // a conclusion opens its fact on the person's page
     expect(ps[3].open).toEqual({ kind: "source", sourceId: "s1" });
   });
 });

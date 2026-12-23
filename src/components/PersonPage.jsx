@@ -7,6 +7,9 @@ import { livingStatuses } from "../models/living.js";
 import { setPortrait, removePortrait } from "../models/portrait.js";
 import { updatePersonBasics } from "../models/personEdit.js";
 import { chooseDisplayName, resetDisplayName, displayChoices, personaNameMap } from "../conclusions/displayName.js";
+import { weighPerson, weighParents } from "../conclusions/conflicts.js";
+import { useWeighing } from "../hooks/useConflicts.js";
+import { WEIGH_CSS } from "./person/Weigh.jsx";
 import { usePortraits } from "../hooks/usePortraits.js";
 import FactsPart from "./person/FactsPart.jsx";
 import FamilyPart from "./person/FamilyPart.jsx";
@@ -57,6 +60,7 @@ const Part = ({ title, children }) => <div style={{ marginBottom: 22 }}><h3 styl
  *   project, personId, onChange(updater), onOpenPerson(id), onClose(), backTo: where onClose goes, in words
  *   focusId: the focus person of the timeline, to say how they are related; onFocus?(id), onShowTree?(id), onDelete?(id)
  *   records, research, focus: as RecordsPart; onEditFact?({kind, item}), onAddFactOf?(): the timeline's form
+ *   focus: "records", or { compare: a fact's ref } to open its comparison
  *   storage?: for portraits; library?: the evidence library (associates, the names in the records)
  */
 export default function PersonPage({ project, personId, onChange, onOpenPerson, onClose, backTo = "the timeline", focusId = null, onFocus = null, onShowTree = null,
@@ -76,8 +80,12 @@ export default function PersonPage({ project, personId, onChange, onOpenPerson, 
     return () => { live = false; };
   }, [library, project?.personaLinks, personId]); // eslint-disable-line react-hooks/exhaustive-deps
   const portraits = usePortraits({ people: useMemo(() => [person], [person]), sources: project?.sources, storage });
+  // what the records say about their facts and parents (conflicts, 2026-12-23)
+  const weighing = useWeighing(library, project, records);
+  const weighed = useMemo(() => (weighing && person ? weighPerson(weighing.idx, project, personId, { ancestors: weighing.ancestors }) : []), [weighing, project, personId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ties = useMemo(() => (weighing && person ? weighParents(weighing.idx, project, personId) : []), [weighing, project, personId]); // eslint-disable-line react-hooks/exhaustive-deps
   const top = useRef(null);
-  useEffect(() => { if (focus !== "records") top.current?.scrollTo?.(0, 0); }, [personId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (focus !== "records" && !focus?.compare) top.current?.scrollTo?.(0, 0); }, [personId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const back = <button style={btnStyle(false)} onClick={onClose}>← Back to {backTo}</button>;
   if (!person) return (
@@ -99,7 +107,7 @@ export default function PersonPage({ project, personId, onChange, onOpenPerson, 
 
   return (
     <div ref={top} data-testid="person-page" role="main" aria-label={`Page of ${name}`} style={{ flex: 1, minHeight: 0, overflowY: "auto", background: C.paperHi }}>
-      <style>{CSS}</style>
+      <style>{CSS + WEIGH_CSS}</style>
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: "14px 18px 60px", boxSizing: "border-box" }}>
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
           {back}
@@ -150,9 +158,9 @@ export default function PersonPage({ project, personId, onChange, onOpenPerson, 
         {error && <div role="alert" style={{ font: "500 12.5px Archivo, sans-serif", color: C.focus, border: `1px solid ${C.focus}`, borderRadius: 3, padding: "6px 10px", marginBottom: 12 }}>{error}</div>}
 
         <div className="person-columns">
-          <FactsPart project={project} personId={personId} records={records ?? null} onEdit={(f) => onEditFact?.(f)} onAdd={() => onNewFact?.()} onOpenPage={onOpenPage} />
+          <FactsPart project={project} personId={personId} records={records ?? null} onEdit={(f) => onEditFact?.(f)} onAdd={() => onNewFact?.()} onOpenPage={onOpenPage} weighed={weighed} onChange={onChange} openAt={focus?.compare ?? null} />
           <div style={{ minWidth: 0 }}>
-            <Part title="Family"><FamilyPart project={project} personId={personId} apply={apply} onChange={onChange} onOpenPerson={onOpenPerson} onEditCouple={onEditCouple} onAddAdoption={onAddAdoption} /></Part>
+            <Part title="Family"><FamilyPart project={project} personId={personId} apply={apply} onChange={onChange} onOpenPerson={onOpenPerson} onEditCouple={onEditCouple} onAddAdoption={onAddAdoption} ties={ties} onOpenPage={onOpenPage} /></Part>
             {records !== undefined && <Part title="Records"><RecordsPart focus={focus === "records"} records={records} person={person} research={research} onOpenPage={onOpenPage} onUseFact={onUseFact} onDetach={onDetach} onUndoDetach={onUndoDetach} onAddFact={onAddFact} onAddRelative={onAddRelative} onLinkSame={onLinkSame} /></Part>}
             {library && <Part title="Associates"><InView><Suspense fallback={<div style={small}>Reading…</div>}><AssociatesPart library={library} project={project} personId={personId} onOpenPerson={onOpenPerson} onOpen={onOpenPage} /></Suspense></InView></Part>}
             <Part title="Sources"><SourcesPart project={project} personId={personId} storage={storage} /></Part>

@@ -85,7 +85,7 @@ async function turned(img, rotation) {
  * The dialog. `loadEvidence()` gives the evidence of the export (gedcomEvidence) or null without the evidence layer;
  * `loadImage(page)` a page's image; `onDownload(blob, fileName)` saves the file.
  */
-export default function GedcomExport({ people: allPeople, families: allFamilies = [], toJoin = 0, onNotLiving = null, sources, baseName, loadEvidence, loadImage, onDownload, onDone, onClose }) {
+export default function GedcomExport({ people: allPeople, families: allFamilies = [], toJoin = 0, onNotLiving = null, conclusions = null, sources, baseName, loadEvidence, loadImage, onDownload, onDone, onClose }) {
   const [allEvidence, setEvidence] = useState(undefined);   // undefined: reading; null: no evidence layer
   const [version, setVersion] = useState("5.5.1");
   const [withImages, setWithImages] = useState(true);
@@ -103,7 +103,7 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
   const { people, families, evidence } = useMemo(() => withholdLiving({ people: allPeople, families: allFamilies, evidence: allEvidence }, living.map((p) => p.id), mode), [allPeople, allFamilies, allEvidence, living, mode]);
   const withheld = living.length && mode !== "full" ? `${plural(living.length, "living person", "living people")} ${mode === "omit" ? "left out" : "as “Living”"}` : "";
 
-  const facts = Object.keys(evidence?.factCitations ?? {}).length;
+  const facts = Object.values(evidence?.factCitations ?? {}).filter((l) => l.some((c) => !c.contradicts)).length;
   const records = Object.values(evidence?.linkedRecords ?? {}).reduce((n, l) => n + l.length, 0);
   const pages = evidence?.images?.length ?? 0;
   const checkedWeak = checkedWeakUnverified(people);   // written though not verified (PR #56 review, a)
@@ -112,7 +112,7 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
   const go = async () => {
     setBusy(true); setError("");
     try {
-      const out = await gedcomPackage({ people, families, sources, version, evidence, withImages: images, loadImage, baseName });
+      const out = await gedcomPackage({ people, families, sources, version, evidence, conclusions, withImages: images, loadImage, baseName });
       onDownload(out.bytes ? new Blob([out.bytes], { type: out.mimeType }) : new Blob([out.text], { type: out.mimeType }), out.fileName);
       onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${checkedLine ? `; ${checkedLine}` : ""}${withheld ? `; ${withheld}` : ""}`);
     } catch (e) { setError(`Export failed: ${e.message}`); setBusy(false); }

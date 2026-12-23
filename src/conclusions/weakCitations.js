@@ -12,12 +12,15 @@ export const WEAK_QUALITY = 1;
 
 const KIND_LABEL = { birth: "Birth", death: "Death" };
 
+// a citation read back from a GEDCOM as contradicting the fact is not a source for it
+const supporting = (fact) => citationsOf(fact).filter((c) => !c.contradicts);
+
 /** The ring of a fact on the timeline (PR #56 review, 2026-12-20): "weak" on weak citations only, "none" without
  *  any citation or source yet, else null. */
 export function ringOf(fact) {
   if (!fact) return null;
   if (isWeakFact(fact)) return "weak";
-  return citationsOf(fact).length ? null : "none";
+  return supporting(fact).length ? null : "none";
 }
 
 /** What the ring means, for the marker's hover. */
@@ -29,7 +32,7 @@ export function ringLine(fact) {
 
 /** Every citation of the fact has a quality, and none is better than questionable. */
 export function isWeakFact(fact) {
-  const list = citationsOf(fact);
+  const list = supporting(fact);
   return list.length > 0 && list.every((c) => Number.isInteger(c.quality) && c.quality <= WEAK_QUALITY);
 }
 

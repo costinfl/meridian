@@ -94,6 +94,14 @@ export function libraryPassages(snapshot) {
 
 const KIND_WORDS = { event: "event", period: "role", group: "group", annotation: "note", era: "era", birth: "birth", death: "death", source: "source", proof: "proof note" };
 
+// how a conclusion names a fact (conclusions/attachedEvidence.js factRefOf); a couple's fact by its own id
+const factRef = (personId, { kind, item }) => (kind === "birth" || kind === "death" ? `${personId}#${kind}` : item.familyId ? item.id : `${personId}#${kind}:${item.id}`);
+/** The conclusions as they stand: not the earlier wordings, nor the removed ones (conclusions/proofNotes.js). */
+function currentNotes(project) {
+  const all = project?.proofNotes ?? [], replaced = new Set(all.map((n) => n.supersedesId).filter(Boolean));
+  return all.filter((n) => !n.removedAt && !replaced.has(n.id));
+}
+
 /**
  * The passages of a project (plain data, sent by the page): notes on people's facts, events, roles and groups,
  * accolades and eras, proof notes, and the project's sources. Only items with a note (or a source's text) are taken:
@@ -111,6 +119,7 @@ export function projectPassages(project) {
     ];
     for (const f of facts) {
       if (f.item.id) factOwner.set(f.item.id, { person: p, fact: f });
+      factOwner.set(factRef(p.id, f), { person: p, fact: f });
       if (!String(f.item.note ?? "").trim()) continue;
       if (f.item.familyId) { if (couples.has(f.item.id)) continue; couples.add(f.item.id); }   // a couple's marriage: once
       const year = f.item.year ?? f.item.start ?? null;
@@ -126,11 +135,22 @@ export function projectPassages(project) {
   for (const e of project?.eras ?? []) if (String(e.note ?? "").trim()) chunkText([e.label, e.note].filter(Boolean).join(". ")).forEach((text, i) => add(out, {
     id: `n:era:${e.id}:${i}`, kind: "note", noteKind: "era", label: e.label || "Era", year: e.start ?? null, text, open: { kind: "era", itemId: e.id },
   }));
-  for (const n of project?.proofNotes ?? []) {
-    const subject = (n.subjects ?? []).map((s) => factOwner.get(s.id)).find(Boolean);
+  const people = new Map((project?.people ?? []).map((p) => [p.id, p])), families = new Map((project?.families ?? []).map((f) => [f.id, f]));
+  // a conclusion on a family tie: { child, parent } or a couple; it opens the page of the first
+  const tieOf = (s) => {
+    const [a, b] = s.kind === "parent" ? String(s.id).split(">") : s.kind === "family" ? [families.get(s.id)?.partner1Id, families.get(s.id)?.partner2Id] : [];
+    return people.has(a) && people.has(b) ? { a: people.get(a), b: people.get(b), word: s.kind === "parent" ? "parent" : "couple" } : null;
+  };
+  for (const n of currentNotes(project)) {
+    const subject = (n.subjects ?? []).map((s) => factOwner.get(s.id)).find(Boolean), tie = subject ? null : (n.subjects ?? []).map(tieOf).find(Boolean);
+    if (tie) {
+      chunkText(n.text).forEach((text, i) => add(out, { id: `n:proof:${n.id}:${i}`, kind: "note", noteKind: "proof", year: null, text,
+        label: tie.word === "parent" ? `Conclusion · ${tie.b.name} as parent of ${tie.a.name}` : `Conclusion · ${tie.a.name} and ${tie.b.name}`, open: { kind: "person", personId: tie.a.id } }));
+      continue;
+    }
     chunkText(n.text).forEach((text, i) => add(out, {
-      id: `n:proof:${n.id}:${i}`, kind: "note", noteKind: "proof", label: subject ? `Proof note · ${subject.person.name}` : "Proof note", year: null, text,
-      open: subject ? { kind: subject.fact.kind, personId: subject.person.id, itemId: subject.fact.item.id } : null,
+      id: `n:proof:${n.id}:${i}`, kind: "note", noteKind: "proof", label: subject ? `Conclusion · ${subject.person.name}` : "Conclusion", year: null, text,
+      open: subject ? { kind: "person", personId: subject.person.id, ref: factRef(subject.person.id, subject.fact) } : null,   // it is written on their page
     }));
   }
   for (const s of project?.sources ?? []) {
@@ -179,6 +199,7 @@ export function personNoteTexts(project, personId) {
   for (const r of p.periods ?? []) if (String(r.label ?? "").trim() || String(r.note ?? "").trim()) out.push([r.label, r.note].filter(Boolean).join(". "));   // a role or occupation says what they did, even without a note
   for (const a of project.annotations ?? []) if (a.laneKey === `p:${personId}` && String(a.note ?? "").trim()) out.push([a.title, a.note].filter(Boolean).join(". "));
   const factIds = new Set([...facts, ...(p.periods ?? [])].map((f) => f.id).filter(Boolean));
-  for (const n of project.proofNotes ?? []) if ((n.subjects ?? []).some((s) => factIds.has(s.id))) out.push(n.text);
+  for (const [kind, list] of [["birth", [p.birth]], ["death", [p.death]], ["event", p.events], ["group", p.groups], ["period", p.periods]]) for (const item of list ?? []) if (item) factIds.add(factRef(p.id, { kind, item }));
+  for (const n of currentNotes(project)) if ((n.subjects ?? []).some((s) => factIds.has(s.id))) out.push(n.text);
   return [...new Set(out.map((t) => t.trim()).filter(Boolean))];
 }

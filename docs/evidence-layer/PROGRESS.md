@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Merge of the person page (PR #62, answered). Then conflicts and conclusions, and the research log, each with its own plan. Also decided for a later PR: offer the pictures of people in a GEDCOM import as portraits.
-- **Last updated:** 2026-12-22 (the person page and portraits)
+- **Next action:** Merge of conflicts and conclusions (PR #63, answered). Then the research log, with its own plan, and a small GEDCOM import PR: pictures of people offered as portraits, and Meridian's own conclusions read back as conclusions.
+- **Last updated:** 2026-12-23 (conflicts and conclusions)
 
 ## Phase overview
 
@@ -344,6 +344,9 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-22 | Round 2, second PR: answers (PR #61) | (a) The tree turns smoothly on the reviewer's computer and phone. (b) Portrait photos on the medallions: yes, with the initials when a person has none. The picture is chosen on the person page, so both come with that PR. |
 | 2026-12-22 | Round 2, third PR: scope | One page in two columns, in place of the family panel: facts on the left; family, records, associates and sources on the right. A portrait from Sources or an upload, with a round frame. When living people have portraits, exporting a bundle asks whether to leave them out; **Back up** always keeps everything. |
 | 2026-12-22 | Round 2, third PR: answers (PR #62) | (a) When portraits of living people are left out of a bundle, their sources stay listed in it, marked *File missing*. (b) Pictures of people that a GEDCOM import brings are to be offered as portraits, one click each, in a later PR; none is set without the click (I6). |
+| 2026-12-23 | Round 2, fourth PR: scope | Meridian points conflicts out, from confirmed values only, and decides none (I6). Conclusions on facts and on family ties. Weighed on the person page, listed in To review. GEDCOM carries the conclusion and the contradicting records, marked. An age counts as disagreeing beyond 3 years. |
+| 2026-12-23 | Round 2, fourth PR: found while building | A parent nobody linked yet whose names fit the tree's parent (*Maria* for *Maria Hariton*) is not called another parent. The researcher's word is kept with a print of the two values (`project.conflictChecks`), so a changed value asks again. No change of format. |
+| 2026-12-23 | Round 2, fourth PR: answers (PR #63) | (a) Conclusions in Meridian's own GEDCOM are to be read back as conclusions, on facts, parents and marriages, in the small PR that brings portraits from GEDCOM. (b) **Write a conclusion…** stays under every fact, parent and spouse, also where nothing disagrees. |
 | 2026-12-19 | GEDCOM import ids | An imported person's id is `imp_<xref>_<hash>`, the hash (FNV-1a, base 36) of the HEAD SOUR and the person's name, birth and death dates; families use the same ids. Old `imp_<xref>` ids match on re-import when name, birth and death years agree, or for the whole file when most colliding people agree (some edited since) | A second file with overlapping xrefs (I1, I2, …) was dropped as "already here" and its families pointed at the wrong people (found in the GEDCOM 7.0 work: "Imported 8 people (3 already here)") | A hash of the whole HEAD (date and file name change on every export, so a re-export would duplicate everyone); a random id per import (re-import no longer idempotent); asking the user which file it is |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -415,6 +418,13 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### Conflicts and conclusions report (feature review, round 2, fourth PR)
+- **Built:** `conclusions/conflicts.js` (the rules, marks and Undo), `conclusions/proofNotes.js`, `hooks/useConflicts.js`; `Weigh`, `Conclusion` and `ConflictsList`; supports or contradicts in the fact editor; notes and marked citations in GEDCOM, out and back in.
+- **Repaired:** a contradicting record was exported as support, could count as a fact's verification, offered its date and was listed as *evidence for*; conclusions on a birth or death were not found by Search or Matches; deleting a person left conclusions about nothing.
+- **Speed:** a made-up project of 2,000 people, 6,000 records and 78,000 confirmed values: about 0.1 s to index, 0.13 s for the whole list, 1 to 2 ms for one person.
+- **Real-browser check** (Chromium, desktop and phone size): compare, mark, Undo, conclusion, another mother, a changed birth reopening the question (also after a reload), the list and its link, the editor, the GEDCOM file. No page errors.
+- **Tests:** 1172 (new: `conflicts`, `proofNotes`, `conflictsUi`). One changed: in `semanticSearch` a conclusion found by Search opens the person's page, where it is written, not the event's form.
 
 ### The person page and portraits report (feature review, round 2, third PR)
 - **Built:** `#person=<id>` (`components/PersonPage.jsx`, `components/person/`). The family panel's parts and Evidence → People were moved, not rewritten; the panel as a window and the People menu entry are gone. The display name chosen from linked records (P4.T7) can now be reached. Portraits: `models/portrait.js`, `hooks/usePortraits.js`. Sharing: `withoutLivingPortraits`, `ShareBundle.jsx`.
@@ -1520,3 +1530,4 @@ Template for each phase:
 | 2026-12-22 | Round 2, first PR | see git log | PR #59 merged and deployed. Parents by birth and adoptive parents of one child (1075 tests). |
 | 2026-12-22 | Round 2, second PR | see git log | PR #60 merged and deployed. The family tree in 3D (1099 tests). |
 | 2026-12-22 | Round 2, third PR | see git log | PR #61 merged and deployed. The person page and portraits (1116 tests). |
+| 2026-12-23 | Round 2, fourth PR | see git log | PR #62 merged and deployed. Conflicts and conclusions (1172 tests). |

@@ -7,12 +7,15 @@ import CoupleFacts from "../CoupleFacts.jsx";
 import { familyOfCouple } from "../../models/coupleFacts.js";
 import { COUPLE_FACTS, coupleFactOf, parentLinks, setAdoptive } from "../../models/families.js";
 import { sameButView } from "../../conclusions/deletePerson.js";
-import { small, mini, head } from "./styles.js";
+import { markParent, unmarkParent, parentRef } from "../../conclusions/conflicts.js";
+import Conclusion from "./Conclusion.jsx";
+import { small, mini, head, quiet } from "./styles.js";
 import { createPerson, setParent, addSpouse, removeSpouse, addChild, familyOf } from "../../models/personEdit.js";
 
 // The family on the person page (Phase 9 review, d; a page since 2026-12-22). Families stay the source of truth; the timeline's kinship labels and Matches follow at once.
 
 const row = { display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", marginBottom: 6 };
+const under = { margin: "-3px 0 8px 76px" };
 const group = { ...small, fontWeight: 700, color: C.ink, margin: "4px 0" };
 const years = (p) => (p ? `${p.birth?.year ?? "?"}–${p.death?.year ?? "…"}` : "");
 /** Full birth and death dates, for a hover title (day and month when known). */
@@ -26,9 +29,10 @@ function PickPerson({ label, hint = label, people, exclude = [], onPick, sex }) 
 /**
  * The family of a person: parents by birth and adoptive, spouses with their marriage and divorce, children, godparents.
  * @param {{ project, personId, apply(fn), onChange(updater), onOpenPerson(id), onEditCouple?, onAddAdoption? }} props
+ *   ties: weighParents(…), the records that name another parent; onOpenPage?(open)
  *   apply: a change that can be refused (the page shows why); onChange receives a function (project) => project
  */
-export default function FamilyPart({ project, personId, apply, onChange, onOpenPerson, onEditCouple = null, onAddAdoption = null }) {
+export default function FamilyPart({ project, personId, apply, onChange, onOpenPerson, onEditCouple = null, onAddAdoption = null, ties = [], onOpenPage = null }) {
   const fam = useMemo(() => familyOf(project, personId), [project, personId]);
   const [addAdoptive, setAddAdoptive] = useState(false);   // the second group, opened before anybody is in it
   const [joined, setJoined] = useState(null);   // { before, after }: Undo of a join, while nothing else changed
@@ -56,8 +60,10 @@ export default function FamilyPart({ project, personId, apply, onChange, onOpenP
     const adoptive = kind === "adoptive", said = adoptive ? `adoptive ${role}` : role;
     // a step-parent's adoption: the other parent, by birth, is in that family too
     const stays = adoptive && !current && other && [person.adoptedBy ? person : null, person.adoptiveParents].some((x) => x?.[`${role}Id`] === other.id);
+    // what the records say against this parent, and why the researcher keeps them (conflicts, 2026-12-23)
+    const against = current ? ties.filter((t) => t.parentId === current.id) : [];
     return (
-      <div key={kind + role} style={row} data-testid={adoptive ? `panel-adoptive-${role}` : `panel-${role}`}>
+      <React.Fragment key={kind + role}><div style={row} data-testid={adoptive ? `panel-adoptive-${role}` : `panel-${role}`}>
         <span style={head}>{role === "father" ? "Father" : "Mother"}</span>
         {current ? <span>{link(current)} <span style={small} title={fullDates(current)}>{years(current)}</span></span>
           : <span style={small}>{stays ? `${displayName(other)}, the ${role} by birth` : adoptive ? "none" : "not known"}</span>}
@@ -67,6 +73,20 @@ export default function FamilyPart({ project, personId, apply, onChange, onOpenP
         <PickPerson label={current ? `Change ${said}` : `Set ${said}`} hint={`${current ? "Change" : "Set"} ${role}`} people={people} exclude={[personId]} sex={role === "father" ? "M" : "F"}
           onPick={(pick) => confirmReplace(current, said) && withPick(pick, role === "father" ? "M" : "F", (p, id) => setParent(p, personId, role, id, { adoptive }))} />
       </div>
+      {current && (
+        <div style={under}>
+          {against.map((t) => (
+            <div key={t.recordId + t.otherName} data-testid="tie-conflict" style={{ ...small, marginBottom: 3 }}>
+              <span style={{ color: t.state === "open" ? C.focus : C.inkSoft, fontWeight: t.state === "open" ? 600 : 400 }}>{`A ${t.kind}${t.when ? ` of ${t.when}` : ""} names ${t.otherName} as ${role}.`}</span>{" "}
+              {t.open && onOpenPage && <><button style={quiet} onClick={() => onOpenPage(t.open)}>Open the page</button>{" "}</>}
+              {t.state === "open" ? <button style={mini} onClick={() => onChange((p) => markParent(p, t))}>Not a conflict</button>
+                : <>You said it is not a conflict. <button style={quiet} onClick={() => onChange((p) => unmarkParent(p, t))}>Undo</button></>}
+            </div>
+          ))}
+          <Conclusion project={project} subject={parentRef(personId, current.id)} about={`${displayName(current)} as ${said}`} onChange={onChange} />
+        </div>
+      )}
+      </React.Fragment>
     );
   };
   const link = (p) => <button style={{ ...mini, border: "none", textDecoration: "underline", padding: 0 }} onClick={() => onOpenPerson(p.id)}>{displayName(p)}</button>;
@@ -91,7 +111,8 @@ export default function FamilyPart({ project, personId, apply, onChange, onOpenP
           {fam.spouses.length ? fam.spouses.map((s) => (
             <React.Fragment key={s.id}><span style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>{link(s)}
               <button style={mini} aria-label={`Remove spouse ${displayName(s)}`} onClick={() => removeSpouseAsked(s)}>×</button></span>
-              <CoupleFacts project={project} family={familyOfCouple(project, personId, s.id)} onEdit={onEditCouple} apply={apply} onJoined={(before, after) => setJoined({ before, after })} /></React.Fragment>
+              <CoupleFacts project={project} family={familyOfCouple(project, personId, s.id)} onEdit={onEditCouple} apply={apply} onJoined={(before, after) => setJoined({ before, after })} />
+              {familyOfCouple(project, personId, s.id) && <div style={{ flexBasis: "100%", marginLeft: 76 }}><Conclusion project={project} subject={{ kind: "family", id: familyOfCouple(project, personId, s.id).id }} about={`${displayName(s)} as spouse`} onChange={onChange} /></div>}</React.Fragment>
           )) : <span style={small}>none</span>}
           <PickPerson label="Add spouse" people={people} exclude={[personId, ...fam.spouses.map((s) => s.id)]}
             sex={fam.person.sex === "M" ? "F" : fam.person.sex === "F" ? "M" : null}

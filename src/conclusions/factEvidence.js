@@ -48,7 +48,7 @@ export async function searchConfirmedEvidence(library, query, { limit = 40 } = {
 }
 
 /** Pure: the project with `assertionId` attached to the fact (once) and a conclusionEvidence entry. */
-export function attachToProject(project, { personId, kind, factId = null, assertionId, stance = "supports" }) {
+export function attachToProject(project, { personId, kind, factId = null, assertionId, stance = null }) {
   const { fact } = factOf(project, personId, kind, factId);
   if (!fact) throw new Error("that fact no longer exists");
   const withId = (f) => (f.assertionIds ?? []).includes(assertionId) ? f : { ...f, assertionIds: [...(f.assertionIds ?? []), assertionId] };
@@ -60,10 +60,10 @@ export function attachToProject(project, { personId, kind, factId = null, assert
     return { ...next, conclusionEvidence: project.conclusionEvidence.map((e) => {
       if (e !== earlier) return e;
       const { detachedAt, ...live } = e;   // eslint-disable-line no-unused-vars
-      return live;
+      return stance ? { ...live, stance } : live;   // as it was attached before, unless said otherwise
     }) };
   }
-  return addConclusionEvidence(next, { conclusion: { kind: "fact", id: ref }, assertionId, stance }).project;
+  return addConclusionEvidence(next, { conclusion: { kind: "fact", id: ref }, assertionId, stance: stance ?? "supports" }).project;
 }
 
 /**
@@ -71,7 +71,7 @@ export function attachToProject(project, { personId, kind, factId = null, assert
  * `assertionIds` gains the id (once), and `conclusionEvidence` records that it supports (or contradicts) the fact.
  * The fact's own values are not changed. Only CONFIRMED evidence can be attached.
  */
-export async function attachAssertionToFact({ library, project, personId, kind, factId = null, assertionId, stance = "supports" }) {
+export async function attachAssertionToFact({ library, project, personId, kind, factId = null, assertionId, stance = null }) {
   const assertion = await library.assertions.get(assertionId);
   if (!assertion) throw new Error("that evidence no longer exists");
   if (assertion.status !== "confirmed") throw new Error("only confirmed evidence can be attached to a fact; confirm it first");

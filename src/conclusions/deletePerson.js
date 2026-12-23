@@ -85,6 +85,9 @@ export function deletePerson(project, personId, { decidedBy } = {}) {
   const people = derivePeopleFromFamilies((next.people ?? []).filter((p) => p.id !== personId), families);
 
   const gone = (ref) => isPersonRef(personId)(ref) || (ref?.kind === "fact" && goneRefs.has(ref.id)) || (ref?.kind === "family" && droppedFamilies.has(ref.id));
+  // conclusions: also a tie to them as parent or child, and the couple they were part of (conflicts, 2026-12-23)
+  const couples = new Set((next.families ?? []).filter((f) => f.partner1Id === personId || f.partner2Id === personId).map((f) => f.id));
+  const goneSubject = (ref) => gone(ref) || (ref?.kind === "parent" && String(ref.id).split(">").includes(personId)) || (ref?.kind === "family" && couples.has(ref.id));
   const settings = { ...(next.settings ?? {}) };
   settings.relativeIds = (settings.relativeIds ?? []).filter((id) => id !== personId);
   if (settings.focusPersonId === personId) {
@@ -104,7 +107,8 @@ export function deletePerson(project, personId, { decidedBy } = {}) {
     annotations: (next.annotations ?? []).filter((a) => a.laneKey !== `p:${personId}`),
     conclusionEvidence: (next.conclusionEvidence ?? []).filter((c) => !gone(c.conclusion)),
     relationships: (next.relationships ?? []).filter((r) => r.personAId !== personId && r.personBId !== personId),
-    proofNotes: (next.proofNotes ?? []).map((n) => (n.subjects?.some(gone) ? { ...n, subjects: n.subjects.filter((s) => !gone(s)) } : n)),
+    proofNotes: (next.proofNotes ?? []).map((n) => (n.subjects?.some(goneSubject) ? { ...n, subjects: n.subjects.filter((s) => !goneSubject(s)) } : n)).filter((n, i) => n.subjects?.length || !next.proofNotes[i].subjects?.length),   // one about nothing else goes too
+    ...(next.conflictChecks ? { conflictChecks: next.conflictChecks.filter((c) => !goneSubject(c.conclusion)) } : {}),
     settings,
   };
   return { project: next, summary };

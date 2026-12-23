@@ -4,7 +4,7 @@
 // the others are not used yet. Records of personas still waiting in Matches (candidate links) come apart, as
 // `waiting` marks (shown in research mode only; review answer b on PR #34). Pure, read-only (I7).
 import { currentLinks } from "./personaLinks.js";
-import { detachableIds, detachedEvidenceOf, preciseDateOf } from "./attachedEvidence.js";
+import { detachableIds, detachedEvidenceOf, preciseDateOf, factRefOf } from "./attachedEvidence.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
 import { regionResolver } from "../evidence/domain/regionVersions.js";
 import { COUPLE_FACTS, coupleFactOf } from "../models/families.js";
@@ -103,6 +103,8 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   // the record an assertion is about (its own subject, or a persona of it)
   const recordOfAssertion = (a) => (!a ? null : a.subjectType === "record" ? a.subjectId : a.subjectType === "persona" ? personaById.get(a.subjectId)?.recordId ?? null : null);
   const people = new Map((project.people ?? []).map((p) => [p.id, p]));
+  // attached as contradicting a fact (conflicts, 2026-12-23): said apart from what a record is evidence for
+  const against = new Set((project.conclusionEvidence ?? []).filter((e) => e.stance === "contradicts" && !e.detachedAt).map((e) => `${e.conclusion?.id}|${e.assertionId}`));
   let relIdx = null;   // read once, when a list is made (relatives from a record, 2026-12-17)
   const relIndex = () => (relIdx ??= relativesIndex(snapshot));
   // each record's current date and place readings (not superseded, not rejected), for "Add Birth from this record"
@@ -164,7 +166,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const byRecord = roles.get(personId) ?? new Map();
     // which facts of the person rest on which record
     // usedFacts: per record, the facts with the ids of it that Detach may take off (attached with Attach; PR #36)
-    const usedBy = new Map(), usedFactsBy = new Map(), usedInBy = new Map(), onceBy = new Map();   // usedInBy: every fact, detachable or not
+    const usedBy = new Map(), usedFactsBy = new Map(), usedInBy = new Map(), onceBy = new Map(), againstBy = new Map();   // usedInBy: every fact, detachable or not
     // the trail (PR #36 review, b): facts this record was evidence for and was detached from
     for (const f of allFactsOf(people.get(personId))) {
       const factId = f.kind === "birth" || f.kind === "death" ? null : f.item.id;
@@ -189,6 +191,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
         if (!rid) continue;
         if (!usedBy.has(rid)) { usedBy.set(rid, []); usedFactsBy.set(rid, []); }
         if (!usedBy.get(rid).includes(f.label)) usedBy.get(rid).push(f.label);
+        if (against.size && against.has(`${factRefOf(personId, f.kind, factId)}|${id}`)) againstBy.set(rid, [...new Set([...(againstBy.get(rid) ?? []), f.label])]);
         usedInBy.set(rid, (usedInBy.get(rid) ?? new Set()).add(factId ?? f.kind));
         if (!can.has(id)) continue;
         const uf = usedFactsBy.get(rid);
@@ -203,7 +206,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
     const list = [...byRecord].map(([recordId, ps]) => { const year = yearOf(records.get(recordId)); const used = usedBy.get(recordId) ?? [];
       const addOffer = used.length ? null : forCouple(recordFactOffer(people.get(personId), { kind: records.get(recordId).kind, roles: ps.map((p) => p.role), year, event: records.get(recordId).event ?? null, ...(readings.get(recordId) ?? {}) }), project, personId, COUPLE_FACTS.includes(records.get(recordId).kind) ? spouseInRecord(relIndex(), project, { personId, recordId }) : null);
       const rel = relativesFor(relIndex(), project, { personId, recordId, myPersonas: ps });
-      return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], usedIn: [...(usedInBy.get(recordId) ?? [])], addOffer,
+      return { ...entry(recordId, ps, year, used), usedFacts: usedFactsBy.get(recordId) ?? [], usedIn: [...(usedInBy.get(recordId) ?? [])], contradicts: againstBy.get(recordId) ?? [], addOffer,
       relativeOffers: rel.offers, relativesPresent: rel.present, relativeNotes: rel.notes,
       onceUsed: (onceBy.get(recordId) ?? []).filter((l) => !(usedBy.get(recordId) ?? []).includes(l)), year, day: dayOf(recordId) }; }).sort(byDate);
     // waiting in Matches: a record already accepted for them is not shown twice

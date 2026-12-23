@@ -6,6 +6,12 @@ import { displayName } from "../models/project.js";
 const note = { font: "italic 500 11px Archivo, sans-serif" };
 const small = { ...btnStyle(false), padding: "1px 6px", fontSize: 11 };
 
+/** What a record is to the person's facts, in words: "evidence for: Birth · contradicts: Death". */
+export function usedWords(r) {
+  const against = r.contradicts ?? [], so = (r.used ?? []).filter((l) => !against.includes(l));
+  return [so.length && `evidence for: ${so.join(", ")}`, against.length && `contradicts: ${against.join(", ")}`].filter(Boolean).join(" · ") || "not used yet";
+}
+
 /**
  * One record in a list (the records modal of the lanes, and the Records of the person page): kind, date,
  * role, names, where it counts, what it is evidence for. In research mode a record of a person not used yet offers
@@ -66,7 +72,7 @@ export default function RecordRow({ r, person = null, year = null, research = fa
           </div>
         )}
         {r.waiting ? <div data-testid="records-used" style={{ ...note, color: C.inkSoft }}>waiting in Matches: not accepted for this person yet</div>
-          : r.used && <div data-testid="records-used" style={{ ...note, color: r.used.length ? C.slate : C.focus }}>{r.used.length ? `evidence for: ${r.used.join(", ")}` : "not used yet"}</div>}
+          : r.used && <div data-testid="records-used" style={{ ...note, color: r.used.length ? C.slate : C.focus }}>{usedWords(r)}</div>}
         {research && !r.waiting && r.relativesPresent?.length > 0 && <div data-testid="records-relatives" style={{ ...note, color: C.slate }}>relations it shows: {r.relativesPresent.join(", ")}</div>}
         {research && person && !r.waiting && (r.relativeNotes ?? []).filter((n) => !relDone[n.key]?.undo || relDone[n.key].done).map((n) => (
           <div key={n.key} data-testid="records-conflict" style={{ ...note, color: C.inkSoft, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>

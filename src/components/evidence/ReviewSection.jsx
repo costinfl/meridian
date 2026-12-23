@@ -6,6 +6,7 @@ import { HitCrop } from "./SearchSection.jsx";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
 import LatinHint from "./LatinHint.jsx";
 import WithdrawAsk from "./WithdrawRecord.jsx";
+import ConflictsList from "./ConflictsList.jsx";
 import { weakCitationFacts, setWeakChecked } from "../../conclusions/weakCitations.js";
 
 // To review (2026-12-17): every record with values still proposed, across documents and pages. Nothing is decided
@@ -81,7 +82,7 @@ function WeakCitationFacts({ project, onOpenFact, onProjectChange }) {
   );
 }
 
-export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null, onOpenFact = null, treeCount = 0, onCheckTree = null }) {
+export default function ReviewSection({ library, onOpen, onCount = null, project = null, onProjectChange = null, onOpenFact = null, treeCount = 0, onCheckTree = null, conflicts = [], onCompare = null }) {
   const treeLine = treeCount > 0 && onCheckTree && (
     <div data-testid="review-tree" style={{ ...small, color: C.ink, display: "flex", gap: 8, alignItems: "center", marginTop: 16 }}>
       <span>{treeCount} date{treeCount === 1 ? "" : "s"} to check in the tree: impossible, or unlikely.</span><button style={mini} onClick={onCheckTree}>Check the tree</button>
@@ -173,6 +174,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
         {shown.length > count && <button data-testid="review-more" style={mini} onClick={() => setCount((n) => n + LIST_PAGE)}>Show more ({shown.length - count})</button>}
       </>}
       {treeLine}
+      {onCompare && <ConflictsList list={conflicts} onOpen={onCompare} />}
       {project && <WeakCitationFacts project={project} onOpenFact={onOpenFact} onProjectChange={onProjectChange} />}
     </div>
   );

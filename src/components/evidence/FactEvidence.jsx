@@ -67,10 +67,12 @@ function Row({ library, p, action, onOpen = null }) {
 // onUseDate(date): a birth, death or event takes a record's day and month; onUseRangeDate(which, date): a role or group
 // takes it for its start or its end (PR #29 review, b)
 // autoSearch: search at once for defaultQuery (opened from a record on the person's lane: its name as written)
+// contradicting: the ids attached as contradicting the fact, onStance(id, "supports" | "contradicts") changes it
+// (conflicts, 2026-12-23); they offer no date
 // onDetach (edit mode): detach evidence attached with Attach (`detachable`: those ids, from the project); `detached`:
 // the conclusionEvidence entries detached earlier, with Attach again (PR #36: detach evidence)
 export default function FactEvidence({ storage, fact, defaultQuery = "", onAttach, onUseDate = null, onUseRangeDate = null, autoSearch = false,
-  onDetach = null, detachable = [], detached = [], onOpenRecord = null }) {
+  onDetach = null, onStance = null, contradicting = [], detachable = [], detached = [], onOpenRecord = null }) {
   const [library] = useState(() => createEvidenceLibrary(storage));
   const [ids, setIds] = useState(() => fact?.assertionIds ?? []);
   const [items, setItems] = useState(null);
@@ -107,8 +109,8 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
     try { setFound(await searchConfirmedEvidence(library, query)); } catch (e) { setMessage(`Failed: ${e.message}`); }
   };
   useEffect(() => { if (autoSearch && defaultQuery.trim() && onAttach) search(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const attach = async (assertionId) => {
-    try { await onAttach(assertionId); setIds((x) => (x.includes(assertionId) ? x : [...x, assertionId])); setUndo(null); setMessage("Attached. The fact's own values are unchanged."); }
+  const attach = async (assertionId, stance) => {
+    try { await (stance ? onAttach(assertionId, stance) : onAttach(assertionId)); setIds((x) => (x.includes(assertionId) ? x : [...x, assertionId])); setUndo(null); setMessage(`Attached${stance === "contradicts" ? " as contradicting" : ""}. The fact's own values are unchanged.`); }
     catch (e) { setMessage(`Not attached: ${e.message}`); }
   };
   const detach = async (assertionIds) => {
@@ -120,13 +122,18 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
     try { for (const id of back) await onAttach(id); setIds((x) => [...x, ...back.filter((id) => !x.includes(id))]); setMessage("Attached again. The fact's own values are unchanged."); }
     catch (e) { setMessage(`Not attached: ${e.message}`); }
   };
+  const turn = async (id, stance) => {
+    try { await onStance(id, stance); setUndo(null); setMessage(stance === "contradicts" ? "Marked as contradicting. The fact's own values are unchanged." : "Marked as supporting. The fact's own values are unchanged."); }
+    catch (e) { setMessage(`Not changed: ${e.message}`); }
+  };
+  const against = (id) => contradicting.includes(id), supporting = items?.filter((p) => !against(p.assertion.id));
   const canDetach = (id) => onDetach && detachable.includes(id);
   const detachedAt = (id) => detached.find((e) => e.assertionId === id)?.detachedAt?.slice(0, 10) ?? "";
 
   // a record attached to a year-only fact may give its day and month: offered, applied only on a click
-  const offer = onUseDate && items ? dateOfferFor({ fact, assertions: items.map((p) => p.assertion) }) : null;
+  const offer = onUseDate && items ? dateOfferFor({ fact, assertions: supporting.map((p) => p.assertion) }) : null;
   // for a range: one line per date the records give, with a button for each end it fits
-  const rangeOffers = onUseRangeDate && items ? rangeDateOffersFor({ item: fact, assertions: items.map((p) => p.assertion) }) : [];
+  const rangeOffers = onUseRangeDate && items ? rangeDateOffersFor({ item: fact, assertions: supporting.map((p) => p.assertion) }) : [];
   const byText = [...new Set(rangeOffers.map((o) => o.text))].map((text) => rangeOffers.filter((o) => o.text === text));
   // a day or month taken from a record now detached: back to the year only, on a click (PR #36 review, a)
   const yearOnly = (onUseDate || onUseRangeDate) && items ? yearOnlyOffersFor({ item: fact, range: !onUseDate,
@@ -143,7 +150,9 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
       )}
       {items == null ? <div style={small}>Loading…</div> : items.length === 0 ? <div style={small}>No evidence attached to this fact yet.</div> : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{items.map((p) => <Row key={p.assertion.id} library={library} p={p} onOpen={onOpenRecord} action={canDetach(p.assertion.id)
-          ? <button style={mini} aria-label={`Detach ${describeProvenance(p).what} ${describeProvenance(p).value}`} title="Detach it from this fact: the fact's own values stay; it is kept under Detached earlier" onClick={() => detach([p.assertion.id])}>Detach</button>
+          ? <><span data-testid="evidence-stance" style={{ ...small, color: against(p.assertion.id) ? C.focus : C.inkSoft, fontWeight: 600 }}>{against(p.assertion.id) ? "contradicts" : "supports"}</span>
+            {onStance && <button style={mini} aria-label={`Mark ${describeProvenance(p).what} ${describeProvenance(p).value} as ${against(p.assertion.id) ? "supporting" : "contradicting"}`} onClick={() => turn(p.assertion.id, against(p.assertion.id) ? "supports" : "contradicts")}>{against(p.assertion.id) ? "It supports" : "It contradicts"}</button>}
+            <button style={mini} aria-label={`Detach ${describeProvenance(p).what} ${describeProvenance(p).value}`} title="Detach it from this fact: the fact's own values stay; it is kept under Detached earlier" onClick={() => detach([p.assertion.id])}>Detach</button></>
           : null} />)}</ul>
       )}
       {offer && (
@@ -184,7 +193,8 @@ export default function FactEvidence({ storage, fact, defaultQuery = "", onAttac
               {found.map((p) => (
                 <Row key={p.assertion.id} library={library} p={p} onOpen={onOpenRecord} action={ids.includes(p.assertion.id)
                   ? <span style={mono}>attached</span>
-                  : <button style={mini} aria-label={`Attach ${describeProvenance(p).what} ${describeProvenance(p).value}`} onClick={() => attach(p.assertion.id)}>Attach</button>} />
+                  : <><button style={mini} aria-label={`Attach ${describeProvenance(p).what} ${describeProvenance(p).value}`} onClick={() => attach(p.assertion.id)}>Attach</button>
+                    {onStance && <button style={mini} aria-label={`Attach as contradicting ${describeProvenance(p).what} ${describeProvenance(p).value}`} onClick={() => attach(p.assertion.id, "contradicts")}>Attach as contradicting</button>}</>} />
               ))}
             </ul>
           ))}
