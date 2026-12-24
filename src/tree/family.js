@@ -10,26 +10,36 @@ export const TREE_LIMIT = 300;
 const birthOf = (p) => p?.birth?.year ?? Infinity;
 
 /**
+ * A family of the forest (2026-12-24): from its oldest known ancestor, all descendants and everybody's partners.
+ * @param {ReturnType<import("./forest.js").buildForest>} forest
+ * @param {{ limit?: number, open?: Set<string>, must?: Set<string> }} opts  must: people drawn also over the limit
+ */
+export function forestFamily(forest, treeId, { limit, open, must } = {}) {
+  const { kin } = forest, { blood } = forest.trees.get(treeId);
+  return treeFamily([...kin.byId.values()], treeId, { limit, open, must, down: { kin, blood } });
+}
+
+/**
  * @param {object[]} people
  * @param {string} focusId
  * @param {{ limit?: number, open?: Set<string> }} opts  `open`: people whose hidden relatives were asked for
  * @returns {{ focusId, nodes: Map<string, { id, gen, kind: "focus"|"root"|"branch"|"stem"|"spouse", from: string|null, adoptive: boolean, line: number }>,
  *   extra: { from, to, adoptive, kind: "root"|"branch"|"couple" }[], more: Map<string, number> }}
- *   gen: 0 the focus, 1 children, -1 parents (a spouse has their partner's); from: the neighbour towards the focus;
+ *   must, down: see forestFamily; gen: 0 the focus, 1 children, -1 parents (a spouse has their partner's); from: the neighbour towards the focus;
  *   line: the family line, for its colour; more: how many relatives of this person are not drawn
  */
-export function treeFamily(people, focusId, { limit = TREE_LIMIT, open = new Set() } = {}) {
-  const byId = new Map((people ?? []).map((p) => [p.id, p]));
+export function treeFamily(people, focusId, { limit = TREE_LIMIT, open = new Set(), must = new Set(), down: only = null } = {}) {
+  const byId = only?.kin.byId ?? new Map((people ?? []).map((p) => [p.id, p]));
   const nodes = new Map(), extra = [], more = new Map();
   if (!byId.has(focusId)) return { focusId: null, nodes, extra, more };
   const kids = new Map();
-  for (const c of byId.values()) for (const l of parentLinks(c)) { if (!kids.has(l.id)) kids.set(l.id, []); kids.get(l.id).push({ id: c.id, adoptive: l.adoptive }); }
+  for (const c of only ? [...only.blood].map((id) => byId.get(id)) : byId.values()) for (const l of parentLinks(c)) { if (!kids.has(l.id)) kids.set(l.id, []); kids.get(l.id).push({ id: c.id, adoptive: l.adoptive }); }
   for (const list of kids.values()) list.sort((a, b) => birthOf(byId.get(a.id)) - birthOf(byId.get(b.id)) || (a.id < b.id ? -1 : 1));
 
   const seen = new Set();   // links already drawn, whichever end reached them
   const link = (from, to, adoptive, kind) => { const k = [from, to].sort().join("|"); if (seen.has(k)) return; seen.add(k); extra.push({ from, to, adoptive, kind }); };
   const place = (id, node, asked) => {
-    if (nodes.size >= limit && !asked) return false;
+    if (nodes.size >= limit && !asked && !must.has(id)) return false;
     nodes.set(id, { id, ...node });
     if (node.from) seen.add([node.from, id].sort().join("|"));
     return true;
@@ -37,15 +47,15 @@ export function treeFamily(people, focusId, { limit = TREE_LIMIT, open = new Set
   const hide = (id) => more.set(id, (more.get(id) ?? 0) + 1);
   const spousesOf = (id) => {
     const me = nodes.get(id);
-    for (const s of byId.get(id).spouseIds ?? []) {
-      if (!byId.has(s)) continue;
+    for (const s of only ? only.kin.partners(id) : byId.get(id).spouseIds ?? []) {
+      if (!byId.has(s) || only?.blood.has(s) && !nodes.has(s)) continue;   // a cousin gets their own place, by descent
       if (nodes.has(s)) { if (nodes.get(s).from !== id && me.from !== s) link(id, s, false, "couple"); }
       else if (!place(s, { gen: me.gen, kind: "spouse", from: id, adoptive: false, line: me.line }, open.has(id))) hide(id);
     }
   };
 
   place(focusId, { gen: 0, kind: "focus", from: null, adoptive: false, line: 0 }, true);
-  let up = [focusId], down = [focusId], lines = 0;
+  let up = only ? [] : [focusId], down = [focusId], lines = 0;
   for (let gen = 1; up.length || down.length; gen++) {
     const nextUp = [], nextDown = [];
     for (const id of up) for (const l of parentLinks(byId.get(id))) {

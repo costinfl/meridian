@@ -135,9 +135,24 @@ Supports and Contradicts also attach the record to the fact. The fact itself nev
 - **Who is where.** The focus person sits at the foot of the trunk. Their **ancestors are the roots**, their **descendants the branches**; brothers and sisters are small stems beside the trunk, and spouses sit beside their partners. The colour of a ring is the family line. Parents and children by adoption are joined by lighter wood wound with a ribbon. A thin green vine joins two parents, or people related a second way (cousins who married).
 - **Moving around.** With the mouse: drag to turn, scroll to zoom, right-drag to move. On a phone or tablet: one finger turns, two fingers zoom and move. With the keyboard: the arrows turn, Shift with the arrows moves, **+** and **−** zoom, Home shows everything. **Whole tree** steps back again.
 - **Select somebody** by clicking them, or type a name or year in **Find**. Their line to the focus person lights up, and a card shows their dates and places, how they are related, and how many children and facts they have. From there: **Open their page**; **Grow the tree from here**, which makes a tree around them (**Back to …** returns; the timeline does not change); **Focus on the timeline**, which makes them the focus person and goes there.
-- **Not on this tree:** uncles, cousins and in-laws' families are not drawn. Find them by name, then **Grow the tree from here**.
+- **Not on this tree:** uncles, cousins and in-laws' families are not drawn here. They have their own trees in the **Forest**; or find them by name, then **Grow the tree from here**.
 - **Large families:** the 300 people nearest to the focus person are drawn. A small number such as **+4** on somebody says how many relatives are left out there; select them, then **Show 4 more relatives**.
 - **As a list** shows the same people by generation, with the same buttons. A browser that cannot draw in 3D shows the list at once. If your device is set to reduce motion, nothing moves by itself.
+
+### The forest: a tree for each family
+
+![The forest](images/forest.jpg)
+
+**Forest**, beside **Tree** at the top of the page, shows the extended family as trees standing together: one for each family joined to the focus person's by birth, marriage, partnership or adoption. Your own family's tree is in the middle.
+
+- **A family's tree** grows from its oldest known ancestor, who sits at the foot of the trunk. Above are all the descendants, through sons and daughters, with their partners. The tree has the surname of its oldest ancestor, on a sign at its foot. Two families of one name say who they come from: *Hariton, from Stoian (1790)*. When you enter an older generation, the tree starts there.
+- **The same person can stand on several trees.** A mother is on her husband's family tree and on her parents'; her children are on both, and an adopted child is on both families' trees.
+- **The jump.** A small leaf on somebody means that their own family has another tree. Select them, then **Go to the Văleanu tree**: you land at the same person there. **Also on** names the other trees they stand on, and an arc of light leads to each. **Back to the Hariton tree** retraces your steps. The same button is on the card in the **Tree** view, so a grandparent on the mother's side leads straight to that family's tree.
+- **Other trees:** click a tree or its sign to go there, or move over to it. **Whole tree** shows the tree you are at, **Whole forest** all of them. **Find** reaches everybody in the forest.
+- **Who gets a tree.** Somebody who married in and has no parents entered stands on their partner's tree. Enter a parent, and their family's tree grows. Your own forefathers always keep a tree of their name.
+- **As a list** shows the trees by name, each with its people by generation.
+
+Families with no known link to the focus person are not in the forest. Find such a person and **Grow the tree from here** to see theirs.
 
 The page only shows the project: nothing in it is changed there, but portraits and names changed on a person's page show here at once. The tree is drawn on your own device.
 

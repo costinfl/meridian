@@ -18,13 +18,14 @@ function leafShape(width, fold, droop) {
 }
 
 /** Lambert, with the light through the leaf, the stirring, and the soft shading of the whole crown. */
-function leafMaterial({ uGrow, uTime, uSun, uWind, uNear }, stir) {
+function leafMaterial({ uGrow, uTime, uSun, uWind, uNear }, stir, { hide = null, uHere = null } = {}) {
   const m = new MeshLambertMaterial({ side: DoubleSide });
+  m.customProgramCacheKey = () => `leaf/${stir}/${hide ?? ""}`;   // the same function makes different shaders
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { uGrow, uTime, uSun, uWind, uNear });
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aOut; attribute vec2 aLife; uniform float uGrow, uTime, uWind, uNear; varying float vTip;")
+    Object.assign(s.uniforms, { uGrow, uTime, uSun, uWind, uNear, ...(hide ? { uHere } : {}) });
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aOut; attribute vec2 aLife; uniform float uGrow, uTime, uWind, uNear; varying float vTip;" + (hide ? "\nattribute float aTree; uniform vec2 uHere;" : ""))
       .replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\ntransformedNormal = normalize(mix(normalize(transformedNormal), normalize(normalMatrix * aOut), 0.62));")
-      .replace("#include <begin_vertex>", `float grown = smoothstep(0.0, 0.18, uGrow * 1.18 - aLife.x) * (uNear > 0.0 ? smoothstep(uNear * 0.8, uNear, -(viewMatrix * instanceMatrix[3]).z) : 1.0); vec3 transformed = position * grown; vTip = position.y;
+      .replace("#include <begin_vertex>", `float grown = smoothstep(0.0, 0.18, uGrow * 1.18 - aLife.x) * (uNear > 0.0 ? smoothstep(uNear * 0.8, uNear, -(modelViewMatrix * instanceMatrix[3]).z) : 1.0)${hide ? ` * ${hide}` : ""}; vec3 transformed = position * grown; vTip = position.y;
         float w = uTime * 1.5 + aLife.y * 6.28 + instanceMatrix[3].x * 0.7 + instanceMatrix[3].z * 0.5;
         transformed.z += (sin(w) + 0.5 * sin(w * 2.3)) * ${stir.toFixed(3)} * position.y * uWind; transformed.x += sin(w * 0.8 + 1.0) * ${(stir * 0.6).toFixed(3)} * position.y * uWind;`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec3 uSun; varying float vTip;")
@@ -50,16 +51,32 @@ function instances(shape, material, list) {
   return mesh;
 }
 
-export function buildLeaves(leaves, uniforms) {
+/** `hide`: GLSL that is 0 for the leaves of a tree not to be drawn (far.js). */
+export function buildLeaves(leaves, uniforms, hiding) {
   const rnd = randomOf("leaves");
   const list = leaves.map((l) => { const c = LEAF[Math.min(LEAF.length - 1, Math.floor(l.tint ** 1.25 * LEAF.length))].clone(); c.lerp(LEAF[3], 0.3 * l.shade).multiplyScalar(0.38 + 0.8 * l.shade); return { ...l, colour: c, turn: rnd() * 6.28 }; });
-  const mesh = instances(leafShape(0.27, 0.32, 0.22), leafMaterial(uniforms, 0.14), list);
+  const mesh = instances(leafShape(0.27, 0.32, 0.22), leafMaterial(uniforms, 0.14, hiding), list);
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
 
+/** Tufts of grass and a few flowers over a wide meadow, away from the trunks. */
+export function buildTufts(reach, seed, uniforms, count, lie, trunks) {
+  const rnd = randomOf(`${seed}/tufts`), greens = ["#6f8650", "#8b9a5c", "#5d7549", "#a5a06a"].map((c) => new Color(c)), blooms = ["#f2ead2", "#e0b85a", "#c98a7c", "#9aa9c9"].map((c) => new Color(c)), list = [];
+  while (list.length < count) {
+    const a = rnd() * 6.28, d = Math.sqrt(rnd()) * (reach + 10), x = Math.cos(a) * d, z = Math.sin(a) * d;
+    if (trunks.some((t) => Math.hypot(t[0] - x, t[2] - z) < 1.2)) { count--; continue; }
+    const tall = 0.35 + 0.45 * rnd(), base = greens[Math.floor(rnd() * 4)], flower = rnd() < 0.1;
+    for (let k = 0; k < 5; k++) { const u = rnd() * 6.28, r = 0.22 * rnd(), px = x + Math.cos(u) * r, pz = z + Math.sin(u) * r;
+      list.push({ pos: [px, lie(px, pz) - 0.03, pz], dir: norm([Math.cos(u) * 0.45, 1, Math.sin(u) * 0.45]), out: [0, 1, 0], size: tall * (0.7 + 0.5 * rnd()), turn: rnd() * 6.28, birth: 0.1 + 0.3 * rnd(), colour: flower && k < 2 ? blooms[Math.floor(rnd() * 4)] : base.clone().multiplyScalar(0.8 + 0.35 * rnd()), wide: flower && k < 2 ? 1.6 : 0.9 }); }
+  }
+  const m = instances(leafShape(0.15, 0.2, 0.35), leafMaterial(uniforms, 0.16), list); m.receiveShadow = true;
+  return m;
+}
+
 /** A thin round piece of meadow: moss above, earth below, an uneven edge. */
-export function buildGround(radius, seed, uniforms, blades) {
+/** `lie`: the height of a meadow already there; then only the grass is made. */
+export function buildGround(radius, seed, uniforms, blades, lie = null) {
   const rnd = randomOf(`${seed}/ground`), phases = Array.from({ length: 6 }, () => rnd() * 6.28), around = 96, rings = 14, pos = [], col = [], index = [];
   const edge = (a) => radius * (1 + phases.reduce((s, p, i) => s + Math.sin(a * (i + 2) + p) * 0.05 / (1 + i * 0.35), 0));
   const bump = (x, z) => 0.05 * Math.sin(x * 1.9 + phases[0]) * Math.cos(z * 1.7 + phases[1]) + 0.03 * Math.sin(x * 4.1 + z * 3.3 + phases[2]);
@@ -80,9 +97,10 @@ export function buildGround(radius, seed, uniforms, blades) {
   const list = Array.from({ length: blades }, () => {
     const a = rnd() * 6.28, t = Math.sqrt(rnd()) * 0.985, r = edge(a) * t, x = Math.cos(a) * r, z = Math.sin(a) * r;
     const colour = moss[Math.floor(rnd() * 3)].clone().lerp(LEAF[3], rnd() * 0.4).multiplyScalar(0.7 + 0.4 * rnd());
-    return { pos: [x, top(x, z, t) - 0.02, z], dir: norm([(rnd() - 0.5) * 0.9 + (x / radius) * 0.5 * t, 1, (rnd() - 0.5) * 0.9 + (z / radius) * 0.5 * t]), out: [0, 1, 0], size: 0.12 + 0.2 * rnd() * rnd() + 0.06 * rnd(), wide: 0.5, birth: 0.02 + 0.1 * t, colour, turn: rnd() * 6.28 };
+    return { pos: [x, (lie ? lie(x, z) : top(x, z, t)) - 0.02, z], dir: norm([(rnd() - 0.5) * 0.9 + (x / radius) * 0.5 * t, 1, (rnd() - 0.5) * 0.9 + (z / radius) * 0.5 * t]), out: [0, 1, 0], size: 0.12 + 0.2 * rnd() * rnd() + 0.06 * rnd(), wide: 0.5, birth: 0.02 + 0.1 * t, colour, turn: rnd() * 6.28 };
   });
   const grass = instances(leafShape(0.13, 0.2, 0.35), leafMaterial(uniforms, 0.16), list);
   grass.receiveShadow = true;
+  if (lie) { g.dispose(); disc.material.dispose(); return [grass]; }
   return [disc, grass];
 }
