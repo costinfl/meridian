@@ -38,19 +38,24 @@ export function curve(a, ta, b, tb, n) {
   return out;
 }
 
+/** A number for a cell of a grid (quicker than a text). */
+export const cellOf = (x, y, z) => ((x + 2048) * 4096 + y + 2048) * 4096 + z + 2048;
+
 /** Push medallions apart until no two are closer than GAP; each stays near where it was put, on its side of the ground. */
 function settle(spots, trunk) {
   const home = spots.map((s) => [...s.pos]);
   for (let round = 0; round < 400; round++) {
     let moved = false;
     // neighbours through a grid, so that a few hundred people stay quick
-    const cells = new Map(), key = (p) => p.map((v) => Math.floor(v / GAP)).join(",");
+    const cells = new Map(), key = (p) => cellOf(Math.floor(p[0] / GAP), Math.floor(p[1] / GAP), Math.floor(p[2] / GAP));
     spots.forEach((s, i) => { const k = key(s.pos); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(i); });
     for (let i = 0; i < spots.length; i++) {
       const s = spots[i], c = s.pos.map((v) => Math.floor(v / GAP));
-      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (const j of cells.get([c[0] + x, c[1] + y, c[2] + z].join(",")) ?? []) {
+      for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) for (const j of cells.get(cellOf(c[0] + x, c[1] + y, c[2] + z)) ?? []) {
         if (j <= i) continue;
-        const o = spots[j], d = sub(o.pos, s.pos), l = len(d);
+        const o = spots[j];
+        if (Math.abs(o.pos[0] - s.pos[0]) >= GAP || Math.abs(o.pos[1] - s.pos[1]) >= GAP || Math.abs(o.pos[2] - s.pos[2]) >= GAP) continue;
+        const d = sub(o.pos, s.pos), l = len(d);
         if (l >= GAP) continue;
         moved = true;
         const way = l > 1e-6 ? mul(d, 1 / l) : [Math.cos(i), 0, Math.sin(i)], push = (GAP - l) * 0.52 + 0.004;

@@ -2,7 +2,7 @@
  * What grows on the family tree besides people: leafy boughs and twigs on the crown, hair roots below, and the leaves.
  * Pure, and steady for a family like grow.js. Leaves keep away from the medallions, so that names stay readable.
  */
-import { add, sub, mul, dot, len, norm, across, curve, randomOf, GOLDEN } from "./grow.js";
+import { add, sub, mul, dot, len, norm, across, curve, randomOf, cellOf, GOLDEN } from "./grow.js";
 
 const UP = [0, 1, 0];
 const dirOf = (rnd) => { const y = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - y * y); return [r * Math.cos(a), y, r * Math.sin(a)]; };
@@ -17,7 +17,7 @@ export function foliage(tree, most = 15000) {
   const twigs = [], leaves = [];
   if (!tree.spots.length) return { twigs, leaves };
   const rnd = randomOf(`${tree.spots[0].id}/leaves`);
-  const cells = new Map(), key = (p) => `${Math.round(p[0])},${Math.round(p[1])},${Math.round(p[2])}`;   // who is near a leaf, quickly
+  const cells = new Map(), key = (p) => cellOf(Math.round(p[0]), Math.round(p[1]), Math.round(p[2]));   // who is near a leaf, quickly
   for (const s of tree.spots) for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) { const k = key(add(s.pos, [x, y, z])); if (!cells.has(k)) cells.set(k, []); cells.get(k).push(s.pos); }
   const clear = (p) => (cells.get(key(p)) ?? []).every((q) => len(sub(p, q)) > 0.5);
   const crowd = tree.spots.length, bushy = crowd > 90 ? 0 : 2;   // a large family's branches make the crown themselves

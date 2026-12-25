@@ -62,7 +62,7 @@ export function buildWood(tree, twigs, { map, normalMap, uGrow, uNear, ribbon: b
   material.onBeforeCompile = (s) => {
     s.uniforms.uGrow = uGrow; s.uniforms.uNear = uNear;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aAxis; attribute float aBirth, aGlow; uniform float uGrow, uNear; varying float vGlow;")
-      .replace("#include <begin_vertex>", "float grown = smoothstep(0.0, 0.2, uGrow * 1.2 - aBirth); if (aGlow < 0.0 && uNear > 0.0) grown *= smoothstep(uNear * 0.8, uNear, -(viewMatrix * vec4(aAxis, 1.0)).z); vec3 transformed = mix(aAxis, position, grown); vGlow = max(0.0, aGlow);");
+      .replace("#include <begin_vertex>", "float grown = smoothstep(0.0, 0.2, uGrow * 1.2 - aBirth); if (aGlow < 0.0 && uNear > 0.0) grown *= smoothstep(uNear * 0.8, uNear, -(modelViewMatrix * vec4(aAxis, 1.0)).z); vec3 transformed = mix(aAxis, position, grown); vGlow = max(0.0, aGlow);");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vGlow;")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\nfloat lum = dot(diffuseColor.rgb, vec3(0.33)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.58, 0.10) * (0.25 + lum * 1.6), vGlow * 0.9); totalEmissiveRadiance += vec3(0.8, 0.36, 0.02) * (0.08 + lum * 0.9) * vGlow;");
   };

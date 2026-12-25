@@ -61,6 +61,12 @@ export function medallionAtlas(items, C, { largest = 4096 } = {}) {
     if (p.picture) { const q = r * 0.815; g.save(); g.beginPath(); g.arc(cx, cy, q, 0, 7); g.clip(); g.imageSmoothingQuality = "high"; g.drawImage(p.picture, cx - q, cy - q, q * 2, q * 2); g.restore(); }
     else { g.font = `600 ${r * 0.72}px Fraunces, Georgia, serif`; g.fillText(initialsOf(p.name), cx, cy + r * 0.05); }
     if (p.more) { const s = r * 0.34; g.beginPath(); g.arc(cx + r * 0.74, cy - r * 0.7, s, 0, 7); g.fillStyle = C.ink; g.fill(); g.fillStyle = C.paperHi; g.font = `600 ${s * (p.more > 99 ? 0.72 : 0.95)}px Archivo, sans-serif`; g.fillText(`+${p.more}`, cx + r * 0.74, cy - r * 0.68); }
+    if (p.mark) {   // a leaf: their own family has another tree
+      const s = r * 0.36, x = cx - r * 0.74, y = cy - r * 0.7;
+      g.beginPath(); g.arc(x, y, s, 0, 7); g.fillStyle = C.paperHi; g.fill(); g.lineWidth = Math.max(1, s * 0.1); g.strokeStyle = "#4d6b3c"; g.stroke();
+      g.save(); g.translate(x, y); g.rotate(-0.7); g.beginPath(); g.moveTo(-s * 0.66, 0); g.quadraticCurveTo(0, -s * 0.72, s * 0.66, 0); g.quadraticCurveTo(0, s * 0.72, -s * 0.66, 0); g.fillStyle = "#5d7f48"; g.fill();
+      g.beginPath(); g.moveTo(-s * 0.8, 0); g.lineTo(s * 0.4, 0); g.strokeStyle = C.paperHi; g.stroke(); g.restore();
+    }
     // the plate: the name on one or two lines, then the years
     const size = px * 0.19, wide = cell * 0.94; g.font = `600 ${size}px Fraunces, Georgia, serif`;
     const words = p.name.split(" "), lines = [""];
