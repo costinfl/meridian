@@ -143,16 +143,16 @@ Supports and Contradicts also attach the record to the fact. The fact itself nev
 
 ![The forest](images/forest.jpg)
 
-**Forest**, beside **Tree** at the top of the page, shows the extended family as trees standing together: one for each family joined to the focus person's by birth, marriage, partnership or adoption. Your own family's tree is in the middle.
+**Forest**, beside **Tree** at the top of the page, shows the extended family as trees standing together: one for each family joined to the focus person's by birth, marriage, partnership or adoption, and the project's other families apart from them. Your own family's tree is in the middle.
 
 - **A family's tree** grows from its oldest known ancestor, who sits at the foot of the trunk. Above are all the descendants, through sons and daughters, with their partners. The tree has the surname of its oldest ancestor, on a sign at its foot. Two families of one name say who they come from: *Hariton, from Stoian (1790)*. When you enter an older generation, the tree starts there.
 - **The same person can stand on several trees.** A mother is on her husband's family tree and on her parents'; her children are on both, and an adopted child is on both families' trees.
 - **The jump.** A small leaf on somebody means that their own family has another tree. Select them, then **Go to the Văleanu tree**: you land at the same person there. **Also on** names the other trees they stand on, and an arc of light leads to each. **Back to the Hariton tree** retraces your steps. The same button is on the card in the **Tree** view, so a grandparent on the mother's side leads straight to that family's tree.
 - **Other trees:** click a tree or its sign to go there, or move over to it. **Whole tree** shows the tree you are at, **Whole forest** all of them. **Find** reaches everybody in the forest.
-- **Who gets a tree.** Somebody who married in and has no parents entered stands on their partner's tree. Enter a parent, and their family's tree grows. Your own forefathers always keep a tree of their name.
+- **Who gets a tree.** A father hands on his surname, so a man with children always has a tree of his own name or his forefathers', also when his parents are not entered. Others who married in and have no parents entered stand on their partner's tree. Enter a parent, and their family's tree grows.
 - **As a list** shows the trees by name, each with its people by generation.
 
-Families with no known link to the focus person are not in the forest. Find such a person and **Grow the tree from here** to see theirs.
+**Families with no known link** to the focus person stand apart, at the edge of the meadow, with a dashed sign. Once a birth, marriage or adoption links them, they move in with the others. Somebody without any relative entered has no tree.
 
 The page only shows the project: nothing in it is changed there, but portraits and names changed on a person's page show here at once. The tree is drawn on your own device.
 

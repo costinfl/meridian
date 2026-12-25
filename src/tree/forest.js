@@ -2,6 +2,7 @@
  * The forest of the extended family (2026-12-24): one tree for each family joined to somebody by birth, marriage,
  * partnership or adoption. A tree grows from an oldest known ancestor (no parent entered) and carries all their
  * descendants, through sons and daughters, with everybody's partners; so the same person can stand on several.
+ * Families with no known link to that person have their trees too, apart from the others (2026-12-25).
  * Pure and read-only.
  */
 import { parentLinks } from "../graph/kinship.js";
@@ -27,30 +28,34 @@ export function kinOf(people) {
 
 /**
  * @param {object[]} people
- * @param {string} focusId  only families joined to this person are in the forest
- * @returns {null | { trees: Map<string, { id, founderId, surname: string|null, name: string, title: string, blood: Set<string>, members: Set<string>, joined: Map<string, number> }>,
- *   homeId: string, own: Map<string, string>, people: Set<string>, kin, treesOf(id): string[], jumpFrom(treeId, id): string|null }}
+ * @param {string} focusId  the families joined to this person are the forest's middle; the others stand apart
+ * @returns {null | { trees: Map<string, { id, founderId, surname: string|null, name: string, title: string, blood: Set<string>, members: Set<string>, joined: Map<string, number>, group: number }>,
+ *   homeId: string, own: Map<string, string>, people: Set<string>, linked: Set<string>, kin, treesOf(id): string[], jumpFrom(treeId, id): string|null }}
  *   a tree's id is its founder's; blood: founder and descendants; members: with their partners; joined: other trees and
- *   how many people they share; own: the tree of somebody's own family; treesOf: every tree they stand on, their own
+ *   how many people they share; group: 0 for the families linked to the focus person, 1, 2… for each set of families
+ *   with no known link to them, the largest first; people: everybody on a tree (somebody without any relative has none);
+ *   linked: those joined to the focus person; own: the tree of somebody's own family; treesOf: every tree they stand on, their own
  *   first; jumpFrom: the family tree that somebody on this one belongs to by birth (or adoption), when it is another
  */
 export function buildForest(people, focusId) {
   const kin = kinOf(people), { byId, parents } = kin;
   if (!byId.has(focusId)) return null;
-  const joinedTo = new Set([focusId]);
-  for (const id of joinedTo) for (const o of [...parents.get(id).map((l) => l.id), ...kin.kids(id), ...kin.partners(id)]) joinedTo.add(o);
+  const joinedTo = (start) => { const out = new Set([start]); for (const id of out) for (const o of [...parents.get(id).map((l) => l.id), ...kin.kids(id), ...kin.partners(id)]) out.add(o); return out; };
+  const linked = joinedTo(focusId), everybody = new Set(linked), group = new Map(), others = [];
+  for (const id of byId.keys()) if (!everybody.has(id)) { const g = joinedTo(id); if (g.size > 1) { others.push(g); for (const x of g) everybody.add(x); } }
+  [linked, ...others.sort((a, b) => b.size - a.size)].forEach((g, i) => { for (const x of g) group.set(x, i); });
 
   const under = (id) => { const out = new Set([id]); for (const x of out) for (const c of kin.kids(x)) out.add(c); return out; };
   const blood = new Map(), bloodOf = (id) => { if (!blood.has(id)) blood.set(id, under(id)); return blood.get(id); };
   const first = (id) => !parents.get(id).length;
-  const heads = [...joinedTo].filter(first), stands = new Map();   // stands: a founder without a tree → the partner whose tree they are on
-  const before = (a, b) => (byId.get(a).sex === "M") !== (byId.get(b).sex === "M") ? byId.get(a).sex === "M" : older(byId.get(a), byId.get(b)) < 0;
-  // Somebody without parents stands with their partners when all their descendants are on the partners' trees. Of two
-  // without parents the man's name stays; the focus person's own forefathers keep theirs always.
-  const line = new Set([focusId]);
-  for (const id of line) for (const l of parents.get(id)) line.add(l.id);
+  const heads = [...everybody].filter(first), stands = new Map();   // stands: a founder without a tree → the partner whose tree they are on
+  // Somebody without parents stands with their partners when all their descendants are on the partners' trees. But a
+  // father hands on his surname, so he always has a tree of his own; of two others without parents the man's name stays.
+  const father = (id) => kin.kids(id).some((c) => parents.get(c).some((l) => l.id === id && l.role === "father"));
+  const man = (id) => byId.get(id).sex === "M" || (byId.get(id).sex !== "F" && father(id));
+  const before = (a, b) => (man(a) !== man(b) ? man(a) : older(byId.get(a), byId.get(b)) < 0);
   for (const id of heads) {
-    const beside = kin.partners(id).filter((q) => (first(q) ? before(q, id) : byId.get(id).sex !== "M" || !line.has(id)));
+    const beside = kin.partners(id).filter((q) => (first(q) ? before(q, id) : !father(id) && !(id === focusId && man(id))));
     if (beside.length && [...bloodOf(id)].every((x) => x === id || beside.some((q) => bloodOf(q).has(x)))) stands.set(id, beside.sort((x, y) => bloodOf(y).size - bloodOf(x).size)[0]);
   }
   const founders = heads.filter((id) => !stands.has(id));
@@ -59,12 +64,12 @@ export function buildForest(people, focusId) {
   const plant = (id) => {
     const b = bloodOf(id), members = new Set(b);
     for (const x of b) for (const s of kin.partners(x)) members.add(s);
-    trees.set(id, { id, founderId: id, blood: b, members, joined: new Map() });
+    trees.set(id, { id, founderId: id, blood: b, members, joined: new Map(), group: group.get(id) });
     for (const x of members) covered.add(x);
   };
   founders.forEach(plant);
   // somebody left over: the earlier partner of someone who married in, or a loop in the data
-  for (const p of [...joinedTo].map((id) => byId.get(id)).sort(older)) if (!covered.has(p.id)) { stands.delete(p.id); plant(p.id); }
+  for (const p of [...everybody].map((id) => byId.get(id)).sort(older)) if (!covered.has(p.id)) { stands.delete(p.id); plant(p.id); }
 
   const holding = new Map();
   for (const t of trees.values()) for (const id of t.members) { if (!holding.has(id)) holding.set(id, []); holding.get(id).push(t.id); }
@@ -79,7 +84,7 @@ export function buildForest(people, focusId) {
     }
     return null;
   };
-  for (const id of joinedTo) { const t = climb(id); own.set(id, t && trees.get(t).members.has(id) ? t : holding.get(id)[0]); }
+  for (const id of everybody) { const t = climb(id); own.set(id, t && trees.get(t).members.has(id) ? t : holding.get(id)[0]); }
   const adopted = (id) => { const up = parents.get(id); return up.some((l) => !l.adoptive) ? up.filter((l) => l.adoptive).map((l) => own.get(l.id)) : []; };
 
   // names: the founder's surname; where two families have the same, who each comes from
@@ -104,7 +109,7 @@ export function buildForest(people, focusId) {
     if (!other.length) return null;
     return mine === treeId ? other.find((x) => x !== treeId) ?? null : other.includes(treeId) ? mine : null;
   };
-  return { trees, homeId: own.get(focusId), own, people: joinedTo, kin, treesOf, jumpFrom };
+  return { trees, homeId: own.get(focusId), own, people: everybody, linked, kin, treesOf, jumpFrom };
 }
 
 /** The people between somebody and the founder of a tree, both included: they are always drawn. */

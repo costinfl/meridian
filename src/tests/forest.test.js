@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { buildForest, lineTo, couldGrow } from "../tree/forest.js";
 import { forestFamily } from "../tree/family.js";
 import { growTree } from "../tree/grow.js";
-import { placeTrees, ROOM } from "../tree/clearing.js";
+import { placeTrees, ROOM, GAP } from "../tree/clearing.js";
 import { plantForest } from "../tree/plant.js";
 import { surnameOf, givenOf } from "../tree/names.js";
 import { SAMPLE_PEOPLE } from "../sampleData.js";
@@ -40,13 +40,22 @@ describe("which trees, and who is on them", () => {
     expect(ids(f)).toEqual(["a", "b"]);
     expect([on(f, "a"), on(f, "b"), f.treesOf("w")]).toEqual([["a", "w", "x"], ["b", "w", "y"], ["a", "b"]]);
   });
-  it("a father without parents keeps a tree of his name; a son-in-law stands on his wife's", () => {
-    const f = buildForest([...family().map((p) => (p.id === "dad" ? { ...p, fatherId: null } : p)), P("sis", "vgran", "vgma", ["law"], F), P("law", null, null, ["sis"], M), P("niece", "law", "sis")], "me");
-    expect([ids(f), f.homeId, f.own.get("law")]).toEqual([["dad", "vgran"], "dad", "vgran"]);
+  it("a father without parents has a tree of his name, a son-in-law too; without children he stands on his wife's", () => {
+    const f = buildForest([...family().map((p) => (p.id === "dad" ? { ...p, fatherId: null } : p)), P("sis", "vgran", "vgma", ["law"], F), P("law", null, null, ["sis"], M), P("niece", "law", "sis"), P("aunt", "vgran", "vgma", ["none"], F), P("none", null, null, ["aunt"], M)], "me");
+    expect([ids(f), f.homeId, f.own.get("law"), f.own.get("niece"), f.own.get("none")]).toEqual([["dad", "law", "vgran"], "dad", "law", "law", "vgran"]);
+    expect([f.jumpFrom("vgran", "law"), f.jumpFrom("law", "sis"), on(f, "law")]).toEqual(["law", "vgran", ["law", "niece", "sis"]]);
+    const u = buildForest([P("w", "wf", null, ["h"], F), P("wf", null, null, [], M), P("h", null, null, ["w"]), P("k", "h", "w")], "k");   // sex not entered
+    expect(ids(u)).toEqual(["h", "wf"]);
+  });
+  it("families with no known link have their trees, apart; somebody alone has none", () => {
+    const f = buildForest([...family(), P("x", null, null, ["xw"], { ...M, name: "Ion Hariton", birth: { year: 1700 } }), P("xw", null, null, ["x"], F), P("y", null, null, [], M), P("y1", "y"), P("y2", "y1")], "me");
+    expect([...f.trees.values()].map((t) => [t.id, t.group]).sort()).toEqual([["gran", 0], ["vgran", 0], ["x", 2], ["y", 1]]);
+    expect([f.linked.has("x"), f.people.has("x"), f.people.has("stranger"), f.trees.get("x").joined.size]).toEqual([false, true, false, 0]);
+    expect([f.trees.get("x").name, f.trees.get("gran").name]).toEqual(["Hariton, from Ion (1700)", "Hariton, from Stoian (1790)"]);
   });
   it("partners who only share a child, and an unknown father", () => {
     const f = buildForest([P("m", "gm", null, [], F), P("gm"), P("c", "d", "m"), P("d", null, null, [], M), P("alone", null, "m")], "alone");
-    expect(ids(f)).toEqual(["gm"]);
+    expect(ids(f)).toEqual(["d", "gm"]);
     expect(on(f, "gm")).toContain("d");
     expect(f.own.get("alone")).toBe("gm");
     expect(forestFamily(f, "gm").nodes.get("d")).toMatchObject({ kind: "spouse", from: "m" });
@@ -59,7 +68,7 @@ describe("which trees, and who is on them", () => {
   });
   it("cousins who married: one place each on the tree they share, with their children from other marriages", () => {
     const f = buildForest([P("g", null, null, [], M), P("a", "g", null, [], M), P("b", "g", null, [], M), P("a1", "a", null, ["n"], M), P("n", "b1", null, ["a1", "z"], F), P("b1", "b", null, [], M), P("z", null, null, ["n"], M), P("k", "a1", "n"), P("o", "z", "n")], "k");
-    expect(ids(f)).toEqual(["g"]);
+    expect(ids(f)).toEqual(["g", "z"]);
     const t = forestFamily(f, "g");
     expect(t.nodes.get("n")).toMatchObject({ kind: "branch", from: "b1" });
     expect(t.nodes.has("o")).toBe(true);
@@ -116,5 +125,14 @@ describe("where they stand", () => {
     for (const a of trees) for (const b of trees) if (a.id < b.id) expect(d(a.id, b.id)).toBeGreaterThanOrEqual(a.side + b.side + ROOM - 1e-6);
     const joined = trees.slice(1).map((t, i) => d(t.id, `t${Math.floor((i + 1) / 3)}`)), mean = joined.reduce((s, x) => s + x, 0) / joined.length;
     expect(mean).toBeLessThan(reach * 0.6);
+  });
+  it("families with no known link stand beyond a gap, each set together", () => {
+    const T = (id, group, ...j) => ({ id, side: 5, group, joined: new Map(j.map((x) => [x, 2])) });
+    const trees = [T("a", 0, "b"), T("b", 0, "a"), T("c", 1, "d"), T("d", 1, "c"), ...Array.from({ length: 40 }, (_, i) => T(`s${i}`, i + 2))], { places } = placeTrees(trees, "a");
+    const d = (x, y = null) => { const p = places.get(x), q = y ? places.get(y) : [0, 0, 0]; return Math.hypot(p[0] - q[0], p[2] - q[2]); };
+    const core = d("b") + 5;
+    for (const t of trees.slice(2)) expect(d(t.id) - 5).toBeGreaterThanOrEqual(core + GAP - 1e-6);
+    for (const x of trees) for (const y of trees) if (x.id < y.id) expect(d(x.id, y.id)).toBeGreaterThanOrEqual(10 + (x.group === y.group ? ROOM : GAP) - 1e-6);
+    expect(d("c", "d")).toBeLessThan(10 + 4 * ROOM);
   });
 });

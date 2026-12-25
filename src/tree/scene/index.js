@@ -61,10 +61,18 @@ export function createTreeScene(canvas, { onSelect, onHover, onFrame, onLost, on
     }
     return best;
   };
-  const wholeForest = () => {
-    const tan = Math.tan((camera.fov * Math.PI) / 360), aspect = size.w / size.h, edge = (k, s) => forest.trees.reduce((m, t) => Math[s < 0 ? "min" : "max"](m, t.pos[k] + s * t.tree.size.side), s < 0 ? Infinity : -Infinity);
-    const x = (edge(0, -1) + edge(0, 1)) / 2, z = (edge(2, -1) + edge(2, 1)) / 2, r = Math.max(...forest.trees.map((t) => Math.hypot(t.pos[0] - x, t.pos[2] - z) + t.tree.size.side * 0.8));
-    return { target: new Vector3(x - here[0], 4 - here[1], z - here[2]), dist: Math.max((r * 0.42 + 7) / tan, (r * 0.9) / (tan * aspect)) + r * 0.45, polar: 1.12 };
+  /** As near as the foot and the crown of every tree still fit, seen from `angle`; it turns around a point near the ground. */
+  const wholeForest = (angle = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z)) => {
+    const polar = 1.12, tan = Math.tan((camera.fov * Math.PI) / 360) * 0.88, wide = tan * (size.w / size.h), s = Math.sin(polar), c = Math.cos(polar), sin = Math.sin(angle), cos = Math.cos(angle);
+    const away = new Vector3(s * sin, c, s * cos), right = new Vector3(cos, 0, -sin), up = new Vector3(-c * sin, s, -c * cos), p = new Vector3();
+    let l = -Infinity, r = -Infinity, over = -Infinity, under = -Infinity;
+    for (const t of forest.trees) for (const y of [0, t.tree.size.top]) {
+      p.set(t.pos[0] - here[0], t.pos[1] - here[1] + y, t.pos[2] - here[2]);
+      const d = p.dot(away), x = p.dot(right), h = p.dot(up), side = t.tree.size.side;
+      r = Math.max(r, x + side + wide * d); l = Math.max(l, side - x + wide * d); over = Math.max(over, h + tan * d); under = Math.max(under, tan * d - h);
+    }
+    const dist = Math.max((r + l) / 2 / wide, (over + under) / 2 / tan), target = right.multiplyScalar((r - l) / 2).addScaledVector(up, (over - under) / 2), k = (4 - target.y) / c;
+    return { target: target.addScaledVector(away, k), dist: Math.max(20, dist - k), polar, angle };
   };
   const fly = (to, time = 1.1) => {
     const o = camera.position.clone().sub(controls.target), from = { target: controls.target.clone(), dist: o.length(), polar: Math.acos(o.y / o.length()), angle: Math.atan2(o.x, o.z) };
@@ -179,7 +187,7 @@ export function createTreeScene(canvas, { onSelect, onHover, onFrame, onLost, on
       Object.assign(cam, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: reach * 4.4 }); cam.updateProjectionMatrix(); sun.shadow.needsUpdate = true; renderer.shadowMap.needsUpdate = true;
       const w = whole(); controls.minDistance = 2.5; controls.maxDistance = w.dist * 1.8; camera.far = w.dist * 4; camera.updateProjectionMatrix();
       scene.fog.near = w.dist * 0.95; scene.fog.far = w.dist * 2.3;
-      const f0 = place ? wholeForest() : null; if (place) { controls.maxDistance = f0.dist * 1.25; camera.far = f0.dist * 2 + forest.reach * 3 + 100; camera.updateProjectionMatrix(); }
+      const f0 = place ? wholeForest(0.1) : null; if (place) { controls.maxDistance = f0.dist * 1.25; camera.far = f0.dist * 2 + forest.reach * 3 + 100; camera.updateProjectionMatrix(); }
       people.mesh.material.uniforms.uView.value.set(size.w, size.h);
       people.mesh.material.uniforms.uNames.value.set(...(items.length > 24 ? [16, 19] : [w.dist * 1.25, w.dist * 1.4]));
       if (place) {

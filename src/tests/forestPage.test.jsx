@@ -80,6 +80,18 @@ describe("the forest", () => {
     click("Grow the tree from here");
     expect(screen.getByRole("heading", { name: "Tree of Vasile Străinul" })).toBeInTheDocument();
   });
+  it("a family with no known link: at the edge, found, and said so", async () => {
+    await show({ people: [...PEOPLE, P("far", null, null, [], { ...M, name: "Toma Neagu" }), P("son", "far", null, [], { ...M, name: "Luca Neagu" })] });
+    expect(screen.getByTestId("tree-page")).toHaveTextContent("2 trees, 6 people; at the edge 1 tree with no known link, 2 people. You are at");
+    find("luca", /Luca/);
+    expect(on()[2].at).toBe("far");
+    expect(chip("Luca Neagu")).toHaveTextContent("no known link to Ion Hariton");
+    click("As a list");
+    expect(screen.getByRole("button", { name: /^Neagu 2 people, no known link/ })).toBeInTheDocument();
+    click("Tree");
+    expect(screen.getByRole("dialog")).toHaveTextContent("No birth, marriage or adoption links them.");
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Go to the Neagu tree" })).toBeInTheDocument();
+  });
   it("as a list, also without 3D: the trees by name, one open at a time", async () => {
     await show({ loadScene: async () => { throw new Error("no 3D"); } }, false); click("Forest");
     expect(screen.getByText(/so the forest is shown as a list/)).toBeInTheDocument();

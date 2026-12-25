@@ -23,9 +23,9 @@ export async function plantForest(forest, { leaves = 60000, stopped = () => fals
     const tree = growTree(forestFamily(forest, t.id, { limit: FAR })), full = t.members.size <= FAR;
     // a sapling needs fewer leaves; a wide crown shows only its thicker twigs from afar
     const f = foliage(tree, Math.min(each, 1900 + tree.spots.length * 100));
-    out.push({ id: t.id, tree, leaves: f.leaves, twigs: f.twigs.filter((x) => x.r[0] > 0.05), side: tree.size.side * (full ? 1 : Math.min(SPREAD, (Math.min(300, t.members.size) / FAR) ** 0.5)), joined: t.joined });
+    out.push({ id: t.id, tree, leaves: f.leaves, twigs: f.twigs.filter((x) => x.r[0] > 0.05), side: tree.size.side * (full ? 1 : Math.min(SPREAD, (Math.min(300, t.members.size) / FAR) ** 0.5)), joined: t.joined, group: t.group });
     if (performance.now() - t0 > 25) { await pause(); if (stopped()) return null; t0 = performance.now(); }
   }
   const { places, reach } = placeTrees(out, forest.homeId);
-  return { places, reach, trees: out.map(({ joined, ...t }) => ({ ...t, pos: places.get(t.id) })) };   // eslint-disable-line no-unused-vars
+  return { places, reach, trees: out.map(({ joined, group, ...t }) => ({ ...t, pos: places.get(t.id) })) };   // eslint-disable-line no-unused-vars
 }

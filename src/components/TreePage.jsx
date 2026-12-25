@@ -198,7 +198,8 @@ export default function TreePage({ people, focusId, onOpenPerson, onFocus, onClo
 
   if (!root) return <div style={{ ...text, flex: 1, padding: 24 }}>Nobody is in this project yet: add somebody on the timeline and their tree grows here. <button style={btnStyle(false)} onClick={onClose}>Back to the timeline</button></div>;
 
-  const relation = (p) => (p.id === rootId ? "" : kinshipLabel(byId, root, p) || "");
+  const apart = (id) => !!forest?.people.has(id) && !forest.linked.has(id);   // of a family with no known link to theirs
+  const relation = (p) => (p.id === rootId || apart(p.id) ? "" : kinshipLabel(byId, root, p) || "");
   const summary = (id) => {
     const p = byId[id], kids = people.filter((c) => parentLinks(c).some((x) => x.id === id)).length, facts = (p.events?.length ?? 0) + (p.periods?.length ?? 0), rel = relation(p), more = family.more.get(id) ?? 0;
     const theirs = forest?.people.has(id) ? forest.treesOf(id).filter((t) => t !== at) : [], first = !theirs.length ? null : at ? forest.jumpFrom(at, id) : theirs[0], also = theirs.filter((t) => t !== first);
@@ -206,7 +207,7 @@ export default function TreePage({ people, focusId, onOpenPerson, onFocus, onClo
     return (<>
       {portraits.has(id) && <div style={{ float: "left", margin: "0 10px 4px 0" }}><Portrait name={displayName(p)} picture={portraits.get(id)} size={62} /></div>}
       <div style={{ font: "700 16px Fraunces, Georgia, serif", paddingRight: 22 }}>{displayName(p) || "Unnamed"}</div>
-      <div style={{ font: "italic 500 12.5px Fraunces, Georgia, serif", color: C.inkSoft, marginBottom: 6 }}>{id === rootId ? (at ? "The forest grows around them" : "The tree grows from them") : rel ? `${rel} of ${displayName(root)}` : `related to ${displayName(root)}`}</div>
+      <div style={{ font: "italic 500 12.5px Fraunces, Georgia, serif", color: C.inkSoft, marginBottom: 6 }}>{id === rootId ? (at ? "The forest grows around them" : "The tree grows from them") : apart(id) ? `no known link to ${displayName(root)}` : rel ? `${rel} of ${displayName(root)}` : `related to ${displayName(root)}`}</div>
       {said("Born", p.birth)}{said("Died", p.death)}
       <div style={{ color: C.inkSoft, marginTop: 4 }}>{kids ? count(kids, "child", "children") : "no children entered"} · {facts ? `${count(facts, "fact", "facts")} on the timeline` : "nothing on the timeline yet"}</div>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 10, clear: "both" }}>
@@ -226,7 +227,8 @@ export default function TreePage({ people, focusId, onOpenPerson, onFocus, onClo
   const narrow = { position: "absolute", left: 0, top: 0, width: 292, maxWidth: "calc(100% - 16px)", boxSizing: "border-box", background: hexA(C.paperHi, 0.97), border: `1px solid ${C.ink}`, borderRadius: 5, boxShadow: "0 8px 26px rgba(35,49,43,.24)", padding: "12px 14px", lineHeight: 1.45, zIndex: 3, ...text };
   const close = <button aria-label="Close" onClick={() => { setPicked(null); setOffer(null); }} style={{ position: "absolute", right: 6, top: 6, border: "none", background: "none", font: "500 16px Archivo, sans-serif", color: C.ink, cursor: "pointer", padding: "2px 8px" }}>×</button>;
   const groups = list ? [...new Set([...family.nodes.values()].map((n) => n.gen))].sort((a, b) => a - b) : [];
-  const seeds = at && forest.trees.size === 1 ? couldGrow(forest, rootId).slice(0, 2) : [], came = trail[trail.length - 1];
+  const mine = at ? [...forest.trees.values()].filter((t) => !t.group).length : 0, far = at ? forest.trees.size - mine : 0;   // trees linked to theirs, and apart
+  const seeds = mine === 1 ? couldGrow(forest, rootId).slice(0, 2) : [], came = trail[trail.length - 1];
   const hidden = [...family.more.values()].reduce((s, n) => s + n, 0);
 
   return (
@@ -237,30 +239,30 @@ export default function TreePage({ people, focusId, onOpenPerson, onFocus, onClo
         <div role="group" aria-label="View" style={{ display: "flex" }}>
           {[["tree", "Tree"], ["forest", "Forest"]].map(([k, word], i) => <button key={k} aria-pressed={view === k} onClick={() => show(k)} style={{ ...btnStyle(view === k), borderRadius: i ? "0 3px 3px 0" : "3px 0 0 3px", marginLeft: i ? -1 : 0 }}>{word}</button>)}
         </div>
-        <span style={{ ...text, color: C.inkSoft }}>{at ? `${count(forest.trees.size, "tree", "trees")}, ${count(forest.people.size, "person", "people")}. You are at ${forest.trees.get(at).title}: ` : ""}{count(family.nodes.size, "person", "people")}{hidden > 0 ? `, ${hidden} more not shown` : ""}</span>
+        <span style={{ ...text, color: C.inkSoft }}>{at ? `${count(mine, "tree", "trees")}, ${count(forest.linked.size, "person", "people")}${far ? `; at the edge ${count(far, "tree", "trees")} with no known link, ${count(forest.people.size - forest.linked.size, "person", "people")}` : ""}. You are at ${forest.trees.get(at).title}: ` : ""}{count(family.nodes.size, "person", "people")}{hidden > 0 ? `, ${hidden} more not shown` : ""}</span>
         {at && came && forest.trees.has(came.stand) && <button style={btnStyle(false)} onClick={retrace}>Back to {forest.trees.get(came.stand).title}</button>}
         {!at && before && before.id !== rootId && <button style={btnStyle(false)} onClick={back}>Back to {displayName(before)}</button>}
         <span style={{ flex: 1 }} />
-        <PeoplePicker label="Find on the tree" people={people} onPick={find} floating placeholder="Find: name or year" maxHeight={320} note={(p) => ((at ? forest.people.has(p.id) : family.nodes.has(p.id)) ? relation(p) : at ? "not joined to this forest" : "not on this tree")} />
+        <PeoplePicker label="Find on the tree" people={people} onPick={find} floating placeholder="Find: name or year" maxHeight={320} note={(p) => ((at ? forest.people.has(p.id) : family.nodes.has(p.id)) ? (apart(p.id) ? "no known link" : relation(p)) : at ? "not joined to this forest" : "not on this tree")} />
         {state === "3d" && !asList && <button style={btnStyle(false)} onClick={() => { setPicked(null); scene.current?.whole(); }}>Whole tree</button>}
         {state === "3d" && !asList && at && <button style={btnStyle(false)} onClick={() => { setPicked(null); scene.current?.wholeForest(); }}>Whole forest</button>}
         {state === "3d" && <button style={btnStyle(asList)} aria-pressed={asList} onClick={() => setAsList((v) => !v)}>As a list</button>}
         <button style={btnStyle(false)} onClick={onClose}>Back to the timeline</button>
       </div>
       {state === "none" && <div role="status" style={{ ...text, padding: "10px 14px", background: C.paperHi, borderBottom: `1px solid ${C.rule}` }}>This browser cannot draw in 3D here (an older browser, or graphics acceleration is switched off), so the {at ? "forest" : "tree"} is shown as a list.</div>}
-      {at && forest.trees.size === 1 && (
-        <div role="note" style={{ ...text, padding: "8px 14px", background: C.paperHi, borderBottom: `1px solid ${C.rule}` }}>One family so far. {seeds.length ? <>Add a parent of {seeds.map((s, i) => <React.Fragment key={s.id}>{i > 0 && " or of "}<button onClick={() => onOpenPerson(s.id)} style={{ border: "none", background: "none", padding: 0, ...text, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{displayName(byId[s.id])}</button></React.Fragment>)} on their page, and the tree of that family grows here.</> : "Another tree grows here once the parents of somebody who married in are entered."}</div>)}
+      {mine === 1 && (
+        <div role="note" style={{ ...text, padding: "8px 14px", background: C.paperHi, borderBottom: `1px solid ${C.rule}` }}>One {far ? "linked " : ""}family so far. {seeds.length ? <>Add a parent of {seeds.map((s, i) => <React.Fragment key={s.id}>{i > 0 && " or of "}<button onClick={() => onOpenPerson(s.id)} style={{ border: "none", background: "none", padding: 0, ...text, fontWeight: 700, textDecoration: "underline", cursor: "pointer" }}>{displayName(byId[s.id])}</button></React.Fragment>)} on their page, and the tree of that family grows here.</> : "Another tree grows here once the parents of somebody who married in are entered."}</div>)}
       <div ref={box} style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden", background: "radial-gradient(circle at 50% 42%, #f7f5ea, #e2e2d3 82%)" }}>
         {state === "loading" && <div role="status" style={{ ...text, position: "absolute", inset: 0, display: "grid", placeItems: "center", color: C.inkSoft }}>The tree is growing…</div>}
         {state === "3d" && !ready && !list && <div role="status" style={{ ...text, position: "absolute", left: 0, right: 0, bottom: 40, textAlign: "center", zIndex: 2 }}><span style={{ background: hexA(C.paperHi, 0.94), border: `1px solid ${C.rule}`, borderRadius: 3, padding: "5px 12px" }}>The forest is growing…</span></div>}
         {at && ready && !list && state === "3d" && (
           <div ref={signs} data-testid="tree-signs" style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 1 }}>
-            {[...forest.trees.values()].map((t) => <button key={t.id} data-tree={t.id} aria-label={t.id === at ? `You are at ${t.title}` : `Go to ${t.title}`} onClick={() => (t.id === at ? (setPicked(null), scene.current?.whole()) : visit(t.id))} style={{ position: "absolute", left: 0, top: 0, visibility: "hidden", pointerEvents: "auto", whiteSpace: "nowrap", border: `1px solid ${t.id === at ? C.ink : hexA(C.ink, 0.45)}`, borderRadius: 2, background: t.id === at ? C.ink : hexA(C.paperHi, 0.93), color: t.id === at ? C.paperHi : C.ink, font: "600 12px Fraunces, Georgia, serif", padding: "2px 8px", cursor: "pointer" }} title={t.id === at ? undefined : capital(t.title)}>{t.id === at || forest.trees.size < 13 ? t.name : t.surname ?? t.name}</button>)}
+            {[...forest.trees.values()].map((t) => <button key={t.id} data-tree={t.id} aria-label={t.id === at ? `You are at ${t.title}` : `Go to ${t.title}`} onClick={() => (t.id === at ? (setPicked(null), scene.current?.whole()) : visit(t.id))} style={{ position: "absolute", left: 0, top: 0, visibility: "hidden", pointerEvents: "auto", whiteSpace: "nowrap", border: `1px ${t.group ? "dashed" : "solid"} ${t.id === at ? C.ink : hexA(C.ink, 0.45)}`, borderRadius: 2, background: t.id === at ? C.ink : hexA(C.paperHi, 0.93), color: t.id === at ? C.paperHi : C.ink, font: "600 12px Fraunces, Georgia, serif", padding: "2px 8px", cursor: "pointer" }} title={t.id === at ? undefined : capital(t.title) + (t.group ? `, no known link to ${displayName(root)}` : "")}>{t.id === at || forest.trees.size < 13 ? t.name : t.surname ?? t.name}</button>)}
           </div>)}
         {list && (
           <div style={{ position: "absolute", inset: 0, overflowY: "auto", background: C.paper, padding: "6px 14px 40px", zIndex: 2 }}>
-            {(at ? [...forest.trees.values()].sort((a, b) => (b.id === forest.homeId) - (a.id === forest.homeId) || a.name.localeCompare(b.name)) : [null]).map((t) => (<React.Fragment key={t?.id ?? "tree"}>
-            {t && <button aria-expanded={t.id === at} onClick={() => visit(t.id, null, { stay: true })} style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderBottom: `1px solid ${C.rule}`, background: "none", padding: "10px 0 6px", cursor: "pointer", font: "700 15px Fraunces, Georgia, serif", color: C.ink }}>{t.name} <span style={{ ...text, color: C.inkSoft }}>{count(t.members.size, "person", "people")}{t.id === forest.homeId ? ", the family of " + displayName(root) : ""}</span></button>}
+            {(at ? [...forest.trees.values()].sort((a, b) => (b.id === forest.homeId) - (a.id === forest.homeId) || !!a.group - !!b.group || a.name.localeCompare(b.name)) : [null]).map((t) => (<React.Fragment key={t?.id ?? "tree"}>
+            {t && <button aria-expanded={t.id === at} onClick={() => visit(t.id, null, { stay: true })} style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderBottom: `1px solid ${C.rule}`, background: "none", padding: "10px 0 6px", cursor: "pointer", font: "700 15px Fraunces, Georgia, serif", color: C.ink }}>{t.name} <span style={{ ...text, color: C.inkSoft }}>{count(t.members.size, "person", "people")}{t.id === forest.homeId ? ", the family of " + displayName(root) : t.group ? ", no known link" : ""}</span></button>}
             {(!t || t.id === at) && groups.map((g) => (
               <section key={g} aria-label={at && !g ? "Oldest known ancestors" : generation(g)}>
                 <h3 style={{ font: "700 13px Archivo, sans-serif", margin: "14px 0 4px" }}>{at && !g ? "Oldest known ancestors" : generation(g)}</h3>
@@ -278,7 +280,7 @@ export default function TreePage({ people, focusId, onOpenPerson, onFocus, onClo
         {offer && byId[offer] && (
           <div role="dialog" aria-label={`${displayName(byId[offer])} is not on this tree`} className="tree-chip" style={{ ...narrow, left: 14, top: 14 }}>{close}
             <div style={{ font: "700 16px Fraunces, Georgia, serif", paddingRight: 22 }}>{displayName(byId[offer])}</div>
-            <div style={{ margin: "4px 0 10px" }}>{at || !forestNow()?.people.has(offer) ? `Not joined to the forest of ${displayName(root)}: no birth, marriage or adoption links them.` : `Not on the tree of ${displayName(root)}.`}</div>
+            <div style={{ margin: "4px 0 10px" }}>{!forestNow()?.people.has(offer) ? `Not joined to the forest of ${displayName(root)}: nobody is linked to them yet by birth, marriage or adoption.` : `Not on the tree of ${displayName(root)}.${forestNow().linked.has(offer) ? "" : " No birth, marriage or adoption links them."}`}</div>
             {!at && forestNow()?.people.has(offer) && <button style={{ ...btnStyle(false), marginRight: 6 }} onClick={() => visit(forestNow().own.get(offer), offer)}>Go to {forestNow().trees.get(forestNow().own.get(offer)).title}</button>}
             <button style={btnStyle(true)} onClick={() => growFrom(offer)}>Grow the tree from here</button>
           </div>)}
