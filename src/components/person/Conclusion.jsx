@@ -19,7 +19,7 @@ export default function Conclusion({ project, subject, about, onChange, prompt =
     <div data-testid="conclusion" style={{ marginTop: 4 }}>
       {current && draft == null && (
         <div style={{ borderLeft: `2px solid ${C.slate}`, padding: "1px 0 1px 9px", margin: "5px 0" }}>
-          <div style={{ font: "600 11.5px Archivo, sans-serif", color: C.slate }}>Conclusion</div>
+          <div style={{ font: "600 11.5px Archivo, sans-serif", color: C.slate }}>Conclusion{current.origin === "gedcom" && <span style={small}> · from a GEDCOM file, {day(current.createdAt)}</span>}</div>
           <div data-testid="conclusion-text" style={{ font: "400 13px/1.5 Fraunces, Georgia, serif", color: C.ink, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{current.text}</div>
           <button style={quiet} aria-label={`Reword the conclusion on ${about}`} onClick={() => setDraft(current.text)}>Reword</button>{" · "}
           <button style={quiet} aria-label={`Remove the conclusion on ${about}`} onClick={() => change((p) => removeConclusion(p, subject), "Conclusion removed. It stays among the earlier wordings.")}>Remove</button>

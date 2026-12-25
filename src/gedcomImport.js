@@ -90,6 +90,9 @@ export const factsOf = (parsed) => [
 /** A media path as a GEDZIP holds it: "./media/a%20b.jpg" and "media\\a b.jpg" are "media/a b.jpg". */
 export const mediaPath = (p) => { let x = String(p ?? "").trim().replace(/\\/g, "/").replace(/^(\.\/)+/, ""); try { x = decodeURI(x); } catch { /* kept as written */ } return x; };
 
+/** The key a picture's file is stored under: by its content. */
+export const blobKeyOf = (sha256, name) => `doc_${sha256.slice(0, 16)}_${String(name).split("/").pop().replace(/[^\w.-]+/g, "_")}`;
+
 /** The pictures the file names (shown by citations, or a person's or family's own), by path. */
 export const namedMediaOf = (parsed) => new Set([...factsOf(parsed).flatMap((f) => (f.citations ?? []).flatMap((c) => c.mediaFiles ?? [])), ...(parsed.ownMedia ?? []).map((m) => m.path)].map(mediaPath));
 

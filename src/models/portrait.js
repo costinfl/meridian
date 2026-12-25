@@ -2,7 +2,7 @@
 // person.portrait = { sourceId, x, y, r }: the centre as parts of the width and height, the radius as a part of the
 // shorter side. The picture itself is never changed. Pure.
 import { citedBy } from "./sources.js";
-import { displayName } from "./project.js";
+import { createSource, displayName } from "./project.js";
 import { livingStatuses } from "./living.js";
 
 export const LEAST_R = 0.04;
@@ -40,6 +40,22 @@ export function setPortrait(project, personId, { sourceId, x, y, r }) {
 
 /** USER ACTION: initials again; the picture stays in Sources. */
 export const removePortrait = (project, personId) => withPerson(project, personId, ({ portrait, ...p }) => p);   // eslint-disable-line no-unused-vars
+
+/**
+ * USER ACTION: a stored picture that came with a file as somebody's portrait, whole (its largest round), as a source of
+ * the project; one with the same file already in Sources is used. `sourceId`: the id of the new source.
+ */
+export function usePicture(project, personId, { sourceId, title, blobKey, fileName, mimeType }) {
+  const there = (project.sources ?? []).find((s) => isPicture(s) && s.blobKey === blobKey);
+  const source = there ?? createSource({ id: sourceId, title, type: "image", blobKey, fileName, mimeType, linkedPersonIds: [personId] });
+  return setPortrait(there ? project : { ...project, sources: [...(project.sources ?? []), source] }, personId, { sourceId: source.id, x: 0.5, y: 0.5, r: 0.5 });
+}
+
+/** USER ACTION: undo it; the source made for it goes too, unless something else uses it by now. */
+export function undoPicture(project, personId, sourceId) {
+  const next = removePortrait(project, personId);
+  return citedBy(next, sourceId) || portraitsFrom(next, sourceId).length ? next : { ...next, sources: next.sources.filter((s) => s.id !== sourceId) };
+}
 
 /** Whose portrait this source is. */
 export const portraitsFrom = (project, sourceId) => (project?.people ?? []).filter((p) => p.portrait?.sourceId === sourceId);

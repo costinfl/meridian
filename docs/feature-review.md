@@ -6,7 +6,7 @@ Are Meridian's features complete, do they fit together, and do they serve geneal
 
 **Round 1 built 2026-12-22**, in two pull requests: marriages, living people and the source rule (#58); check the tree, the small repairs, Legacy facts moved and Notable people dropped (the next one).
 
-**Round 2, first part built 2026-12-22**: parents by birth and adoptive parents of one child. **Second part, built 2026-12-22**, brought forward from Round 3 and made larger: the **tree as a 3D tree** (8). **Third part, built 2026-12-22**: the **person page** (5), with portraits; Evidence → People moved into it. **Fourth part, built 2026-12-23**: **conflicts and conclusions** (6), on facts and family ties. **Added on request, 2026-12-24**: the **forest**, a 3D tree for each family of the extended family. The table below is the state before the rounds.
+**Round 2, first part built 2026-12-22**: parents by birth and adoptive parents of one child. **Second part, built 2026-12-22**, brought forward from Round 3 and made larger: the **tree as a 3D tree** (8). **Third part, built 2026-12-22**: the **person page** (5), with portraits; Evidence → People moved into it. **Fourth part, built 2026-12-23**: **conflicts and conclusions** (6), on facts and family ties. **Added on request, 2026-12-24**: the **forest**, a 3D tree for each family of the extended family. **2026-12-25**: Meridian's conclusions read back from GEDCOM, and pictures of people in a GEDZIP offered as portraits. The table below is the state before the rounds.
 
 ## In short
 

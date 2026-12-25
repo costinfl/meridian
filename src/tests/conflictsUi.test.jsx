@@ -19,7 +19,7 @@ import { personRecordsFor } from "../conclusions/personRecords.js";
 import { withholdLiving } from "../gedcomLiving.js";
 import { projectPassages, personNoteTexts } from "../search/passages.js";
 import { exportProjectZip, importProjectBundle } from "../share.js";
-import { exportGedcom, parseGedcom } from "../gedcom.js";
+import { exportGedcom, parseGedcom, mergeGedcomImport } from "../gedcom.js";
 import { ringOf } from "../conclusions/weakCitations.js";
 import { createProject, normalizeProject, citationsOf } from "../models/project.js";
 
@@ -206,8 +206,10 @@ describe("conclusions and marks travel, and go with a person", () => {
     expect(ged).toMatch(/1 BIRT\n2 DATE 1853\n2 NOTE Conclusion: Two papers say 1853\.\n2 SOUR @S1@\n(3 .*\n|4 .*\n)*3 NOTE Contradicts this fact/);
     expect(ged).toContain("1 NOTE Conclusion on Ana Ene as mother of Ion Hariton: Maria was the aunt.");
     expect(ged).toMatch(/1 NOTE Conclusion on Ion Hariton and Elena Hariton .*: Married in church\./);
-    const birth = parseGedcom(ged).people.find((x) => x.birth.year === 1853).birth;
-    expect(birth.note).toBe("Conclusion: Two papers say 1853.");
+    const read = parseGedcom(ged), ion = read.people.find((x) => x.birth.year === 1853), { birth } = ion, back = mergeGedcomImport(createProject("Back"), read), said = currentConclusions(back.project);
+    expect(birth.note).toBeUndefined();
+    expect(said.get(`fact|${ion.id}#birth`)).toBe("Two papers say 1853.");   // a conclusion again (PR #63 review, a)
+    expect([...said.values()].sort()).toEqual(["Maria was the aunt.", "Married in church.", "Two papers say 1853."]);
     expect(birth.sourceId).toBeNull(); expect(citationsOf(birth)).toEqual([expect.objectContaining({ contradicts: true })]);
     expect(ringOf(birth)).toBe("none");
     // a living mother: nothing said about her
