@@ -51,13 +51,18 @@ export function withholdLiving({ people, families = [], evidence = null }, livin
 
 const isWhole = (box) => !box || (box.x0 <= 0 && box.y0 <= 0 && box.x1 >= 1 && box.y1 >= 1);
 
-function withholdEvidence(evidence, { living, to, families }) {
-  // the records about living people: linked to them, or behind one of their facts
+/** The records about living people, linked to them or behind one of their facts, and their pages; `theirs(ref)`: is it a fact of theirs? */
+export function livingRecords(evidence, living, families = []) {
   const records = new Set(), pages = new Set();
   const mark = (c) => { if (c.recordId) records.add(c.recordId); if (c.pageId) pages.add(c.pageId); };
   for (const id of living) for (const r of evidence.linkedRecords?.[id] ?? []) { records.add(r.recordId); mark(r.citation); }
   const theirs = (ref) => living.has(ref.split("#")[0]) || families.some((f) => ref.startsWith(`${f.id}#`) && (living.has(f.partner1Id) || living.has(f.partner2Id)) && COUPLE_FACTS.some((w) => coupleFactOf(f, w)));
   for (const [ref, list] of Object.entries(evidence.factCitations ?? {})) if (theirs(ref)) list.forEach(mark);
+  return { records, pages, theirs };
+}
+
+function withholdEvidence(evidence, { living, to, families }) {
+  const { records, pages, theirs } = livingRecords(evidence, living, families);
 
   const imageOf = new Map((evidence.images ?? []).map((i) => [i.key, i]));
   const kept = new Set();

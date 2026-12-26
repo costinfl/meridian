@@ -17,7 +17,7 @@ h1, h2, h3 { break-after: avoid; } p { margin: .2em 0; } a { color: inherit; tex
 .notes li { margin: .35em 0; } figure { margin: 1.2em 0; break-inside: avoid; } figure img { display: block; max-width: 100%; max-height: 215mm; border: 1px solid #b9c1ba; } figcaption { font-size: .9em; }
 .end { margin-top: 2em; font-size: .9em; }
 @media (max-width: 520px) { .fact { grid-template-columns: minmax(0, 1fr); } .toc { columns: 1; } }
-@media print { body { font-size: 10.5pt; max-width: none; padding: 0; } .head img { width: 26mm; height: 26mm; } }
+@media print { .paged .person { break-before: page; } body { font-size: 10.5pt; max-width: none; padding: 0; } .head img { width: 26mm; height: 26mm; } }
 `;
 
 const words = (s) => `<span class="words">${esc(s)}</span>`;
@@ -25,6 +25,8 @@ const seeNo = (p) => (p.no ? ` <a class="soft" href="#p${p.no}">(${p.no})</a>` :
 const named = (p) => `${esc(p.name)}${p.life ? `, ${esc(p.life)}` : ""}${seeNo(p)}`;
 const refs = (list) => list.map((r) => `<sup><a href="#n${r.n}">[${r.n}]</a></sup>`).join("");
 const against = (list) => { const n = list.filter((r) => r.contradicts).map((r) => r.n); return n.length ? `<p class="state">${n.length === 1 ? `Note ${n[0]} contradicts this fact.` : `Notes ${n.join(", ")} contradict this fact.`}</p>` : ""; };
+// records that disagree and are not settled: "Not settled: a baptism record says 2 May 1851. [3]"
+const disputes = (list) => list.map((d) => `<p class="state">Not settled: ${/^[aeiou]/i.test(d.kind || "") ? "an" : "a"} ${d.kind && d.kind !== "other" ? `${esc(d.kind)} ` : ""}record ${d.says ? (/^names /.test(d.says) ? esc(d.says) : `says ${esc(d.says)}`) : "disagrees"}${d.source ? ` (${esc(d.source)})` : ""}.${refs(d.refs)}</p>`).join("");
 const search = (s) => `${esc([s.where, yearsOf(s)].filter(Boolean).join(", "))}${s.lookedFor ? `; for: ${esc(s.lookedFor)}` : ""}. <em>${esc(RESULT_WORDS[s.result])}</em>, ${esc(s.lookedAt)}.${s.note ? ` ${words(s.note)}` : ""}`;
 const searches = (list) => (list.length ? `<ul>${list.map((s) => `<li>${search(s)}</li>`).join("")}</ul>` : "");
 const conclusion = (c) => (c ? `<div class="why"><p><strong>Conclusion.</strong> ${words(c.text)}</p>${c.searches.length ? `<p class="soft">Rests on ${countWords(c.searches)}:</p>${searches(c.searches)}` : ""}</div>` : "");
@@ -78,11 +80,11 @@ function section(p, { chart, pictures }) {
   const photo = pictures.get(`portrait|${p.id}`), parts = [];
   const add = (title, body) => { if (body) parts.push(`<h3>${title}</h3>${body}`); };
   const family = [
-    ...p.parents.map((x) => `<p><span class="soft">${esc(x.role[0].toUpperCase() + x.role.slice(1))}:</span> ${named(x)}</p>${conclusion(x.conclusion)}`),
+    ...p.parents.map((x) => `<p><span class="soft">${esc(x.role[0].toUpperCase() + x.role.slice(1))}:</span> ${named(x)}</p>${disputes(x.disputes)}${conclusion(x.conclusion)}`),
     ...p.unions.map((u) => `<p><span class="soft">Partner:</span> ${u.partner ? named(u.partner) : "not named here"}${u.said.length ? `; ${esc(u.said.join("; "))}` : ""}</p>${conclusion(u.conclusion)}${u.children.length ? `<ul>${u.children.map((c) => `<li>${named(c)}${c.adopted ? ", adopted" : ""}</li>`).join("")}</ul>` : ""}`),
   ].join("");
   add("Family", family);
-  add("Facts", p.facts.map((f) => `<div class="fact"><div class="soft">${esc(f.when || "no date")}</div><div><p><strong>${esc(f.label)}</strong>${f.place ? `, ${esc(f.place)}` : ""}${refs(f.refs)}${f.state ? ` <span class="state">(${esc(f.state)})</span>` : ""}</p>${f.note ? `<p>${words(f.note)}</p>` : ""}${against(f.refs)}${conclusion(f.conclusion)}</div></div>`).join(""));
+  add("Facts", p.facts.map((f) => `<div class="fact"><div class="soft">${esc(f.when || "no date")}</div><div><p><strong>${esc(f.label)}</strong>${f.place ? `, ${esc(f.place)}` : ""}${refs(f.refs)}${f.state ? ` <span class="state">(${esc(f.state)})</span>` : ""}</p>${f.note ? `<p>${words(f.note)}</p>` : ""}${against(f.refs.filter((r) => !f.disputes.some((d) => d.refs.some((x) => x.n === r.n))))}${disputes(f.disputes)}${conclusion(f.conclusion)}</div></div>`).join(""));
   add("Other records", p.records.length ? `<ul>${p.records.map((r) => `<li>${esc(r.kind[0].toUpperCase() + r.kind.slice(1))}: ${words(r.text)}${refs(r.refs)}</li>`).join("")}</ul>` : "");
   add("Research", [...p.questions.map((q) => `<p><strong>${words(q.text)}</strong> ${q.status === "answered" ? words(q.answer) : '<span class="state">Open.</span>'}</p>${searches(q.searches)}`), searches(p.searches)].join(""));
   return `<section class="person" id="p${p.no}"><div class="head"><div><h2>${p.no}. ${esc(p.name)}</h2>${p.life || p.relation ? `<p class="soft">${esc([p.life, p.relation].filter(Boolean).join(" · "))}</p>` : ""}</div>${photo ? `<img src="${esc(photo)}" alt="${esc(`Portrait of ${p.name}`)}">` : ""}</div>
@@ -91,20 +93,22 @@ ${chart ? familyChart(p) : ""}${parts.join("\n")}${parts.length ? "" : '<p class
 
 /**
  * @param report  buildReport(…)
- * @param {{ chart?: boolean, images?: boolean, pictures?: Map }} options  pictures: "portrait|<id>" and "image|<key>" → a data: address
+ * @param {{ chart?: boolean, images?: boolean, paged?: boolean, pictures?: Map }} options  pictures: "portrait|<id>" and "image|<key>" → a data: address;
+ *   paged: on paper, each person on a new page (PR #68 review, b)
  */
-export function reportHtml(report, { chart = true, images = false, pictures = new Map() } = {}) {
+export function reportHtml(report, { chart = true, images = false, paged = false, pictures = new Map() } = {}) {
   const { people, notes } = report, shown = images ? report.images.filter((x) => pictures.has(`image|${x.image.key}`)) : [];
   const unverified = people.some((p) => p.facts.some((f) => f.state === "not verified"));
+  const unsettled = people.some((p) => [...p.facts, ...p.parents].some((x) => x.disputes.length)), loose = [report.unmarked.unverified && "not verified", report.unmarked.disputed && "not settled"].filter(Boolean);
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(report.title)}</title>
-<style>${CSS}</style></head><body>
+<style>${CSS}</style></head><body${paged && people.length > 1 ? ' class="paged"' : ""}>
 <h1>${esc(report.title)}</h1><p class="soft">${esc([report.by && `Prepared by ${report.by}`, report.day].filter(Boolean).join(" · "))}</p>
 ${people.length > 1 ? `<ol class="toc">${people.map((p) => `<li><a href="#p${p.no}">${p.no}. ${esc(p.name)}</a>${p.life ? ` <span class="soft">${esc(p.life)}</span>` : ""}</li>`).join("")}</ol>` : ""}
 ${people.map((p) => section(p, { chart, pictures })).join("\n")}
 ${notes.length ? `<section class="person"><h2>Source notes</h2><ol class="notes">${notes.map((n) => `<li id="n${n.n}"><strong>${esc(n.title)}</strong>${n.details.length ? `. ${esc(n.details.join(". "))}` : ""}${n.text ? `: “${words(n.text)}”` : ""}</li>`).join("")}</ol></section>` : ""}
+<div class="end soft">${unverified ? "<p>“Not verified”: the researcher has not confirmed this fact against a source yet.</p>" : ""}${unsettled ? "<p>“Not settled”: a record disagrees with the fact or the family tie above it, and the researcher has not decided between them yet.</p>" : ""}${loose.length ? `<p>The years beside names, also in the family charts, can come from facts that are ${loose.join(" or ")}.</p>` : ""}${report.withheld ? "<p>Details of living people are left out.</p>" : ""}${report.left ? `<p>The report stops at ${people.length} people; ${report.left} more ${report.left === 1 ? "is" : "are"} not in it.</p>` : ""}</div>
 ${shown.length ? `<section class="person"><h2>Images of the records</h2>${shown.map((x) => `<figure><img src="${esc(pictures.get(`image|${x.image.key}`))}" alt="${esc(x.image.title)}"><figcaption>${x.notes.length === 1 ? "Note" : "Notes"} ${x.notes.map((n) => `<a href="#n${n}">${n}</a>`).join(", ")}: ${esc(x.image.title)}</figcaption></figure>`).join("")}</section>` : ""}
-<div class="end soft">${unverified ? "<p>“Not verified”: the researcher has not confirmed this fact against a source yet.</p>" : ""}${report.loose ? "<p>The years beside names, also in the family charts, can come from facts that are not verified.</p>" : ""}${report.withheld ? "<p>Details of living people are left out.</p>" : ""}${report.left ? `<p>The report stops at ${people.length} people; ${report.left} more ${report.left === 1 ? "is" : "are"} not in it.</p>` : ""}</div>
 </body></html>
 `;
 }

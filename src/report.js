@@ -5,7 +5,7 @@
  * values and accepted records), a fact counts as verified by the same rule, and living people are withheld by the same
  * module (gedcomLiving.js) before anything else is read. Pure.
  */
-import { withholdLiving } from "./gedcomLiving.js";
+import { livingRecords, withholdLiving } from "./gedcomLiving.js";
 import { livingPeople } from "./models/living.js";
 import { citationsOf, displayName } from "./models/project.js";
 import { factsInOrder } from "./models/personFacts.js";
@@ -15,7 +15,7 @@ import { portraitOf } from "./models/portrait.js";
 import { kinshipLabel, parentLinks } from "./graph/kinship.js";
 import { factRefOf } from "./conclusions/attachedEvidence.js";
 import { conclusionOf } from "./conclusions/proofNotes.js";
-import { parentRef } from "./conclusions/conflicts.js";
+import { claimText, parentRef } from "./conclusions/conflicts.js";
 import { isWeakFact } from "./conclusions/weakCitations.js";
 import { inOrder, isDone, researchOf } from "./conclusions/researchLog.js";
 
@@ -45,16 +45,19 @@ const agrees = (fact, r) => fact?.year && r.years && fact.year >= r.years[0] - 1
 
 /**
  * @param project  the project; `evidence`: gedcomEvidence(…) or null
- * @param options  { rootId, scope, generations, living: "living"|"omit"|"full", unverified, research, title, by, day }
- * @returns {{ title, by, day, people, notes, images, left, withheld, loose, rootWithheld }}
+ * @param options  { rootId, scope, generations, living: "living"|"omit"|"full", unverified, research, title, by, day,
+ *   conflicts: openConflicts(…), disputed: say them under their facts and parents (PR #68 review, a) }
+ * @returns {{ title, by, day, people, notes, images, left, withheld, conflicts, unmarked, rootWithheld }}
  *   people: [{ no, id, name, relation, life, portrait, parents, unions, facts, records, questions, searches, chart }]
- *   notes: [{ n, title, details, text }], in reading order; images: [{ image, notes: [n] }]; withheld: how many living
+ *   notes: [{ n, title, details, text }], in reading order; images: [{ image, notes: [n] }]; withheld: how many living;
+ *   conflicts: how many facts and parents are not settled; a fact's and a parent's `disputes`: [{ kind, says, source, refs }];
+ *   unmarked: { unverified, disputed }: years of such facts stand beside names, where there is no room to say so
  */
-export function buildReport(project, evidence, { rootId, scope = "person", generations = 4, living = "living", unverified = true, research = false, title = "", by = "", day = "" }) {
+export function buildReport(project, evidence, { rootId, scope = "person", generations = 4, living = "living", unverified = true, research = false, title = "", by = "", day = "", conflicts = [], disputed = true }) {
   const alive = livingPeople(project.people).map((p) => p.id), hidden = new Set(living === "full" ? [] : alive);
   const kept = withholdLiving({ people: project.people, families: project.families ?? [], evidence }, alive, living);
   const view = { ...project, people: kept.people, families: kept.families }, proof = kept.evidence;
-  const empty = { title, by, day, people: [], notes: [], images: [], left: 0, withheld: 0, rootWithheld: hidden.has(rootId) };
+  const empty = { title, by, day, people: [], notes: [], images: [], left: 0, withheld: 0, conflicts: 0, unmarked: {}, rootWithheld: hidden.has(rootId) };
   if (empty.rootWithheld) return empty;
   const byId = Object.fromEntries(view.people.map((p) => [p.id, p])), { list, left } = reportPeople(view.people, rootId, { scope, generations });
   if (!list.length) return empty;
@@ -64,6 +67,22 @@ export function buildReport(project, evidence, { rootId, scope = "person", gener
   const proven = (f, ref) => !!f?.verified || !!cited[ref]?.some((c) => !c.contradicts);
   const state = (f, ref) => (proven(f, ref) ? "" : f?.weakChecked && isWeakFact(f) ? "weak source, checked: no better one was found" : "not verified");
   const shown = (f, ref) => unverified || state(f, ref) !== "not verified";
+
+  // what is not settled, by fact and by parent; a record about a living person too says only that it disagrees
+  const openFacts = new Map(), openParents = new Map(), secret = proof && hidden.size ? livingRecords(evidence, hidden, project.families ?? []).records : new Set();
+  for (const x of proof ? conflicts : []) {
+    for (const f of x.facts) openFacts.set(f.ref, f.rows.filter((r) => r.state === "open").map((r) => ({ ...r, says: (r.conflict ? r.claims.filter((c) => c.conflict) : r.claims).map(claimText).join(", ") })));
+    for (const t of x.parents) openParents.set(t.ref.id, [...(openParents.get(t.ref.id) ?? []), { ...t, says: t.otherName ? `names ${t.otherName} as the ${t.slot}` : "" }]);
+  }
+  const counted = new Set();   // a couple's marriage: once
+  const disputesOf = (key, rows, citations) => {
+    if (!rows?.length) return [];
+    counted.add(key);
+    return !disputed ? [] : rows.map((r) => {
+      const c = citations.find((x) => x.recordId === r.recordId), shut = secret.has(r.recordId);
+      return { kind: r.kind, says: shut ? "" : r.says, source: c || shut ? "" : [r.source, r.page && `page ${r.page}`].filter(Boolean).join(", "), refs: c ? refsOf([{ source: librarySources.get(c.sourceId), c }]) : [] };
+    });
+  };
 
   // the source notes: one number for one citation, in the order they are met
   const notes = [], numbers = new Map(), images = new Map();
@@ -91,12 +110,13 @@ export function buildReport(project, evidence, { rootId, scope = "person", gener
     return current ? { text: current.text, searches: (current.searchIds ?? []).map((id) => searchOf.get(id)).filter(Boolean) } : null;
   };
 
-  let loose = false;   // a year not verified stands beside a name, where there is no room to mark it
+  const unmarked = { unverified: false, disputed: false };
   const lifeOf = (p) => {
     if (!p || p.withheld) return "";
     const [b, d] = ["birth", "death"].map((k) => {
       if (!p[k]?.year || !shown(p[k], `${p.id}#${k}`)) return null;
-      if (state(p[k], `${p.id}#${k}`)) loose = true;
+      if (state(p[k], `${p.id}#${k}`)) unmarked.unverified = true;
+      if (disputed && openFacts.has(`${p.id}#${k}`)) unmarked.disputed = true;
       return p[k].year;
     });
     return b && d ? `${b}–${d}` : b ? `b. ${b}` : d ? `d. ${d}` : "";
@@ -106,21 +126,23 @@ export function buildReport(project, evidence, { rootId, scope = "person", gener
 
   const people = list.map(({ id }) => {
     const p = byId[id], usedRecords = new Set(), linked = proof?.linkedRecords?.[id] ?? [];
+    // the family is read before the facts, so its notes come first
+    const parents = parentsOf(p).map(({ id: x, role, adoptive }) => ({ ...person(x), role: adoptive ? `adoptive ${role}` : role, conclusion: byId[x].withheld ? null : concluded(parentRef(id, x)), disputes: disputesOf(parentRef(id, x).id, openParents.get(parentRef(id, x).id), linked.map((r) => r.citation)) }));
     const factRow = (f) => {
       const ref = factRefOf(id, f.kind, f.item.id), own = cited[ref] ?? [];
       own.forEach((c) => c.recordId && usedRecords.add(c.recordId));
       // a source of the project that says no more than a record of the same library source, cited on the same fact, is that record's
       const typed = citationsOf(f.item).map((c) => ({ source: projectSources.get(c.sourceId), c })).filter(({ source, c }) => !(source?.librarySourceId && !words(c.page) && !words(c.text) && own.some((o) => o.sourceId === source.librarySourceId)));
       const kind = f.item.familyId ? f.item.type : f.kind;
-      const same = linked.filter((r) => r.kind === kind && ["birth", "death", "marriage"].includes(kind) && agrees(f.item, r) && !usedRecords.has(r.recordId) && (kind !== "marriage" || !f.item.spouseId || r.linkedPersonIds.includes(f.item.spouseId)));
+      const same = linked.filter((r) => r.kind === kind && ["birth", "death", "marriage"].includes(kind) && agrees(f.item, r) && !usedRecords.has(r.recordId) && !openFacts.get(ref)?.some((x) => x.recordId === r.recordId) && (kind !== "marriage" || !f.item.spouseId || r.linkedPersonIds.includes(f.item.spouseId)));
       same.forEach((r) => usedRecords.add(r.recordId));
+      const refs = refsOf([...typed, ...own.map((c) => ({ source: librarySources.get(c.sourceId), c })), ...same.map((r) => ({ source: librarySources.get(r.citation.sourceId), c: r.citation }))]);
       return { ref, when: f.when, label: f.label, place: words(f.item.place), note: words(f.item.note), state: state(f.item, ref), conclusion: concluded({ kind: "fact", id: ref }),
-        refs: refsOf([...typed, ...own.map((c) => ({ source: librarySources.get(c.sourceId), c })), ...same.map((r) => ({ source: librarySources.get(r.citation.sourceId), c: r.citation }))]) };
+        refs, disputes: disputesOf(ref, openFacts.get(ref), [...own, ...linked.map((r) => r.citation)]) };
     };
     const facts = factsInOrder(view, id).filter((f) => shown(f.item, factRefOf(id, f.kind, f.item.id))).map(factRow);
     const records = linked.filter((r) => !usedRecords.has(r.recordId)).map((r) => ({ kind: r.kindLabel || "record", text: r.citation.text, refs: refsOf([{ source: librarySources.get(r.citation.sourceId), c: r.citation }]) }));
 
-    const parents = parentsOf(p).map(({ id: x, role, adoptive }) => ({ ...person(x), role: adoptive ? `adoptive ${role}` : role, conclusion: byId[x].withheld ? null : concluded(parentRef(id, x)) }));
     const unions = view.families.filter((f) => f.partner1Id === id || f.partner2Id === id).map((f) => {
       const other = f.partner1Id === id ? f.partner2Id : f.partner1Id, known = !!byId[other];
       const said = COUPLE_FACTS.map((which) => ({ which, fact: coupleFactOf(f, which) })).filter(({ which, fact }) => fact && shown(fact, coupleFactId(f.id, which)))
@@ -149,7 +171,7 @@ export function buildReport(project, evidence, { rootId, scope = "person", gener
     for (const p of project.people) for (const x of [...parentLinks(p).map((l) => l.id), ...(p.spouseIds ?? [])]) { if (numberOf.has(p.id)) near.add(x); if (numberOf.has(x)) near.add(p.id); }
   }
   const withheld = [...near].filter((id) => hidden.has(id)).length;
-  return { title, by, day, people, notes, images: [...images.values()], left, withheld, loose, rootWithheld: false };
+  return { title, by, day, people, notes, images: [...images.values()], left, withheld, conflicts: counted.size, unmarked, rootWithheld: false };
 }
 
 /** The title filled in for a new report. */

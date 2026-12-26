@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { C } from "../../theme.js";
-import { claimText } from "../person/Weigh.jsx";
+import { claimText } from "../../conclusions/conflicts.js";
 import { small, mini } from "../person/styles.js";
 
 const PAGE = 20;   // as the records above: a long list shows its first ones

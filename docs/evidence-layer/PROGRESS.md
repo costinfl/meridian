@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Review of the printable report PR, the last open item of the feature review's rounds.
-- **Last updated:** 2026-12-26 (printable report)
+- **Next action:** Merge of the printable report PR (PR #68, answered). It is the last open item of the feature review's rounds; ask what comes next.
+- **Last updated:** 2026-12-26 (printable report: answers)
 
 ## Phase overview
 
@@ -355,6 +355,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-26 | Research log | As decided: questions with searches under them, places still to look, one entry for several people, used beside conclusions, as a printed or saved list and in GEDCOM. *Taken with it:* entries are working notes, so an edit replaces the words (I1 is about evidence); a search with entries listed, or with registers not read, has no proposed result (I6); a conclusion names searches by id, so an Undo of a deletion brings them back; an entry about a living person stays out of GEDCOM for everybody; the notes are not read back as entries, and never as an event band. |
 | 2026-12-26 | Research log: answers (PR #66) | (a) Below 720 px the Evidence menu is at the top, for every section, and the page scrolls as a whole. (b) A new entry points out earlier ones for the same place (case, accents and punctuation ignored, or the same source), one of the same people and overlapping years; years not given count as any. It never refuses, and changing an entry says nothing. |
 | 2026-12-26 | Printable report (feature review, item 9) | One person, or a family line of at most 300 people. Facts in date order with the researcher's words; Meridian writes no sentences. *Verified* follows the rule of the GEDCOM export; others are included and marked, or left out. A year beside a name or in a chart cannot carry the mark, so the end of the report says so. Living people are withheld as in GEDCOM (`gedcomLiving.js`), with their conclusions and searches. Unsettled conflicts are counted in the window, not printed. Choices, title and *Prepared by* are not saved. |
+| 2026-12-26 | Printable report: answers (PR #68) | (a) A conflict not settled is said under its fact or parent, with the record's note number; a tick box, on at first. A record that also concerns a living person says only that it disagrees. A record in conflict is not cited as support merely because its year is near. (b) *Each person on a new page*, off at first; it counts only on paper. |
 | 2026-12-19 | GEDCOM import ids | An imported person's id is `imp_<xref>_<hash>`, the hash (FNV-1a, base 36) of the HEAD SOUR and the person's name, birth and death dates; families use the same ids. Old `imp_<xref>` ids match on re-import when name, birth and death years agree, or for the whole file when most colliding people agree (some edited since) | A second file with overlapping xrefs (I1, I2, …) was dropped as "already here" and its families pointed at the wrong people (found in the GEDCOM 7.0 work: "Imported 8 people (3 already here)") | A hash of the whole HEAD (date and file name change on every export, so a re-export would duplicate everyone); a random id per import (re-import no longer idempotent); asking the user which file it is |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -432,7 +433,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - **Built:** `report.js` (what it says, as data), `reportHtml.js` (one HTML page without scripts), `components/ReportWindow.jsx` (choices, preview, pictures), `hooks/printPage.js` (moved out of `ResearchSection.jsx`).
 - **Changed after seeing it printed:** a heading stays with its chart, a maiden name is not split in the chart, a marriage under *Family* says when it is not verified, and the window gives the size of a large file.
 - **Size** (made-up project of 2,000 people, in the test container): a report of 300 people takes about 60 ms to make and is 1.5 MB without pictures. A whole register page as a record image adds about 0.3 MB; real files with many images were not measured.
-- **Tests:** 1243 (new: `report`, 13). No existing test changed.
+- **Tests:** 1246 with the answers (new: `report`, 16). No existing test changed.
 - **Browser check** (Chromium, desktop and phone size): one person, ancestors and descendants with a portrait, a record image, a conclusion resting on a search and a living grandchild; saved, opened without internet, and printed to PDF (A4). No page errors, and nothing asked for from outside.
 
 ### Research log report (feature review, Round 2, item 7)
@@ -1573,3 +1574,4 @@ Template for each phase:
 | 2026-12-26 | Research log | see git log | PR #65 merged and deployed. Questions, searches, places still to look; conclusions, list, GEDCOM (1228 tests). |
 | 2026-12-26 | Research log: answers | see git log | PR #66: the Evidence menu at the top on narrow screens, earlier entries pointed out (1230 tests). |
 | 2026-12-26 | Printable report | see git log | PR #66 merged and deployed. One person or a family line, on paper or as one web page (1243 tests). |
+| 2026-12-26 | Printable report: answers | see git log | PR #68: conflicts not settled said in the report, each person on a new page (1246 tests). |

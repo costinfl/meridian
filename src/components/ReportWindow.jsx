@@ -41,18 +41,18 @@ export async function pictureAddress({ bytes, mimeType }, side) {
  */
 export default function ReportWindow({ project, personId, loadEvidence = null, loadConflicts = null, loadImage = null, loadPortrait = null, onDownload, onClose, print = printPage }) {
   const person = project.people.find((p) => p.id === personId), name = displayName(person) || "Unnamed";
-  const [f, setF] = useState({ scope: "person", generations: 4, living: "living", unverified: true, research: false, chart: true, portraits: true, images: false, title: null, by: "" });
-  const [evidence, setEvidence] = useState(undefined), [conflicts, setConflicts] = useState([]), [error, setError] = useState("");   // evidence: undefined while it is read
+  const [f, setF] = useState({ scope: "person", generations: 4, living: "living", unverified: true, research: false, disputed: true, paged: false, chart: true, portraits: true, images: false, title: null, by: "" });
+  const [evidence, setEvidence] = useState(undefined), [conflicts, setConflicts] = useState(loadConflicts ? undefined : []), [error, setError] = useState("");   // evidence: undefined while it is read
   useEffect(() => {
     let live = true;
     (loadEvidence ? loadEvidence() : Promise.resolve(null)).then((e) => { if (live) setEvidence(e); }).catch((e) => { if (live) { setEvidence(null); setError(`The records could not be read, so the report has only the sources you cited yourself: ${e.message}`); } });
-    if (loadConflicts) loadConflicts().then((l) => { if (live) setConflicts(l); }).catch(() => {});
+    if (loadConflicts) loadConflicts().then((l) => { if (live) setConflicts(l); }).catch((e) => { if (live) { setConflicts([]); setError(`The records could not be compared with the facts, so conflicts are not in the report: ${e.message}`); } });
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
 
-  const { scope, living, unverified, research } = f, generations = Number(f.generations), title = f.title ?? reportTitle(name, scope);
-  const content = useMemo(() => (evidence === undefined ? null : buildReport(project, evidence, { rootId: personId, scope, generations, living, unverified, research, day: today() })), [project, evidence, personId, scope, generations, living, unverified, research]);
+  const { scope, living, unverified, research, disputed } = f, generations = Number(f.generations), title = f.title ?? reportTitle(name, scope);
+  const content = useMemo(() => (evidence === undefined || conflicts === undefined ? null : buildReport(project, evidence, { rootId: personId, scope, generations, living, unverified, research, conflicts, disputed, day: today() })), [project, evidence, conflicts, disputed, personId, scope, generations, living, unverified, research]);
 
   // the pictures, one after another; each kept while the window is open, a missing one (null) not asked for again
   const kept = useRef(new Map()), [progress, setProgress] = useState(null), [pictures, setPictures] = useState(() => new Map());
@@ -79,7 +79,7 @@ export default function ReportWindow({ project, personId, loadEvidence = null, l
     return () => { live = false; };
   }, [content, f.portraits, f.images]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const html = useMemo(() => (content?.people.length ? reportHtml({ ...content, title: title.trim() || name, by: f.by.trim() }, { chart: f.chart, images: f.images, pictures }) : ""), [content, title, name, f.by, f.chart, f.images, pictures]);
+  const html = useMemo(() => (content?.people.length ? reportHtml({ ...content, title: title.trim() || name, by: f.by.trim() }, { chart: f.chart, images: f.images, paged: f.paged, pictures }) : ""), [content, title, name, f.by, f.chart, f.images, f.paged, pictures]);
   // the page itself, a moment after the last change; its links move within it, so it has an address of its own
   const [address, setAddress] = useState(null);
   useEffect(() => {
@@ -89,8 +89,7 @@ export default function ReportWindow({ project, personId, loadEvidence = null, l
     return () => { clearTimeout(t); if (url) URL.revokeObjectURL(url); };
   }, [html]);
 
-  const busy = !content || !!progress, inIt = new Set(content?.people.map((p) => p.id));
-  const open = conflicts.filter((x) => inIt.has(x.personId)).reduce((n, x) => n + x.facts.length + x.parents.length, 0);
+  const busy = !content || !!progress, open = content?.conflicts ?? 0;
   const missing = content ? [...(f.portraits ? content.people.filter((p) => p.portrait && kept.current.get(`portrait|${p.id}`) === null) : []), ...(f.images ? content.images.filter((x) => kept.current.get(`image|${x.image.key}`) === null) : [])].length : 0;
   const anyLiving = useMemo(() => livingPeople(project.people).length > 0, [project.people]);
   const fileName = `${plain(title).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "report"}.html`;
@@ -105,8 +104,9 @@ export default function ReportWindow({ project, personId, loadEvidence = null, l
             {scope !== "person" && <label style={{ ...line, marginTop: 4 }}>Generations <select value={f.generations} onChange={set("generations")} style={input}>{[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n}</option>)}<option value={30}>all</option></select></label>}
           </fieldset>
           <fieldset style={group}><legend style={legend}>Include</legend>
-            {[["chart", "The family chart"], ["portraits", "Portraits"], ["images", `Images of the records${content?.images.length ? ` (${content.images.length})` : ""}`, !content?.images.length], ["research", "The research log"], ["unverified", "Facts not verified, marked"]].map(([k, w, off]) => (
+            {[["chart", "The family chart"], ["portraits", "Portraits"], ["images", `Images of the records${content?.images.length ? ` (${content.images.length})` : ""}`, !content?.images.length], ["research", "The research log"], ["unverified", "Facts not verified, marked"], ["disputed", `Conflicts not settled${open ? ` (${open})` : ""}`, !open]].map(([k, w, off]) => (
               <label key={k} style={{ ...line, opacity: off ? 0.6 : 1 }}><input type="checkbox" checked={f[k] && !off} disabled={!!off} onChange={set(k)} /> {w}</label>))}
+            {scope !== "person" && <label style={{ ...line, marginTop: 6 }}><input type="checkbox" checked={f.paged} onChange={set("paged")} /> Each person on a new page</label>}
           </fieldset>
           {anyLiving && <fieldset style={group} data-testid="report-living"><legend style={legend}>Living people</legend>
             {LIVING_WORDS.map(([k, w]) => <label key={k} style={line}><input type="radio" name="report-living" checked={living === k} onChange={() => setF({ ...f, living: k })} /> {w}</label>)}
@@ -118,7 +118,7 @@ export default function ReportWindow({ project, personId, loadEvidence = null, l
             {!content ? "Reading the records…" : content.rootWithheld ? <strong>{name} counts as living. Choose “In full” to print a report about them.</strong> : <>
               <div>{plural(content.people.length, "person", "people")}, {plural(content.notes.length, "source note")}{content.withheld ? `, ${plural(content.withheld, "living person", "living people")} not named` : ""}.</div>
               {content.left > 0 && <div>It stops at {REPORT_LIMIT} people, the nearest first; {content.left} more are not in it. Fewer generations, or a report from somebody further on, reach them.</div>}
-              {open > 0 && <div style={{ color: C.focus }}>{plural(open, "conflict")} between records and these people's facts or parents {open === 1 ? "is" : "are"} not settled yet, and the report does not mention {open === 1 ? "it" : "them"}.</div>}
+              {open > 0 && <div style={{ color: C.focus }}>{plural(open, "conflict")} between records and these people's facts or parents {open === 1 ? "is" : "are"} not settled yet. {disputed ? "The report says so where it matters." : `The report does not mention ${open === 1 ? "it" : "them"}.`}</div>}
               {progress ? <div>Preparing the pictures: {progress.at} of {progress.of}…</div> : missing > 0 && <div>{plural(missing, "picture")} could not be read and {missing === 1 ? "is" : "are"} left out.</div>}
               {!progress && html.length > 10e6 && <div>The pictures make it large: about {Math.round(html.length / 1e6)} MB.</div>}
             </>}

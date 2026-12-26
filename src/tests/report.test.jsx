@@ -108,6 +108,29 @@ describe("a printable report: what it says", () => {
     expect(log).toContain("Where was he born? Open."); expect(log).not.toMatch(/Secret|Tax rolls/);
     expect(doc(page(make(p, { research: true, living: "full" }))).body.textContent).toContain("Letters of the Secret house");
   });
+  const row = (over) => ({ recordId: "R7", kind: "baptism", state: "open", conflict: true, claims: [{ kind: "date", text: "2 mai <1853>", conflict: true }, { kind: "place", text: "Buzău", conflict: false }], source: "Parish book", page: "9", ...over });
+  const open = [{ personId: "i", facts: [{ ref: "i#birth", rows: [row(), row({ recordId: "R8", state: "settled" })] }], parents: [{ ref: { id: "i>a" }, slot: "mother", otherName: "Ioana", recordId: "R7", kind: "baptism", source: "Parish book", page: "9" }] },
+    { personId: "m", facts: [{ ref: "f1#marriage", rows: [row({ recordId: "R6", kind: "age", claims: [] })] }], parents: [] }];
+  it("conflicts not settled: said under the fact and the parent with their note, or only counted", () => {
+    const linked = { i: [{ recordId: "R7", kind: "birth", years: [1850, 1850], kindLabel: "baptism", linkedPersonIds: ["i"], citation: cite({ recordId: "R7", page: "f. 9", text: "Ion, 1853" }) }] }, ev = evidence({ linkedRecords: linked });
+    const r = make(family(), { conflicts: open }, ev), text = doc(page(r)).body.textContent;
+    expect(r.conflicts).toBe(3);   // the marriage counts too, though listed under the other partner
+    expect(r.people[0].facts[0].refs.map((x) => x.n)).toEqual([2]);   // it is not cited as if it agreed
+    expect(text).toContain("Not settled: a baptism record says 2 mai <1853>.[1]"); expect(text).toContain("Not settled: a baptism record names Ioana as the mother.[1]"); expect(text).toContain("Not settled: an age record disagrees (Parish book, page 9).");
+    expect(text).toContain("can come from facts that are not verified or not settled.");
+    const off = make(family(), { conflicts: open, disputed: false }, ev);
+    expect(off.conflicts).toBe(3); expect(page(off)).not.toMatch(/[Nn]ot settled/);
+  });
+  it("a record in conflict that is about a living person too: that it disagrees, without its words", () => {
+    const c = cite({ recordId: "R7", page: "secret page", pageOnly: "page 3", text: "Livia, secret" }), ev = evidence({ linkedRecords: { l: [{ recordId: "R7", kind: "census", linkedPersonIds: ["l"], citation: c }] } });
+    const html = (living) => page(make(family(), { conflicts: open, living }, ev));
+    for (const living of ["living", "omit"]) { expect(html(living)).toContain("Not settled: a baptism record disagrees."); expect(html(living)).not.toMatch(/1853|Ioana/); }
+    expect(html("full")).toContain("Ioana");
+  });
+  it("each person on a new page only when asked, and with more than one", () => {
+    const many = make(family(), { scope: "descendants" });
+    expect(page(many)).not.toContain('class="paged"'); expect(page(many, { paged: true })).toContain('<body class="paged">'); expect(page(make(family()), { paged: true })).not.toContain('class="paged"');
+  });
   it("typed words are text: no script, no markup, nothing loaded from elsewhere", () => {
     const html = page(make(family(), { title: "<img src=x>", by: "A & B" }), { pictures: new Map([["portrait|i", "data:image/jpeg;base64,AA"]]) }), d = doc(html);
     expect(d.querySelectorAll("script, link, iframe, #p1 b")).toHaveLength(0);
@@ -152,7 +175,7 @@ describe("the report window", () => {
   const open = (props = {}) => {
     const saved = [], print = vi.fn();
     const pic = async () => ({ bytes: new Uint8Array([1]), mimeType: "image/jpeg" });
-    render(<ReportWindow project={family()} personId="i" loadEvidence={async () => evidence()} loadConflicts={async () => [{ personId: "i", facts: [1], parents: [] }, { personId: "m", facts: [1], parents: [] }]} loadImage={pic} loadPortrait={pic} onDownload={(b, n) => saved.push(n)} onClose={() => {}} print={print} {...props} />);
+    render(<ReportWindow project={family()} personId="i" loadEvidence={async () => evidence()} loadConflicts={async () => [{ personId: "i", facts: [{ ref: "i#birth", rows: [{ recordId: "R7", kind: "census", state: "open", conflict: false, claims: [] }] }], parents: [] }, { personId: "m", facts: [{ ref: "m#birth", rows: [] }], parents: [] }]} loadImage={pic} loadPortrait={pic} onDownload={(b, n) => saved.push(n)} onClose={() => {}} print={print} {...props} />);
     return { saved, print, says: () => screen.getByTestId("report-says").textContent };
   };
   it("says what is in it, takes the pictures along, prints and saves what is shown", async () => {
@@ -166,6 +189,10 @@ describe("the report window", () => {
     fireEvent.click(screen.getByLabelText("Them and their descendants"));
     expect(screen.getByLabelText("Title")).toHaveValue("The descendants of Ion Hariton");
     await waitFor(() => expect(says()).toContain("4 people"));
+    const printed = async (yes, no) => waitFor(() => { fireEvent.click(screen.getByRole("button", { name: "Print" })); const h = print.mock.calls.at(-1)[0]; expect(h).toContain(yes); expect(h).not.toContain(no); });
+    await printed("a census record disagrees", 'class="paged"');
+    fireEvent.click(screen.getByLabelText("Conflicts not settled (1)")); fireEvent.click(screen.getByLabelText("Each person on a new page"));
+    await printed('class="paged"', "a census record disagrees"); expect(says()).toContain("The report does not mention it.");
     fireEvent.change(screen.getByLabelText("Prepared by"), { target: { value: "C. F." } });
     fireEvent.click(screen.getByRole("button", { name: "Save as a web page" })); expect(saved).toEqual(["the-descendants-of-ion-hariton.html"]);
   });
