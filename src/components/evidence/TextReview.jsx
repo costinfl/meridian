@@ -552,7 +552,7 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                   Write uncertain parts in [square brackets].
                 </div>
                 {doubtful && <div style={{ ...small, color: C.focus, marginTop: 6 }}>The transcription of this page looks doubtful (confidence {pct(data.transcription?.confidence)}).</div>}
-                <div style={{ display: "flex", gap: 6, marginTop: 8, alignItems: "center" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8, alignItems: "center" }}>
                   <button style={primary} disabled={busy} onClick={start}>{fromTranskribus ? "Start my reading from the Transkribus text" : "Start reading from transcription"}</button>
                   {tkButton}{aiButton}
                 </div>

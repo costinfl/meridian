@@ -9,6 +9,8 @@ import { indexMatches, peopleToSearch, searchable, searchPrint, searchYears, sea
 import { indexSearchState, recordIndexSearch, forgetIndexSearch, proposeIndexLink } from "../../conclusions/indexRecords.js";
 import { displayName } from "../../models/project.js";
 import { Attribution } from "./ArchivesSection.jsx";
+import { today } from "../../conclusions/researchLog.js";
+import { useResearchLog } from "../research/ResearchList.jsx";
 
 // Matches → the Archives indexes, on demand (Archives indexes, part B): the index is searched for tree people (each
 // person's name, years around their life, the counties of their places), after you agree to the download; the rows
@@ -40,6 +42,8 @@ export default function IndexMatches({ library, storage, project, onProjectChang
   const [message, setMessage] = useState("");
   const [hits, setHits] = useState(null);       // [{ personId, entry, score, signals }]
   const [generatedAt, setGeneratedAt] = useState(null);
+  const [nothing, setNothing] = useState(null);   // of the last search: the people with nothing in the index that looks like them
+  const log = useResearchLog(project, onProjectChange);
   const [, setTick] = useState(0);
 
   const people = project?.people ?? [];
@@ -62,8 +66,8 @@ export default function IndexMatches({ library, storage, project, onProjectChang
 
   const run = async () => {
     const list = ask.people;
-    setAsk(null); setHits(null);
-    const found = [], ok = [];
+    setAsk(null); setHits(null); setNothing(null);
+    const found = [], ok = [], partly = new Set(), known = new Set();   // registers not read; entries saved for them before
     let failed = 0;
     for (let i = 0; i < list.length; i++) {
       const p = list[i];
@@ -75,6 +79,7 @@ export default function IndexMatches({ library, storage, project, onProjectChang
         setGeneratedAt(r.generatedAt);
         if (r.entries.length) found.push({ personId: p.id, entries: r.entries });
         ok.push(p);
+        if (r.more) partly.add(p.id);
       } catch { failed++; }
     }
     try {
@@ -84,7 +89,7 @@ export default function IndexMatches({ library, storage, project, onProjectChang
       const skip = new Set(notThis);
       for (const f of found) for (const e of f.entries) {
         const s = saved.get(entryKey(e));
-        if (s?.personaId && linked.has(`${s.personaId}>${f.personId}`)) skip.add(`${f.personId}|${entryKey(e)}`);
+        if (s?.personaId && linked.has(`${s.personaId}>${f.personId}`)) { skip.add(`${f.personId}|${entryKey(e)}`); known.add(f.personId); }
       }
       const givenNames = await getOwnGivenNames(storage);
       const out = indexMatches({
@@ -97,6 +102,7 @@ export default function IndexMatches({ library, storage, project, onProjectChang
       const waiting = new Set(out.map((h) => h.personId));
       const prints = Object.fromEntries(ok.filter((p) => !waiting.has(p.id)).map((p) => [p.id, searchPrint(p, displayName)]));
       if (Object.keys(prints).length) onProjectChange((latest) => recordIndexSearch(latest, prints));
+      setNothing(ok.filter((p) => !waiting.has(p.id) && !partly.has(p.id) && !known.has(p.id)).map((p) => p.id));
       setMessage(`Searched ${plural(list.length, "person", "people")}${failed ? ` (${failed} could not be searched)` : ""}: ${out.length ? `${plural(out.length, "entry looks", "entries look")} like people of your tree.` : "nothing that looks like people of your tree."}`);
     } catch (e) { setMessage(e.message); }
     setBusy("");
@@ -152,6 +158,13 @@ export default function IndexMatches({ library, storage, project, onProjectChang
           </div>
         </div>
       )}
+      {!busy && nothing?.length > 0 && (
+        <button style={{ ...mini, marginTop: 6 }} title={nothing.map((id) => displayName(byId[id])).join(", ")} onClick={() => {
+          log.put("searches", { where: "National Archives name indexes (IDX)", personIds: nothing, lookedFor: "Each one's name, in the counties of their places", result: "nothing", lookedAt: today(), origin: "archives-index",
+            note: `The years around each life. No entry that looks like them.${generatedAt ? ` Index of ${String(generatedAt).slice(0, 10)}.` : ""}` }, "Added to the research log.");
+          setNothing(null);
+        }}>Log “nothing found” for {plural(nothing.length, "person", "people")}</button>)}
+      {log.notice}
       {hits?.length > 0 && (
         <div data-testid="index-hits" style={{ marginTop: 6 }}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", margin: "4px 0" }}>

@@ -2,7 +2,7 @@
  * Deleting a person of the tree (reviewer decision, 2026-12-15). A USER ACTION on the project object (pure).
  * What goes: the person and their own facts, their place in families, their lane brackets, the evidence attached to
  * their facts (conclusionEvidence entries), relationships with them, proof-note subjects pointing at what went, and
- * their place on the board. What stays: the library (sources, records, assertions: I1) and the history of record
+ * their place on the board and in the research log. What stays: the library (sources, records, assertions: I1) and the history of record
  * links, which are superseded, not removed: an accepted link is unlinked (and the proposals rejected only because of
  * it come back for other people), a proposal is rejected, both with the rationale "Person deleted". The record
  * people are then waiting again in Matches. A marriage or divorce stored on the couple becomes an ordinary event of the
@@ -12,6 +12,7 @@ import { asOwnEvent, movedRefs } from "../models/coupleFacts.js";
 import { COUPLE_FACTS, coupleFactId, coupleFactOf, withoutCoupleFacts, derivePeopleFromFamilies, parentLinks } from "../models/families.js";
 import { currentLinks, decideLink } from "./personaLinks.js";
 import { unlinkMatch } from "./matching.js";
+import { researchWithout } from "./researchLog.js";
 import { displayName } from "../models/project.js";
 
 export const PERSON_DELETED = "Person deleted";
@@ -111,7 +112,7 @@ export function deletePerson(project, personId, { decidedBy } = {}) {
     ...(next.conflictChecks ? { conflictChecks: next.conflictChecks.filter((c) => !goneSubject(c.conclusion)) } : {}),
     settings,
   };
-  return { project: next, summary };
+  return { project: researchWithout(next, personId), summary };
 }
 
 /**

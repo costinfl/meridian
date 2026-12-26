@@ -9,6 +9,9 @@ import { displayName } from "../../models/project.js";
 import { searchName, aroundEntry, aroundPerson } from "../../resolve/indexMatch.js";
 import { givenNameBook } from "../../resolve/givenNames.js";
 import { getOwnGivenNames } from "../../conclusions/givenNames.js";
+import { today } from "../../conclusions/researchLog.js";
+import { useResearchLog } from "../research/ResearchList.jsx";
+import SearchForm from "../research/SearchForm.jsx";
 import RecordsTab from "./RecordsTab.jsx";
 import { ScanAgreement } from "./ScanLink.jsx";
 import { ReviewActions, ConfirmAll } from "./AssertionReview.jsx";
@@ -88,6 +91,19 @@ export function IndexEntryView({ library, storage, copyId, idx, onBack, onChange
   );
 }
 
+/** A search of the index as an entry of the research log, for the researcher to check and save. */
+export function indexLogEntry(q, r, personId = null) {
+  const [from, to] = [Number(q.yearFrom) || null, Number(q.yearTo) || null], cutoff = r.privacyCutoffYear, late = cutoff && (to == null || to > cutoff);
+  return {
+    where: "National Archives name indexes (IDX)", personIds: personId ? [personId] : [], yearFrom: from ?? "", yearTo: to ?? "", lookedAt: today(),
+    lookedFor: [q.name, EVENTS.find(([v]) => v && v === q.event)?.[1], q.place, q.county && q.county.split("|").join(" or ")].filter(Boolean).join(", "),
+    // namesakes are not a find, and registers not read are not nothing: then the researcher says it
+    result: r.total || r.more ? "" : "nothing",
+    note: [r.generatedAt && `Index of ${String(r.generatedAt).slice(0, 10)}.`, r.total > 0 && `${plural(r.total, "entry", "entries")} listed.`, r.more > 0 && `${plural(r.more, "register", "registers")} of this place not read.`, late && `Nothing after ${cutoff} is in the index.`].filter(Boolean).join(" "),
+    origin: "archives-index",
+  };
+}
+
 /**
  * @param {{ library, storage, project?, onProjectChange?, personId?: string, openCopyId?: string, idx?, onSaved?: () => void }} props
  *   personId: opened from a person (prefilled; Save and link); openCopyId: open that saved entry; idx: the index (tests)
@@ -99,6 +115,8 @@ export default function ArchivesSection({ library, storage, project = null, onPr
   const [counties, setCounties] = useState([]);
   const [result, setResult] = useState(null);       // { entries, total, more, generatedAt, privacyCutoffYear }
   const [saved, setSaved] = useState(new Map());    // entryKey → saved record
+  const [logging, setLogging] = useState(null);     // the search shown, being logged: { q, open }
+  const log = useResearchLog(project, onProjectChange);
   const [picked, setPicked] = useState(new Set());
   const [busy, setBusy] = useState("");
   const [message, setMessage] = useState("");
@@ -134,10 +152,10 @@ export default function ArchivesSection({ library, storage, project = null, onPr
   useEffect(() => { idx.catalogue().then((c) => setCounties(c.counties.map((x) => x.name).sort((a, b) => a.localeCompare(b)))).catch(() => {}); }, [idx]);
 
   const search = useCallback(async (q, lead = "") => {
-    setBusy("Searching the Archives index…"); setMessage(""); setPicked(new Set());
+    setBusy("Searching the Archives index…"); setMessage(""); setPicked(new Set()); setLogging(null);
     try {
       const r = await idx.search({ ...q, yearFrom: Number(q.yearFrom) || null, yearTo: Number(q.yearTo) || null });
-      setResult(r);
+      setResult(r); setLogging({ q, open: false });
       setSaved(await savedEntries(library, r.entries));
       setMessage(lead + (r.total ? `${plural(r.total, "entry", "entries")}${r.total > r.entries.length ? `, the first ${r.entries.length} shown` : ""}${r.more ? `; ${r.more} more registers have this place: add a name or years to narrow` : ""}.` : "No entries found."));
     } catch (e) { setResult(null); setMessage(e.message); }
@@ -243,6 +261,10 @@ export default function ArchivesSection({ library, storage, project = null, onPr
       </form>
       <div data-testid="archives-status" role="status" style={{ ...small, color: C.ink, minHeight: 16 }}>{busy || message}</div>
       {!busy && result?.placeNames?.length > 1 && <div data-testid="place-names" style={small}>Also searched as: {result.placeNames.slice(1, 6).join(", ")}{result.placeNames.length > 6 ? ` and ${result.placeNames.length - 6} more` : ""} (the settlement's other names, in its county).</div>}
+      {!busy && result && logging && project?.people && onProjectChange && (logging.open
+        ? <SearchForm project={project} preset={indexLogEntry(logging.q, result, person?.id)} onCancel={() => setLogging({ ...logging, open: false })} onSave={(f) => { log.put("searches", f, "Added to the research log."); setLogging(null); }} />
+        : <button style={{ ...mini, margin: "2px 0 6px" }} title="Keep in the research log that you looked here, and what came of it" onClick={() => setLogging({ ...logging, open: true })}>Log this search…</button>)}
+      {log.notice}
       {entries.length > 0 && <>
         <div style={{ display: "flex", gap: 6, margin: "4px 0" }}>
           <button style={mini} disabled={!pickedEntries.length || !!busy} onClick={() => save(pickedEntries, false)}>Save selected ({pickedEntries.length})</button>

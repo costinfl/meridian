@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { getStorageStatus, describeStorage } from "../../storage/persistence.js";
 import { createEvidenceLibrary, noteSubjects, recordsToReview } from "../../evidence/index.js";
@@ -19,14 +19,26 @@ import { openConflicts, countConflicts } from "../../conclusions/conflicts.js";
 import MatchesSection from "./MatchesSection.jsx";
 import PlacesSection from "./PlacesSection.jsx";
 import GeoNamesSettings from "./GeoNamesSettings.jsx";
+import ResearchSection from "./ResearchSection.jsx";
+import { researchOf } from "../../conclusions/researchLog.js";
 import ArchivesSection from "./ArchivesSection.jsx";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
 import { collectPlaceTexts } from "../../gazetteer/linking.js";
 import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/matching.js";
 
+// On a narrow screen the menu goes to the top, one row after another, and the page scrolls as a whole (PR #66 review, a).
+const NARROW_CSS = `@media (max-width: 719px) {
+  .evidence-page { flex-direction: column; overflow: auto; }
+  .evidence-menu { width: auto !important; flex-direction: row !important; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 12px !important; border-right: none !important; border-bottom: 1px solid ${C.rule}; overflow: visible !important; }
+  .evidence-menu > button { width: auto !important; margin: 0 !important; gap: 6px; padding: 4px 9px !important; }
+  .evidence-menu > .evidence-title, .evidence-menu > .evidence-about, .evidence-menu > .evidence-gap { display: none; }
+  .evidence-menu > .evidence-storage { order: 1; flex-basis: 100%; margin: 0 !important; }
+  .evidence-body { flex: 1 0 auto !important; min-width: 0; max-width: 100%; box-sizing: border-box; overflow: visible !important; padding: 12px !important; }
+}`;
+
 // The Evidence page (its own page beside the timeline; loaded lazily from App.jsx; on unless the project turns it off).
 // Sections: Search, Documents (with the page workspace and the review queue), To review (records with proposed values), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
-export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote, treeCount = 0, onCheckTree = null, onOpenPerson = null }) {
+export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote, treeCount = 0, onCheckTree = null, onOpenPerson = null, onDownload = null }) {
   // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
   const placesFocus = initialOpen?.places ? initialOpen : null;
@@ -115,6 +127,9 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
     onProjectChange?.((p) => noteCandidates(p, subjects).project);
   };
 
+  const pageRef = useRef(null);
+  useEffect(() => { if (pageRef.current) pageRef.current.scrollTop = 0; }, [section, openAt, archivesAt]);   // narrow: the page itself scrolls
+  const toLook = researchOf(project).searches.filter((s) => s.result === "todo").length;
   const legacyWaits = legacyApplies(project) && (pending > 0 || candidates.length > 0);
 
   const small = { font: "400 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.5 };
@@ -126,23 +141,26 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
   );
 
   return (
-    <div data-testid="evidence-page" role="main" aria-label="Evidence" style={{ flex: 1, minHeight: 0, display: "flex", background: C.paperHi }}>
-      <nav aria-label="Evidence sections" style={{ width: 210, flexShrink: 0, borderRight: `1px solid ${C.rule}`, padding: 14, display: "flex", flexDirection: "column", overflowY: "auto" }}>
-        <div style={{ font: "700 15px Fraunces, Georgia, serif", color: C.ink, marginBottom: 4 }}>Evidence</div>
-        <div style={{ ...small, marginBottom: 12 }}>Documents, their text, and the records and facts read from them. Your timeline changes only when you attach evidence to a fact.</div>
+    <div ref={pageRef} className="evidence-page" data-testid="evidence-page" role="main" aria-label="Evidence" style={{ flex: 1, minHeight: 0, display: "flex", background: C.paperHi }}>
+      <style>{NARROW_CSS}</style>
+      <nav className="evidence-menu" aria-label="Evidence sections" style={{ width: 210, flexShrink: 0, borderRight: `1px solid ${C.rule}`, padding: 14, display: "flex", flexDirection: "column", overflowY: "auto" }}>
+        <div className="evidence-title" style={{ font: "700 15px Fraunces, Georgia, serif", color: C.ink, marginBottom: 4 }}>Evidence</div>
+        <div className="evidence-about" style={{ ...small, marginBottom: 12 }}>Documents, their text, and the records and facts read from them. Your timeline changes only when you attach evidence to a fact.</div>
         {navItem("search", "Search")}
         {navItem("documents", "Documents")}
         {navItem("review", "To review", toReview + toWeigh + weakFacts + treeCount > 0 ? <span aria-label="records and facts to review" title={`${toReview} records, ${toWeigh} conflicts to weigh, ${weakFacts} facts on weak citations, ${treeCount} dates of the tree to check`} style={{ font: "500 11px Archivo, sans-serif" }}>{toReview + toWeigh + weakFacts + treeCount}</span> : null)}
         {project?.people?.length > 0 && navItem("matches", "Matches", waitingMatches(currentLinks(project)).length + openGroups(project).length > 0 ? <span aria-label="matches waiting">•</span> : null)}
         {navItem("archives", "Archives indexes")}
+        {project?.people?.length > 0 && navItem("research", "Research log", toLook > 0 ? <span aria-label="places still to look" style={{ font: "500 11px Archivo, sans-serif" }}>{toLook}</span> : null)}
         {navItem("places", "Places", placesWaiting > 0 ? <span aria-label="places to link" style={{ font: "500 11px Archivo, sans-serif" }}>{placesWaiting}</span> : null)}
         {navItem("ai", "Settings & tools", legacyWaits ? <span aria-label="legacy facts need attention">•</span> : null)}
-        <span style={{ flex: 1 }} />
-        <div data-testid="storage-status" style={{ marginTop: 14, font: "400 10.5px 'IBM Plex Mono', monospace", color: C.inkSoft, lineHeight: 1.5 }}>{line}</div>
+        <span className="evidence-gap" style={{ flex: 1 }} />
+        <div className="evidence-storage" data-testid="storage-status" style={{ marginTop: 14, font: "400 10.5px 'IBM Plex Mono', monospace", color: C.inkSoft, lineHeight: 1.5 }}>{line}</div>
         {onClose && <button onClick={onClose} style={{ ...btnStyle(false), marginTop: 10 }}>← Timeline</button>}
       </nav>
-      <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "14px 18px" }}>
+      <div className="evidence-body" style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "14px 18px" }}>
         {section === "search" && library && <SearchSection library={library} project={project} storage={storage} onOpen={openHit} onOpenSource={openSource} onOpenNote={onOpenNote} />}
+        {section === "research" && project && <ResearchSection key={project.id} project={project} onProjectChange={onProjectChange} onDownload={onDownload} />}
         {section === "archives" && library && <ArchivesSection key={archivesAt.nonce ?? "a"} library={library} storage={storage} project={project} onProjectChange={onProjectChange}
           personId={archivesAt.personId} around={archivesAt.around} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
         {section === "matches" && library && <MatchesSection library={library} storage={storage} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}

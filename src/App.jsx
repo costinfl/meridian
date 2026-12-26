@@ -1208,7 +1208,7 @@ export default function App() {
       {/* ------- evidence page (replaces the board while shown; the timeline keeps its state) ------- */}
       {evidenceOn && page === "evidence" && (
         <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
-          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} onOpenNote={openNote} treeCount={tree.open.length} onOpenPerson={(id, ref) => openPersonPage(id, ref ? { focus: { compare: ref } } : {})} onCheckTree={() => setTreeOpen(true)} />
+          <EvidencePage storage={storage} project={project} onProjectChange={updateProject} onClose={() => goTo("timeline")} initialOpen={evidenceOpen} onOpenNote={openNote} treeCount={tree.open.length} onOpenPerson={(id, ref) => openPersonPage(id, ref ? { focus: { compare: ref } } : {})} onCheckTree={() => setTreeOpen(true)} onDownload={downloadBlob} />
         </Suspense>
       )}
 
@@ -1462,7 +1462,7 @@ export default function App() {
       {offered && project && <ImportPortraits offers={offered} project={project} storage={storage} onChange={updateProject} onClose={() => setOffered(null)} />}
       {sharing && <ShareBundle plan={sharing} onInclude={() => { setSharing(null); doExportZip(); }} onLeaveOut={() => doExportWithout(sharing)} onClose={() => setSharing(null)} />}
       {gedcomOpen && (
-        <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0} conclusions={project ? currentConclusions(project) : null}
+        <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0} conclusions={project ? currentConclusions(project) : null} project={project}
           onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage} loadPortrait={loadGedcomPortrait}
           onDownload={downloadBlob} onDone={(msg) => { setGedcomOpen(false); flash(msg); }} onClose={() => setGedcomOpen(false)} />
       )}

@@ -126,6 +126,25 @@ Supports and Contradicts also attach the record to the fact. The fact itself nev
 
 **The question comes back** when you change the fact's date or place, or when the record's value changes. **Evidence → To review** lists every open one as **Conflicts to weigh**.
 
+### The research log
+
+The **Research** part of a person's page keeps what you want to find out and where you looked, also when you found nothing.
+
+- **Add a question…** (*Who were Ion's parents?*). It is open until you **Answer…** it; the answer and its day are kept. **Open again** takes that back.
+- **Add a search…**, under a question or on its own: **where** (your sources and the places you named before are suggested; a source's own title links to it), **what for**, the **years covered**, the **people** it is for, and a note such as *1848 is missing; pages 12 to 15 unreadable*.
+- When a new entry names a place that is already in the log for one of the same people, with overlapping years, the earlier entry is shown above the result. You can still save the new one.
+- Its result is **Still to look**, **Found**, **Nothing found** or **Unclear**. For a place still to look, press **I looked…** afterwards and say what came of it; the day is kept, and you can change it.
+- A search for several people is one entry, shown on each one's page (*also for Ana Hariton*).
+- **Change** and **Delete** can be undone right after. Deleting a question keeps its searches. The log holds working notes: a change replaces the old words.
+
+**Evidence → Research log** has the entries of the whole project: places **still to look**, grouped so that one visit serves everybody, open questions, other searches done and answered questions. Filter by words, person or result. **Save or print the list…** gives the open questions and the places still to look, with room to write, as a web page that opens on a phone without internet (or on paper). Living people are in it by name: it is for your own use.
+
+**From the Archives indexes:** after a search, **Log this search…** opens an entry already filled in. With no entries listed it proposes *Nothing found*; when entries are listed, or some registers of the place were not read, you choose the result. After a search for many people in **Matches**, **Log “nothing found” for N people** makes one entry for those with nothing listed; people who could not be searched, or whose entries you saved before, are not in it.
+
+**In a conclusion:** while you write one, the finished searches for the people it is about are listed; tick those it rests on. It then says *Rests on 3 searches, 2 of them found nothing*; click to see them. Deleting a search that a conclusion rests on asks first.
+
+Nothing is logged by itself. The log is in the project, its backups and its bundles.
+
 ## The family tree in 3D
 
 **Tree** in the toolbar opens the family of the focus person as a large tree that you can turn all the way round.
@@ -316,6 +335,7 @@ GEDCOM is the common exchange format of genealogy programs. Meridian reads and w
 - **the records you accepted in Matches**: a record of the same event as a fact whose date agrees is cited on that fact (a death record on the death); a marriage of a couple of your tree is cited on their marriage when the dates agree, else goes on their family as a `MARR` of its own; any other record becomes its own event (`BAPM` for a baptism, `BURI`, `CENS`, or an event with its type), with its date and place, citing the record (*Iohannes Hariton, father · baptism 20 Feb 1877 (Julian)*). A record already cited by a fact is not repeated.
 
 - **your conclusions**, as a note *Conclusion: …* on the fact, or on the family for a parent or a marriage. A record that contradicts a fact is cited there with the note *Contradicts this fact*, and does not count as its verification. When Meridian reads such a file back, the mark on the citation stays and the conclusions are conclusions again (see Import).
+- **the research log**, only when you tick **Include the research log**: questions and finished searches as notes on each person, not the places still to look. An entry about a living person is left out for everybody unless you choose **In full**. Meridian does not read these notes back as log entries: use a bundle for that.
 
 Only **confirmed** values and **accepted** links go out: proposed or AI-read values, candidates, waiting or rejected links, and withdrawn records never do.
 
@@ -331,7 +351,7 @@ Only **confirmed** values and **accepted** links go out: proposed or AI-read val
 - **Leave out**: they are not in the file.
 - **In full**: like everybody else.
 
-With the first two, the marriages of a couple with a living partner are left out too, and so are the words and the image of any record that a living person is linked to; a fact of somebody else that rests on such a record keeps the source's title and page. Click **not living** next to a name to correct the list. Names typed in other people's notes, labels, sources or citations are not searched: check those yourself. The Meridian bundle is a backup and always holds living people in full.
+With the first two, the marriages of a couple with a living partner are left out too, and so are the words and the image of any record that a living person is linked to; a fact of somebody else that rests on such a record keeps the source's title and page. Click **not living** next to a name to correct the list. Names typed in other people's notes, labels, sources, citations or research log are not searched: check those yourself. The Meridian bundle is a backup and always holds living people in full.
 
 Roles are written as occupations with a date range, events as generic events with a type, and groups as notes. Colours, brackets, eras, media pins and unverified facts are not part of GEDCOM; use a bundle to keep them.
 
@@ -642,6 +662,8 @@ With the evidence layer on, the editor of a birth, death, event, role or group s
 **Records on a person's lane.** Every record where someone in it is linked to a person (accepted in **Matches**) shows as a small square just above that person's life line, at the record's year, in any role: their own baptism, but also as father at a child's baptism, witness or godparent. A square is **solid** when the record is evidence for one of their facts (its date, place or name is attached to their birth, an event, a role…), **hollow** while it is not used yet; so you see at a glance which parts of a life rest on records, and which linked records still wait. Hover for each record, the role and what it is evidence for; click to list them, with **Open the page**. The hover of the person's name counts their records (and how many have no date).
 
 In **research mode** two more things show. A record *not used yet* offers **Use for a fact…**: pick the fact (the likely one, such as their birth for the baptism where they are the child, comes first, in bold) and its editor opens with the record's values already searched, ready to **Attach**. When the record gives a fact the person does not have yet (their baptism or birth as the child and no birth; a death or burial and no death; their marriage as groom or bride, or another record of theirs such as a census, and no event of that kind within a year), it also offers **Add Birth from this record** (or *Marriage*, *Census*…): one click puts the fact on their timeline with the record's year, its day and month when known, and its place, and attaches the record's date and place as its evidence. When those values are still proposed the button reads **Confirm and add Birth**: the click confirms them too. **Undo** takes the fact off again (the values stay confirmed). The fact's editor always says where it came from (*Added from the baptism of 1878 (3 Mai 1878).*) with **Open the record**. The same offer appears in **Evidence → Matches** when you accept a record person whose record gives such a fact: *The baptism gives Gheorghe a birth the timeline doesn't have…* with **Add Birth from this record** (or **Confirm and add Birth**), **Not now**, and **Undo** after. A record also offers the **relatives** it names that the timeline doesn't have: *Add Ioan Hariton as father* on the child's row (father and mother from a baptism or birth), *Add Gheorghe as child* on the parent's row, the husband or wife from a marriage, and a godparent from a baptism (shown on their page under **Godparents** / **Godchildren**). When that record person is not linked to anyone yet, the button says *(new person)*: the click makes them from the record (name and sex), links them and sets the relation. **Undo** takes all of it off. When the record states the relation and it is still proposed, the button reads **Confirm and add**. If the timeline already has a different father or mother, the row says so (*The record names Dumitru as father; the timeline has Ion.*) and changes nothing; a record person still waiting in Matches is to be accepted there first. When the person already has a husband or wife and the record's bride or groom is not linked to anyone, the row does not offer a new person: it says *The record names Elena Ionescu as wife; the timeline has Elena Hariton (b. Băltăceanu).* with **Same person as Elena Hariton (b. Băltăceanu)**, which links the record person to her (with **Undo**). Once added, the row reads *relations it shows: father Ioan Hariton* (in research mode). Matches offers the same after **Accept**. And records of people still **waiting in Matches** (suggested, not accepted yet) show as faint dotted squares; their list says *waiting in Matches*, and they offer nothing to attach until you accept them. A record that is *evidence for* a fact offers **Detach from Birth** (or the fact's name), with **Undo**; the row then reads *not used yet* again, with *once evidence for: Birth (detached)*. The person's page (click their name, or **Show all records…** in a mark's list) lists the same records in date order.
+
+On a narrow screen, such as a phone, the menu of the Evidence page is at the top instead of the side.
 
 ## Limits you should know about
 

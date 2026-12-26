@@ -8,6 +8,8 @@ Are Meridian's features complete, do they fit together, and do they serve geneal
 
 **Round 2, first part built 2026-12-22**: parents by birth and adoptive parents of one child. **Second part, built 2026-12-22**, brought forward from Round 3 and made larger: the **tree as a 3D tree** (8). **Third part, built 2026-12-22**: the **person page** (5), with portraits; Evidence → People moved into it. **Fourth part, built 2026-12-23**: **conflicts and conclusions** (6), on facts and family ties. **Added on request, 2026-12-24**: the **forest**, a 3D tree for each family of the extended family. **2026-12-25**: Meridian's conclusions read back from GEDCOM, and pictures of people in a GEDZIP offered as portraits. The table below is the state before the rounds.
 
+**Round 2, research log built 2026-12-26** (7): questions with the searches under them, places still to look, one entry for several people, logging from the Archives indexes, searches a conclusion rests on, a list to print, and notes in GEDCOM. This completes Round 2.
+
 ## In short
 
 Meridian is strong at **getting evidence out of documents** and weak at **what a researcher does before and after that**: planning a search, noting that nothing was found, weighing records that disagree, writing the conclusion and showing the result.

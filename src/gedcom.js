@@ -108,8 +108,9 @@ function pushText(L, level, tag, value) {
 /**
  * `families`: the project's, for the marriage and divorce of each couple (MARR and DIV on their FAM; feature review,
  * round 1). Without them a couple's derived events go out as events, so nothing is lost silently.
+ * `research`: Map personId → notes of the research log (researchNotes), when chosen.
  */
-export function exportGedcom(people, { families = [], sources = [], version = "5.5.1", evidence = null, media = null, conclusions = null } = {}) {
+export function exportGedcom(people, { families = [], sources = [], version = "5.5.1", evidence = null, media = null, conclusions = null, research = null } = {}) {
   const v7 = version === "7.0";
   const L = v7 ? ["0 HEAD", "1 GEDC", "2 VERS 7.0", "1 SOUR MERIDIAN"] : ["0 HEAD", "1 SOUR MERIDIAN", "1 GEDC", "2 VERS 5.5.1", "2 FORM LINEAGE-LINKED", "1 CHAR UTF-8"];
   const text = (level, tag, value) => (v7 ? pushText7(L, level, tag, value) : pushText(L, level, tag, value));
@@ -303,6 +304,8 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       if (v7) { const key = `portrait|${p.id}`; objXref.set(key, { id: `O${objXref.size + 1}`, ...photo, title: plainName(p.name) }); L.push(`1 OBJE @${objXref.get(key).id}@`); }
       else { L.push("1 OBJE", `2 FILE ${photo.path}`, `3 FORM ${photo.format}`); text(2, "TITL", plainName(p.name)); }
     }
+
+    for (const note of research?.get(p.id) ?? []) text(1, "NOTE", note);   // the research log, when chosen (researchLog.js)
 
     const sets = parentSets(p);
     for (const set of sets) {
@@ -623,7 +626,7 @@ export function parseGedcom(text) {
         conclude({ person: p, kind: "event", id: e.id }, said);
       } else if (tag === "NOTE" || tag === "SNOTE") {
         const t = String(noteText(n) || "");
-        const m = t.match(/^(.*?)\s*\((\d{3,4})\s*[–-]\s*(\d{3,4})\)\s*\.?\s*(.*)$/s);
+        const m = !/^Research (question|log \d{4}-\d\d-\d\d): /.test(t) && t.match(/^(.*?)\s*\((\d{3,4})\s*[–-]\s*(\d{3,4})\)\s*\.?\s*(.*)$/s);
         if (m) {
           const said = m[4].match(/^(?:([\s\S]*)\. )?Conclusion: ([\s\S]+)$/);   // written at the end of the band's note
           const g = createGroup({ start: +m[2], end: +m[3], label: m[1].trim(), note: (said ? said[1] ?? "" : m[4]).trim() });

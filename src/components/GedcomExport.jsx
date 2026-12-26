@@ -6,6 +6,7 @@ import { gedcomPackage } from "../gedcomZip.js";
 import { withholdLiving } from "../gedcomLiving.js";
 import { livingPeople } from "../models/living.js";
 import { displayName } from "../models/project.js";
+import { researchNotes } from "../conclusions/researchLog.js";
 import { portraitOf } from "../models/portrait.js";
 
 // Export GEDCOM with sources (2026-12-19): the version (5.5.1 or 7.0), the records' images in a zip, and what goes out.
@@ -86,11 +87,12 @@ async function turned(img, rotation) {
  * The dialog. `loadEvidence()` gives the evidence of the export (gedcomEvidence) or null without the evidence layer;
  * `loadImage(page)` a page's image; `loadPortrait({ source, frame })` a portrait cut from its picture; `onDownload(blob, fileName)` saves the file.
  */
-export default function GedcomExport({ people: allPeople, families: allFamilies = [], toJoin = 0, onNotLiving = null, conclusions = null, sources, baseName, loadEvidence, loadImage, loadPortrait = null, onDownload, onDone, onClose }) {
+export default function GedcomExport({ people: allPeople, families: allFamilies = [], toJoin = 0, onNotLiving = null, conclusions = null, project = null, sources, baseName, loadEvidence, loadImage, loadPortrait = null, onDownload, onDone, onClose }) {
   const [allEvidence, setEvidence] = useState(undefined);   // undefined: reading; null: no evidence layer
   const [version, setVersion] = useState("5.5.1");
   const [withImages, setWithImages] = useState(true);
   const [withPortraits, setWithPortraits] = useState(true);
+  const [withLog, setWithLog] = useState(false);   // the research log: only when asked for (2026-12-26)
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -113,12 +115,14 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
   const images = withImages && pages > 0;
   // of the people written out: a living one's only in full (PR #65 review, b)
   const faces = useMemo(() => (loadPortrait ? people.filter((p) => !p.withheld && portraitOf(sources, p)).length : 0), [people, sources, loadPortrait]);
+  const all = useMemo(() => researchNotes(project), [project]), log = useMemo(() => researchNotes(project, mode === "full" ? [] : living.map((p) => p.id)), [project, living, mode]);
+  const logged = withLog && log.written > 0;
   const go = async () => {
     setBusy(true); setError("");
     try {
-      const out = await gedcomPackage({ people, families, sources, version, evidence, conclusions, withImages: images, loadImage, withPortraits: withPortraits && faces > 0, loadPortrait, baseName });
+      const out = await gedcomPackage({ people, families, sources, version, evidence, conclusions, research: logged ? log.notes : null, withImages: images, loadImage, withPortraits: withPortraits && faces > 0, loadPortrait, baseName });
       onDownload(out.bytes ? new Blob([out.bytes], { type: out.mimeType }) : new Blob([out.text], { type: out.mimeType }), out.fileName);
-      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${out.portraits ? `, ${plural(out.portraits, "portrait")}` : ""}${out.missingPortraits ? ` (${plural(out.missingPortraits, "portrait")} could not be read)` : ""}${checkedLine ? `; ${checkedLine}` : ""}${withheld ? `; ${withheld}` : ""}`);
+      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${out.portraits ? `, ${plural(out.portraits, "portrait")}` : ""}${out.missingPortraits ? ` (${plural(out.missingPortraits, "portrait")} could not be read)` : ""}${logged ? `, ${plural(log.written, "entry", "entries")} of the research log` : ""}${checkedLine ? `; ${checkedLine}` : ""}${withheld ? `; ${withheld}` : ""}`);
     } catch (e) { setError(`Export failed: ${e.message}`); setBusy(false); }
   };
 
@@ -137,6 +141,9 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
         {faces > 0 && <label style={{ ...small, display: "block" }}>
           <input type="checkbox" checked={withPortraits} onChange={(e) => setWithPortraits(e.target.checked)} /> Include the portraits ({version === "7.0" ? ".gdz" : ".zip"}; only what is inside the frame, not the whole picture)
         </label>}
+        {all.written > 0 && <label style={{ ...small, display: "block", opacity: log.written ? 1 : 0.6 }}>
+          <input type="checkbox" checked={logged} disabled={!log.written} onChange={(e) => setWithLog(e.target.checked)} /> Include the research log, as notes on each person ({plural(log.written, "entry", "entries")}{log.left ? `; ${log.left} about living people left out` : ""}; not what is still to look)
+        </label>}
         <div data-testid="gedcom-counts" style={{ ...small, color: C.ink, margin: "8px 0" }}>
           {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "record image")}${faces ? ` · ${plural(faces, "portrait")}` : ""}${checkedLine ? ` · ${checkedLine}` : ""}`}
         </div>
@@ -150,7 +157,7 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
               {living.map((p) => <div key={p.id} style={{ ...small, color: C.ink }}>{displayName(p)}{p.birth?.year ? ` (b. ${p.birth.year})` : ""}{" "}
                 {onNotLiving && <button style={{ ...small, background: "none", border: "none", padding: 0, textDecoration: "underline", cursor: "pointer" }} aria-label={`${displayName(p)} is not living`} onClick={() => onNotLiving(p.id)}>not living</button>}</div>)}
             </div>
-            <div style={small}>{mode === "full" ? "Everything about them is written." : "Their marriages are left out too, and the words and images of records they are in. Names typed in other people's notes, labels, sources or citations are not searched: check those yourself."}</div>
+            <div style={small}>{mode === "full" ? "Everything about them is written." : "Their marriages are left out too, and the words and images of records they are in. Names typed in other people's notes, labels, sources, citations or research log are not searched: check those yourself."}</div>
           </fieldset>
         )}
         {toJoin > 0 && <div data-testid="gedcom-to-join" style={small}>{plural(toJoin, "couple has", "couples have")} a marriage or divorce as separate events; those are written as events, not as MARR or DIV. Join them on their page (click a person's name).</div>}
