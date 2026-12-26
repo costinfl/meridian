@@ -45,6 +45,13 @@ describe("the Sources page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Undo" })); await waitFor(() => expect(seen.p.sources).toEqual(first.sources));
     fireEvent.click(await screen.findByRole("button", { name: "Not the same" })); await waitFor(() => expect(screen.queryByTestId("source-pairs")).toBeNull());
   });
+  it("nearly the same title is offered below the certain pairs, under its own words", async () => {
+    const { storage, seen } = setup(), s = (id, title) => createSource({ id, title });
+    render(<Host initial={projectOf("Mine", [s("a1", "Census"), s("a2", "census"), s("b1", "Family letters"), s("b2", "Familly letters")])} storage={storage} seen={seen} />);
+    await screen.findByRole("button", { name: "2 sources may be the same" }); fireEvent.click(screen.getByRole("button", { name: "2 sources have nearly the same title" }));
+    const near = within(screen.getByTestId("source-pairs-near")); fireEvent.click(near.getByRole("radio", { name: /Family letters/ })); fireEvent.click(near.getByRole("button", { name: "Join" }));
+    await waitFor(() => expect(seen.p.sources.map((x) => x.title)).toEqual(["Census", "census", "Family letters"]));
+  });
   it("words that differ are shown and settled by hand; a work of the switch can be added", async () => {
     const { storage, lib, seen } = setup(), w = await lib.sources.create({ title: "Library title" }); await lib.sources.create({ title: "Unused book", kind: "book" });
     render(<Host initial={projectOf("Mine", [createSource({ id: "s", title: "My title", librarySourceId: w.id })])} storage={storage} seen={seen} />);

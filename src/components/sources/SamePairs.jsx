@@ -6,7 +6,7 @@ import { mini, small } from "../person/styles.js";
 import ChooseWords, { chosenWords } from "./ChooseWords.jsx";
 import { plural, sayField } from "./words.js";
 
-const WHY = { title: "They have the same title.", file: "They have the same file.", work: "Both are linked to one work in your evidence library." };
+const WHY = { title: "They have the same title.", file: "They have the same file.", near: "Their titles are nearly the same.", work: "Both are linked to one work in your evidence library." };
 const standing = (r) => [r.source ? "in this project" : r.mine ? "through your records" : "in your evidence library", r.cited && `cited by ${plural(r.cited, "fact")}`, r.records && plural(r.records, "accepted record"), r.files.length && plural(r.files.length, "file")].filter(Boolean).join(", ");
 
 function Pair({ pair, library, busy, onJoin, onApart }) {
@@ -29,13 +29,19 @@ function Pair({ pair, library, busy, onJoin, onApart }) {
   );
 }
 
-/** "2 sources may be the same": each pair side by side. Nothing is joined without a click (I6). */
+/** The pairs, the certain signs first, below them the weaker one. Nothing is joined without a click (I6). */
 export default function SamePairs({ pairs, ...rest }) {
+  const near = pairs.filter((p) => p.why === "near"), sure = pairs.filter((p) => p.why !== "near");
+  return <><Pairs id="source-pairs" pairs={sure} one="2 sources may be the same" many="pairs of sources may be the same" {...rest} />
+    <Pairs id="source-pairs-near" weak pairs={near} one="2 sources have nearly the same title" many="pairs of sources have nearly the same title" {...rest} /></>;
+}
+
+function Pairs({ id, pairs, one, many, weak = false, ...rest }) {
   const [open, setOpen] = useState(false);
   if (!pairs.length) return null;
   return (
-    <div data-testid="source-pairs" style={{ marginBottom: 12 }}>
-      <button style={{ ...btnStyle(false), color: C.rel[1], borderColor: C.rel[1] }} aria-expanded={open} onClick={() => setOpen(!open)}>{pairs.length === 1 ? "2 sources may be the same" : `${pairs.length} pairs of sources may be the same`}</button>
+    <div data-testid={id} style={{ marginBottom: 12 }}>
+      <button style={{ ...btnStyle(false), ...(weak ? {} : { color: C.rel[1], borderColor: C.rel[1] }) }} aria-expanded={open} onClick={() => setOpen(!open)}>{pairs.length === 1 ? one : `${pairs.length} ${many}`}</button>
       {open && <div style={{ marginTop: 8 }}>{pairs.slice(0, 10).map((p) => <Pair key={`${p.a.key}|${p.b.key}`} pair={p} {...rest} />)}{pairs.length > 10 && <div style={small}>{pairs.length - 10} more follow when these are done.</div>}</div>}
     </div>
   );

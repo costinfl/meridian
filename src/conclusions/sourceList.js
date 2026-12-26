@@ -3,7 +3,7 @@
  * A row belongs to the project when it is one of its sources, or when an accepted record or an attached value of the
  * project comes from it. Two rows that may be the same work are offered, never joined here (I6). Pure.
  */
-import { followJoined, searchKey } from "../evidence/index.js";
+import { editDistance, followJoined, searchKey } from "../evidence/index.js";
 import { citedBy, referenceOf } from "../models/sources.js";
 import { currentLinks } from "./personaLinks.js";
 import { evidenceSeedsOf } from "./evidenceSeeds.js";
@@ -67,12 +67,43 @@ const told = (project, a, b) => (project?.notSameSources ?? []).some(([x, y]) =>
 /** Does anything say that these are two works: another date, archive, reference or address? (The kind may be a guess.) */
 const apart = (a, b) => differing(a.words, b.words).some((d) => !["title", "kind", "citation"].includes(d.field) && !(["date", "repository"].includes(d.field) && searchKey(d.mine) === searchKey(d.theirs)));
 
+// a word that tells works apart, however alike the rest: a number, a volume letter, a Roman numeral
+const tells = (w) => /\d/.test(w) || w.length < 2 || /^[ivxlcdm]+$/.test(w);
+// the letters of a word as bits: each changed letter alters two of them at most, so most words need no closer look
+const lettersOf = (w) => { let m = 0; for (let i = 0; i < w.length; i++) m |= 1 << (w.charCodeAt(i) % 31); return m; };
+const bits = (m) => { let n = 0; for (let x = m; x; x &= x - 1) n++; return n; };
+const misspelt = (x, y) => { const max = Math.min(x.length, y.length) < 8 ? 1 : 2; return Math.min(x.length, y.length) > 4 && editDistance(x, y, max) <= max; };
 /**
- * Pairs that may be one work: [{ a, b, why: "title" | "file" | "work" }], at least one of them of this project (or
+ * Rows with nearly the same title (PR #69 review, a): the same words in another order or run together, one word
+ * misspelt, or one word missing. Titles are filed under their words with each one left out, so only titles that share
+ * all the others are compared.
+ */
+function nearTitles(rows, visit) {
+  const files = new Map(), file = (k, x) => { if (!files.has(k)) files.set(k, []); files.get(k).push(x); };
+  for (const row of rows) {
+    const words = searchKey(row.words.title).split(" ").filter(Boolean).sort();
+    if (!words.length || row.words.title === "Untitled source") continue;
+    file(words.join(" "), { row, out: null, n: words.length });
+    file(`=${searchKey(row.words.title).replace(/ /g, "")}`, { row, out: null, n: 2 });
+    words.forEach((w, i) => { if (!tells(w) && words[i - 1] !== w) file(words.filter((_, j) => j !== i).join(" "), { row, out: w, has: lettersOf(w), n: words.length - 1 }); });
+  }
+  for (const list of files.values()) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const x = list[i], y = list[j];
+    if (x.row === y.row) continue;
+    // one word missing says little when only one other is left
+    if (x.out && y.out ? bits(x.has ^ y.has) <= 4 && misspelt(x.out, y.out) : x.out || y.out ? x.n > 1 : true) visit(x.row, y.row);
+  }
+}
+
+/**
+ * Pairs that may be one work: [{ a, b, why: "title" | "file" | "work" | "near" }], the certain signs first; "near" is a
+ * weaker one, nearly the same title, and not of two kinds. At least one of them is of this project (or
  * `all`), each row in at most one pair at a time. `sameFile(a, b)`: known to hold the same file.
  */
 export function likelyPairs(rows, project, { all = false, sameFile = () => false } = {}) {
   const out = [], busy = new Set(), groups = new Map();
+  const open = (a, b) => a !== b && !busy.has(a.key) && !busy.has(b.key) && (all || a.mine || b.mine) && !told(project, a, b);
+  const take = (a, b, why) => { busy.add(a.key); busy.add(b.key); out.push({ ...(b.source && !a.source ? { a: b, b: a } : { a, b }), why }); };
   const put = (k, r) => { if (k) groups.set(k, [...(groups.get(k) ?? []), r]); };
   for (const r of rows) {
     if (r.work) put(`w|${r.work.id}`, r);
@@ -81,11 +112,11 @@ export function likelyPairs(rows, project, { all = false, sameFile = () => false
   }
   for (const [k, list] of [...groups].sort(([a], [b]) => "wbtf".indexOf(a[0]) - "wbtf".indexOf(b[0]))) for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
-    if (a === b || busy.has(a.key) || busy.has(b.key) || !(all || a.mine || b.mine) || told(project, a, b)) continue;
-    if (k[0] === "f" && !sameFile(a, b)) continue;
-    if (k[0] !== "w" && apart(a, b)) continue;
-    busy.add(a.key); busy.add(b.key); out.push({ ...(b.source && !a.source ? { a: b, b: a } : { a, b }), why: k[0] === "t" ? "title" : k[0] === "w" ? "work" : "file" });
+    if (!open(a, b) || (k[0] === "f" && !sameFile(a, b)) || (k[0] !== "w" && apart(a, b))) continue;
+    take(a, b, k[0] === "t" ? "title" : k[0] === "w" ? "work" : "file");
   }
+  const kinds = (a, b) => [a, b].every((r) => r.words.kind && r.words.kind !== "other") && a.words.kind !== b.words.kind;
+  nearTitles(rows, (a, b) => { if (open(a, b) && !apart(a, b) && !kinds(a, b)) take(a, b, "near"); });
   return out;
 }
 

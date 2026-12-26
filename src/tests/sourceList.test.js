@@ -56,6 +56,16 @@ describe("one list of sources", () => {
     expect(pairs({}, after)).toEqual([]);
     expect(likelyPairs(await rowsOf(lib, { ...after, sources: [...after.sources, sourceOfWork(rows.find((r) => r.key === w.id), createSource)] }), after)).toEqual([]);   // also once the work is a source of the project
   });
+  it("nearly the same title is a weaker sign: a typo, a missing word, another order; numbers, volumes and kinds tell apart", () => {
+    const near = (a, b, more = {}, project = {}) => { const p = projectOf([createSource({ id: "a1", title: a }), createSource({ id: "b1", title: b, ...more })], project); return likelyPairs(sourceRows(p), p).map((x) => x.why).join(); };
+    for (const [a, b] of [["Registru botezați Săhăteni", "Regsitru botezati Sahateni"], ["Register of baptisms, Buzău", "Register baptisms Buzău"], ["Family letters", "Letters, family"], ["Land rolls 1864", "Landrolls 1864"], ["Newspapers", "Newspaper"]]) expect([a, near(a, b)]).toEqual([a, "near"]);
+    for (const [a, b] of [["Census 1838", "Census 1839"], ["Census 1838", "Census"], ["Register volume II", "Register volume III"], ["Register A", "Register B"], ["Register", "Parish register"], ["Baptisms, Buzău", "Marriages, Buzău"], ["Ion", "Ioan"]]) expect([a, near(a, b)]).toEqual([a, ""]);
+    expect(near("Family letters", "Familly letters", { date: "1880" })).toBe("near");
+    expect(projectOf([]) && near("Family letters", "Familly letters", {}, { notSameSources: [["b1", "a1"]] })).toBe("");
+    const p = projectOf([createSource({ id: "a1", title: "Census rolls", kind: "census" }), createSource({ id: "b1", title: "Census roll", kind: "book" })]); expect(likelyPairs(sourceRows(p), p)).toEqual([]);
+    // the certain pair first: a row is asked about once at a time
+    const q = projectOf([createSource({ id: "a1", title: "Familly letters" }), createSource({ id: "b1", title: "Family letters" }), createSource({ id: "c1", title: "family letters" })]); expect(likelyPairs(sourceRows(q), q).map((x) => [x.a.key, x.b.key, x.why])).toEqual([["c1", "b1", "title"]]);
+  });
   it("what cites a source, a marriage once; every kind of reference moves to another source", () => {
     const p = projectOf([createSource({ id: "s1" }), createSource({ id: "s2" })], {
       people: [{ id: "a", name: "A", birth: { year: 1850, sourceId: "s1" }, portrait: { sourceId: "s1", x: 0.5, y: 0.5, r: 0.5 }, media: [{ id: "m", year: 1860, sourceId: "s1" }], events: [{ ...createEvent({ year: 1870, label: "Moves" }), citations: [{ sourceId: "s2", page: "1" }, { sourceId: "s1", page: "2" }] }] }, { id: "b", name: "B" }],
