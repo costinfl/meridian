@@ -10,7 +10,7 @@ import { resolvedFromLinks, statesFromList } from "../gazetteer/contextLinks.js"
 import { statesOfPlace, statesDuring } from "../context/historicalStates.js";
 import PlacesSection, { SourceNote } from "../components/evidence/PlacesSection.jsx";
 import { createProject } from "../models/project.js";
-import { fakeHotar } from "./hotarFixture.js";
+import { fakeHotar, CLUJ as CLUJ_DATA } from "./hotarFixture.js";
 
 afterEach(cleanup);
 const CLUJ = "siruta:54984", SALCIILE = "siruta:135155";
@@ -154,6 +154,68 @@ describe("Places: Fill history and look-up", () => {
     expect(screen.queryByTestId("hotar-history")).toBeNull();
     await waitFor(() => expect(screen.getByTestId("place-detail").textContent).toMatch(/HistoGIS · CC BY 4\.0/));
     expect((await library.places.listPlaces()).some((p) => p.hotarId === "h:varmegye-kolozs")).toBe(true);
+  });
+
+  it("what a source gives only as possible is shown with its credit and never added", async () => {
+    const raion = (id, name) => ({ id, level: "district", type: "raion", names: [{ name, lang: "ro" }] });
+    const wiki = { sources: { rowiki1950: { title: "Wikipedia în limba română", credit: "autorii Wikipediei", licence: "CC BY-SA 4.0" } }, entities: [raion("h:raion-a", "Unu"), raion("h:raion-b", "Doi"), raion("h:raion-c", "Trei")], claims: [
+      { child: [CLUJ], parent: "h:raion-a", from: "1950", to: "1952", src: ["rowiki1950"] },
+      { child: [CLUJ], parent: "h:raion-b", from: "1952", to: "1952..1968", src: ["rowiki1950"] },
+      { child: [CLUJ], parent: "h:raion-c", from: "1969", to: "1970..1975", src: ["rowiki1950"] },
+    ] };
+    const { library, cluj } = await clujFromWikidata(), hotar = fakeHotar({ "cluj.json": CLUJ_DATA, "rowiki/1950.json": wiki }), reader = await hotar.load();
+    expect(reader.possible(CLUJ).map((p) => [p.id, p.from, p.to])).toEqual([["h:raion-b", "1952", "1968"], ["h:raion-c", "1970", "1975"]]);
+    expect(reader.history(CLUJ).filter((r) => r.options.some((o) => o.id.startsWith("h:raion"))).map((r) => [r.options[0].id, r.from, r.to])).toEqual([["h:raion-a", "1950", "1951"], ["h:raion-c", "1969", "1969"]]);
+    // today's county is proposed to begin after the possible years, not in the middle of them
+    expect((await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ })).existing.find((x) => x.child === CLUJ).start).toBe("1976");
+    show(library, hotar);
+    fireEvent.click(within(await open()).getByRole("button", { name: "Fill history from Hotar…" }));
+    const text = (await screen.findByTestId("hotar-possible")).textContent;
+    expect(text).toMatch(/within 1952 – 1968raionul DoiWikipedia în limba română \(autorii Wikipediei\) · CC BY-SA 4\.0/);
+    fireEvent.click(screen.getByRole("button", { name: /^Add \d+ parents/ }));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^From Hotar: /));
+    const places = await library.places.listPlaces(), id = (h) => places.find((p) => p.hotarId === h)?.id;
+    expect(id("h:raion-b")).toBeUndefined();
+    expect((await library.places.parentEdgesOf(cluj.id)).find((e) => e.parentId === id("h:raion-a")).source).toMatchObject({ title: "Hotar: Wikipedia în limba română (autorii Wikipediei)", licence: "CC BY-SA 4.0" });
+  });
+
+  const wikiFile = () => {
+    const unit = (id, level, type, name) => ({ id, level, type, names: [{ name, lang: "ro" }] }), src = ["rowiki1950"];
+    return { sources: { rowiki1950: { title: "Wikipedia", licence: "CC BY-SA 4.0" } }, entities: [unit("h:raion-b", "district", "raion", "Doi"), unit("h:raion-d", "district", "raion", "Patru"), unit("h:regiune-x", "region", "regiune", "X"), unit("h:regiune-y", "region", "regiune", "Y")], claims: [
+      { child: [CLUJ], parent: "h:raion-b", from: "1952", to: "1952..1968", src }, { child: [CLUJ], parent: "h:raion-d", from: "1956-02-21", to: "1956-02-22", src },
+      { child: "h:raion-b", parent: "h:regiune-x", from: "1950", to: "1960", src }, { child: "h:raion-b", parent: "h:regiune-y", from: "1960", to: "1968", src }] };
+  };
+
+  it("a possible period is added with the years chosen, around what is sure, with the units above it", async () => {
+    const { library, cluj } = await clujFromWikidata(), hotar = fakeHotar({ "cluj.json": CLUJ_DATA, "rowiki/1950.json": wikiFile() }), reader = await hotar.load();
+    const plan = await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ }), key = plan.possible[0].key;
+    const tryYears = (from, to) => resolveHotarPlan(plan, {}, {}, { [key]: { from, to } }).picked[key];
+    expect(tryYears("1952", "").error).toMatch(/first and the last/);
+    expect(tryYears("1940", "1955").error).toMatch(/Hotar gives 1952 – 1968/);
+    expect(tryYears("1960", "1955").error).toMatch(/earlier one first/);
+    expect(tryYears("abc", "1955").error).toMatch(/Use years/);
+    expect(tryYears("1956-02-21", "1956-02-21")).toMatchObject({ parts: [], by: ["raionul Patru"] });
+    show(library, hotar);
+    fireEvent.click(within(await open()).getByRole("button", { name: "Fill history from Hotar…" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Add raionul Doi/ }));
+    const add = () => screen.getByRole("button", { name: /^Add \d+ parents/ });
+    expect(screen.getByLabelText("raionul Doi: first year").value).toBe("1952");      // the source is sure of the beginning only
+    expect(add().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("raionul Doi: last year"), { target: { value: "1958" } });
+    expect(screen.getByTestId("hotar-possible-row").textContent).toMatch(/Will be added: 1952 – 1956-02-20, 1956-02-22 – 1958\. The rest is taken by raionul Patru\./);
+    fireEvent.click(add());
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^From Hotar: /));
+    expect(screen.getByTestId("places-status").textContent).not.toMatch(/Not added/);
+    const places = await library.places.listPlaces(), id = (h) => places.find((p) => p.hotarId === h)?.id;
+    const mine = (await library.places.parentEdgesOf(cluj.id)).filter((e) => e.parentId === id("h:raion-b"));
+    expect(mine.map((e) => [e.validFrom, e.validTo]).sort()).toEqual([["1952", "1956-02-20"], ["1956-02-22", "1958"]]);
+    expect(mine[0].source).toMatchObject({ title: "Hotar: Wikipedia; the years were chosen by the researcher, the source allows 1952 – 1968", licence: "CC BY-SA 4.0" });
+    // the region of those years only
+    expect((await library.places.parentEdgesOf(id("h:raion-b"))).map((e) => [e.parentId === id("h:regiune-x"), e.validFrom, e.validTo])).toEqual([[true, "1950", "1959"]]);
+    // later, the same place again: what was added is not overlapped
+    const again = await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ }), r = resolveHotarPlan(again, {}, {}, { [again.possible[0].key]: { from: "1952", to: "1962" } });
+    expect(r.picked[again.possible[0].key].parts.map((x) => [x.from, x.to])).toEqual([["1959", "1962"]]);
+    expect(r.add.filter((x) => x.row.child === "h:raion-b").map((x) => [x.option.id, x.row.from, x.row.to])).toEqual([["h:regiune-y", "1960", "1967"]]);
   });
 
   it("offline, it says so and changes nothing", async () => {
