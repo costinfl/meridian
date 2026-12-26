@@ -434,7 +434,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - **Built:** `conclusions/sourceList.js`, `sourceWords.js`, `joinSources.js`; `sourceStore.join` and `unjoin`; `components/SourcesPage.jsx` with `components/sources/`; `hooks/useSourceWords.js`. `SourcesPanel.jsx` is gone.
 - **Changed:** the fact editor's source lists, *Change…* in Documents, GEDCOM (one record for one work, archive references out and back in), the report's source notes, and a library source without a document found in Search opens the Sources page.
 - **Size** (made-up: 1,000 works, 6,000 records, test container): the page opens in about 0.3 s; making the list takes about 20 ms, a search about 4 ms.
-- **Tests:** 1265 (new: `sourceList`, 12; `sourcesPage`, 7). Changed: `smallRepairs` (the panel's two tests use the page), `linkLegacySource` (a linked source also gets `workAt`), `treePage` (waits for the drawing; it failed once under load).
+- **Tests:** 1265 (new: `sourceList`, 12; `sourcesPage`, 7). Changed: `smallRepairs` (the panel's two tests use the page), `linkLegacySource` (a linked source also gets `workAt`), `treePage` (waits for the drawing; it failed once under load). The test setup now lets `findBy…` and `waitFor` wait 4 s instead of 1: a step of `legacyPanel` took longer than that in CI, and does so on master too when the machine is busy.
 - **Browser check, desktop and phone:** edit, join, undo and join again, open a person and come back, read a file in Documents, change a document's source, cite a work of the records, and see a correction in a second project. No page errors, nothing wider than the screen.
 
 ### Printable report: what was built (feature review, Round 3, item 9)
