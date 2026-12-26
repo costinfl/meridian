@@ -103,6 +103,14 @@ describe("the research log: rules", () => {
     expect([none.current.searchIds, none.earlier[0].searchIds]).toEqual([undefined, ["1"]]);
     expect(L.conclusionsOn(p, "1")).toHaveLength(1);
   });
+  it("an earlier entry for the same place, person and years is found, however the place is written (PR #66 review, b)", () => {
+    const p = full(), like = (x) => L.earlierLike(p, { where: "baptisms - Sahateni", personIds: ["i", "a"], ...x }).map((s) => s.id);
+    expect([like({}), like({ yearFrom: "1855", yearTo: "1870" }), like({ yearFrom: "1856" }), like({ yearTo: "1844" })]).toEqual([["1"], ["1"], [], []]);
+    expect([like({ personIds: ["a"] }), like({ personIds: [] }), like({ where: "" }), like({ id: "1" }), like({ yearFrom: "18x" })]).toEqual([[], [], [], [], ["1"]]);
+    let q = search(family(), { id: "a", sourceId: "s1", where: "Săhăteni register" });
+    q = search(q, { id: "b", sourceId: "s1", where: "The register", result: "found" });
+    expect(L.earlierLike(q, { where: "x", sourceId: "s1", personIds: ["i"] }).map((s) => s.id)).toEqual(["b", "a"]);
+  });
   it("the list to print: by place, words shown as text, nothing done or answered in it", () => {
     let p = full();
     p = search(p, { where: "tax rolls 1838", personIds: ["m"], lookedFor: "<script>alert(1)</script>", note: "\"a\" & b" });
@@ -167,6 +175,16 @@ describe("the research log on the pages", () => {
     click("Delete the question Who were Ion's parents?");
     expect(screen.getByTestId("research-search")).toBeInTheDocument();
     click("Undo"); expect(box.project.research.searches[0].questionId).toBe(box.project.research.questions[0].id);
+  });
+  it("a new entry points out an earlier one and can still be saved; changing an entry does not", () => {
+    const box = hold(full(), (p, onChange) => <ResearchPart project={p} personId="i" onChange={onChange} />);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add a search…" }).pop());
+    expect(screen.queryByTestId("earlier-searches")).toBeNull();
+    type("Where", "baptisms, sahateni"); type("First year", "1850");
+    expect(screen.getByTestId("earlier-searches")).toHaveTextContent("Already in the log for this place and these years:Nothing found · 2026-12-20Baptisms, Săhăteni, 1845–1855");
+    type("First year", "1860"); expect(screen.queryByTestId("earlier-searches")).toBeNull();
+    type("First year", "1850"); click("Save"); expect(box.project.research.searches).toHaveLength(4);
+    fireEvent.click(screen.getAllByRole("button", { name: /^Change (?!the question)/ })[0]); expect(screen.queryByTestId("earlier-searches")).toBeNull();
   });
   it("Evidence → Research log: by place, the filters, the list saved and printed", async () => {
     const saved = [], print = vi.fn();

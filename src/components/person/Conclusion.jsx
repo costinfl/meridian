@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { conclusionOf, writeConclusion, removeConclusion, restoreConclusion } from "../../conclusions/proofNotes.js";
 import { countWords, researchOf, searchesFor } from "../../conclusions/researchLog.js";
-import { SearchLine } from "../research/ResearchList.jsx";
+import SearchLine from "../research/SearchLine.jsx";
 import { small, mini, quiet } from "./styles.js";
 
 const day = (iso) => String(iso ?? "").slice(0, 10);

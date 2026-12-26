@@ -1,8 +1,9 @@
 import React, { useId, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { displayName } from "../../models/project.js";
-import { RESULTS, RESULT_WORDS, researchOf, today } from "../../conclusions/researchLog.js";
+import { RESULTS, RESULT_WORDS, earlierLike, researchOf, today } from "../../conclusions/researchLog.js";
 import PeoplePicker from "../PeoplePicker.jsx";
+import SearchLine from "./SearchLine.jsx";
 import { small, mini, input } from "../person/styles.js";
 
 const box = { border: `1px solid ${C.rule}`, borderRadius: 3, background: C.paper, padding: "10px 12px", margin: "6px 0 10px" };
@@ -67,6 +68,7 @@ export default function SearchForm({ project, search = null, preset = {}, onSave
   // a source's own title links the entry to it; any other words are a place of their own
   const where = (e) => { const said = e.target.value, s = sources.find((x) => x.title?.trim() && x.title.trim() === said.trim()); setF({ ...f, where: said, sourceId: s?.id ?? null }); };
   const places = [...new Set([...sources.map((s) => s.title?.trim()), ...searches.map((s) => s.where)].filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const earlier = search ? [] : earlierLike(project, f);   // a new entry only: pointed out, never refused
   const asked = questions.filter((q) => q.status === "open" || q.id === f.questionId);
   return (
     <Frame title={search ? "Change the entry" : "New entry in the research log"} error={error} onCancel={onCancel} saveWords={f.result === "todo" ? "Save" : "Save to the log"} onSubmit={() => tried(() => onSave(f), setError)}>
@@ -80,6 +82,12 @@ export default function SearchForm({ project, search = null, preset = {}, onSave
         <input aria-label="Last year" inputMode="numeric" placeholder="to" value={f.yearTo} onChange={set("yearTo")} style={{ ...input, width: 56 }} />
       </div>
       <People project={project} value={f.personIds} onChange={(p) => setF({ ...f, personIds: p })} />
+      <div role="status">{earlier.length > 0 && (
+        <div data-testid="earlier-searches" style={{ borderLeft: `2px solid ${C.rel[1]}`, padding: "1px 0 1px 9px", margin: "0 0 9px" }}>
+          <div style={{ ...small, color: C.ink, fontWeight: 600 }}>Already in the log for this place{f.yearFrom || f.yearTo ? " and these years" : ""}:</div>
+          {earlier.slice(0, 3).map((s) => <div key={s.id} style={{ padding: "3px 0" }}><SearchLine project={project} search={s} /></div>)}
+          {earlier.length > 3 && <div style={small}>and {earlier.length - 3} more</div>}
+        </div>)}</div>
       {asked.length > 0 && <label style={label}>Under the question
         <select value={f.questionId ?? ""} onChange={(e) => setF({ ...f, questionId: e.target.value || null })} style={wide}>
           <option value="">none</option>{asked.map((q) => <option key={q.id} value={q.id}>{q.text}</option>)}

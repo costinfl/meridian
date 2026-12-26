@@ -9,6 +9,7 @@
  * Undo brings it back. All pure; each write is a USER ACTION, and nothing here decides a result or an answer (I6).
  */
 import { coupleRef } from "../models/coupleFacts.js";
+import { plain } from "../models/peopleSearch.js";
 
 export const RESULTS = ["todo", "found", "nothing", "unclear"];
 export const RESULT_WORDS = { todo: "Still to look", found: "Found", nothing: "Nothing found", unclear: "Unclear" };
@@ -121,6 +122,22 @@ export function toLookByPlace(searches) {
 export function yearsOf({ yearFrom: a, yearTo: b }, dash = "–") {
   if (a != null && b != null) return a === b ? String(a) : `${a}${dash}${b}`;
   return a != null ? `from ${a}` : b != null ? `up to ${b}` : "";
+}
+
+/**
+ * Entries already in the log for the same place, somebody of the same people, and years that overlap (PR #66 review,
+ * b), the newest first; places still to look last. Years not given reach as far as there are any. Only pointed out.
+ */
+export function earlierLike(project, { id = null, where, sourceId = null, personIds = [], yearFrom, yearTo }) {
+  const key = (s) => plain(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim(), place = key(where), who = new Set(personIds);
+  if (!place || !who.size) return [];
+  const span = (a, b) => [a, b].map((v, i) => { const s = words(v); return s && Number.isInteger(Number(s)) ? Number(s) : i ? Infinity : -Infinity; });
+  const [from, to] = span(yearFrom, yearTo);
+  const like = researchOf(project).searches.filter((s) => {
+    const [a, b] = span(s.yearFrom, s.yearTo);
+    return s.id !== id && (key(s.where) === place || (sourceId && s.sourceId === sourceId)) && s.personIds.some((p) => who.has(p)) && a <= to && from <= b;
+  });
+  return inOrder(like).sort((a, b) => isDone(b) - isDone(a));
 }
 
 /** The people a conclusion is about: of a fact, a couple's fact, a parent and child, a couple. */
