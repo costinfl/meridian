@@ -171,7 +171,7 @@ function ToLink({ library, groups, snap, project, onProjectChange, version, act,
       <div style={{ ...small, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 6 }}>
         <label><input type="checkbox" checked={onlyUnlinked} onChange={(e) => setOnlyUnlinked(e.target.checked)} /> only not yet linked</label>
         <label><input type="checkbox" checked={showSkipped} onChange={(e) => setShowSkipped(e.target.checked)} /> show “not a place”</label>
-        <label>Source <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={input}><option value="">all</option>{(snap?.sources ?? []).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
+        <label>Source <select aria-label="Source" value={source} onChange={(e) => setSource(e.target.value)} style={input}><option value="">all</option>{(snap?.sources ?? []).filter((s) => !s.joinedIntoId).map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
         <label>From <select aria-label="From" value={kind} onChange={(e) => setKind(e.target.value)} style={input}><option value="">records and tree</option><option value="record">records</option><option value="tree">tree</option></select></label>
       </div>
       {!list.length && <div style={small}>{groups.length ? "Every place text is linked (or set aside)." : "No place texts yet: places come from records (event places, residences) and from your tree."}</div>}

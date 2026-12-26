@@ -11,6 +11,7 @@ import { citationsOf, displayName } from "./models/project.js";
 import { factsInOrder } from "./models/personFacts.js";
 import { formatFactDate } from "./models/factDate.js";
 import { COUPLE_FACTS, coupleFactId, coupleFactOf } from "./models/families.js";
+import { referenceOf } from "./models/sources.js";
 import { portraitOf } from "./models/portrait.js";
 import { kinshipLabel, parentLinks } from "./graph/kinship.js";
 import { factRefOf } from "./conclusions/attachedEvidence.js";
@@ -86,7 +87,14 @@ export function buildReport(project, evidence, { rootId, scope = "person", gener
 
   // the source notes: one number for one citation, in the order they are met
   const notes = [], numbers = new Map(), images = new Map();
-  const projectSources = new Map((project.sources ?? []).map((s) => [s.id, s])), librarySources = new Map((proof?.sources ?? []).map((s) => [s.id, s]));
+  const projectSources = new Map((project.sources ?? []).map((s) => [s.id, { ...s, reference: referenceOf(s.callNumber) }])), librarySources = new Map((proof?.sources ?? []).map((s) => [s.id, s]));
+  // a source of the project and the work it is linked to read the same, so the work is named one way (one list of sources, 2026-12-26)
+  for (const [id, s] of projectSources) {
+    const work = s.librarySourceId ? librarySources.get(s.librarySourceId) : null;
+    if (!work || work.own) continue;
+    const both = { ...s, own: true, ...Object.fromEntries(["title", "repository", "reference", "citation"].map((k) => [k, s[k] || work[k] || ""])) };
+    projectSources.set(id, both); librarySources.set(s.librarySourceId, both);
+  }
   const imageOf = new Map((proof?.images ?? []).map((i) => [i.key, i]));
   const note = (source, c) => {
     const details = [source.date, source.repository, source.reference, c.page, source.citation, source.url].map(words).filter(Boolean), said = words(c.text);

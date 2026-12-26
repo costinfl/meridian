@@ -66,6 +66,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
   const openSource = async (sourceId) => {
     const copies = library ? await library.copies.listBySource(sourceId).catch(() => []) : [];
     const copy = copies.sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1))[0];
+    if (!copy && onOpenNote) { onOpenNote({ kind: "source", sourceId }); return; }   // no document: the Sources page says what it is
     if (copy && isIndexCopy(copy)) { setArchivesAt({ personId: null, copyId: copy.id, nonce: Date.now() }); setSection("archives"); return; }
     if (copy) setOpenAt({ copyId: copy.id, pageId: null, regionId: null, tab: "reading", nonce: Date.now() });
     setSection("documents");
