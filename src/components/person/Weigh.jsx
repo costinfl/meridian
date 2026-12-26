@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { C } from "../../theme.js";
-import { markRecord, undoMark } from "../../conclusions/conflicts.js";
+import { claimText, markRecord, undoMark } from "../../conclusions/conflicts.js";
 import { small, mini, quiet } from "./styles.js";
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -14,8 +14,6 @@ export function weighLine(rows) {
 const STAND = { supports: "Supports", contradicts: "Contradicts" };
 const standing = (r) => (r.state === "open" ? (r.changed ? "Changed since you decided" : "Not decided") : r.state === "settled" && r.decision === "none" ? "Not a conflict" : STAND[r.stance] ?? "Agrees");
 const said = { supports: "Marked as supporting.", contradicts: "Marked as contradicting.", none: "Marked as not a conflict." };
-/** A claim in words: "12 March 1851", "aged 27, so born 1849–1850". */
-export const claimText = (c) => (c.kind === "age" ? `aged ${c.text}, so born ${c.born}` : c.text || "not written");
 
 /**
  * A fact and what each record says about it, side by side (feature review, round 2, 2026-12-23).

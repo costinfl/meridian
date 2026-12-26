@@ -2,7 +2,8 @@
    HTML page of its own: no scripts, nothing loaded from elsewhere, so it opens on a phone without internet. Pure. */
 import { researchOf, toLookByPlace, yearsOf } from "./researchLog.js";
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+/** Typed words as text in HTML. */
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** `personId`: only theirs. `nameOf(id)`: a person's name. Returns { html, questions, places }. */
 export function researchSheet(project, { day, nameOf, personId = null }) {

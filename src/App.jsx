@@ -46,6 +46,7 @@ import { kinshipLabel } from "./graph/kinship.js";
 // Evidence UI is code-split: nothing is downloaded unless the flag is on and the panel is opened.
 const EvidencePage = lazy(() => import("./components/evidence/EvidencePage.jsx"));
 const PersonPage = lazy(() => import("./components/PersonPage.jsx"));   // with its parts, when somebody's page is opened
+const ReportWindow = lazy(() => import("./components/ReportWindow.jsx"));
 const TreePage = lazy(() => import("./components/TreePage.jsx"));   // with the 3D library, only when opened
 const PERSON_HASH = "#person=";
 const personOfHash = () => { const h = typeof window === "undefined" ? "" : window.location.hash; if (!h.startsWith(PERSON_HASH)) return null; try { return decodeURIComponent(h.slice(PERSON_HASH.length)) || null; } catch { return null; } };
@@ -941,6 +942,9 @@ export default function App() {
 
   // GEDCOM: a dialog for the version and the page images; with the evidence layer, facts and linked records cite
   // their records (confirmed values and accepted links only)
+  // the printable report (2026-12-26): about whom, or null while it is closed
+  const [reportOn, setReportOn] = useState(null);
+  const loadConflicts = async () => { const [{ readWeighing }, { openConflicts }] = await Promise.all([import("./hooks/useConflicts.js"), import("./conclusions/conflicts.js")]); const w = await readWeighing(await evidenceLibrary(), project); return openConflicts(w.idx, project, { ancestors: w.ancestors }); };
   const doExportGedcom = () => { setExportMenuOpen(false); setGedcomOpen(true); };
   const evidenceLibrary = async () => (await import("./evidence/index.js")).createEvidenceLibrary(storage);
   const loadGedcomEvidence = evidenceOn && storage?.dbTransact
@@ -1166,6 +1170,10 @@ export default function App() {
                   <span style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>GEDCOM (.ged)</span>
                   <span style={{ font: "400 10.5px Archivo, sans-serif", color: C.inkSoft }}>5.5.1 or 7.0 — verified facts, with their sources</span>
                 </button>
+                <button disabled={!focus} onClick={() => { setExportMenuOpen(false); setReportOn(page === "person" && people.some((p) => p.id === pagePersonId) ? pagePersonId : focusId); }} style={{ ...btnStyle(false), border: "none", textAlign: "left", display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1, padding: "6px 8px" }}>
+                  <span style={{ font: "600 12px Archivo, sans-serif", color: C.ink }}>Printable report</span>
+                  <span style={{ font: "400 10.5px Archivo, sans-serif", color: C.inkSoft }}>A person or a family line, to read on paper</span>
+                </button>
               </div>
             </>
           )}
@@ -1224,7 +1232,7 @@ export default function App() {
           <PersonPage key={`${project.id}:${pagePersonId}`} project={project} personId={pagePersonId} storage={storage} library={pageLibrary} focus={pageFocus} research={research}
             onChange={(fn) => updateProject((prev) => fn(prev))} onOpenPerson={(id) => openPersonPage(id)} onDelete={removePerson}
             onClose={leavePersonPage} backTo={cameFrom.check ? "Check the tree" : { tree: "the tree", evidence: evidenceOn ? "Evidence" : "the timeline" }[cameFrom.page] ?? "the timeline"}
-            focusId={focusId} onFocus={focusOnTimeline}
+            focusId={focusId} onFocus={focusOnTimeline} onReport={setReportOn}
             onShowTree={(id) => { memoryOfTree().current.find = id; goTo("tree"); }}
             records={!evidenceOn ? undefined : !pageRecords.ready && !pageRecords[pagePersonId] ? null : pageRecords[pagePersonId] ?? { list: [], waitingList: [], undated: 0 }}
             onEditFact={(f) => editFactOf(pagePersonId, f)} onNewFact={() => newFactOf(pagePersonId)}
@@ -1465,6 +1473,12 @@ export default function App() {
         <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0} conclusions={project ? currentConclusions(project) : null} project={project}
           onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage} loadPortrait={loadGedcomPortrait}
           onDownload={downloadBlob} onDone={(msg) => { setGedcomOpen(false); flash(msg); }} onClose={() => setGedcomOpen(false)} />
+      )}
+      {reportOn && project && (
+        <Suspense fallback={null}>
+          <ReportWindow key={reportOn} project={project} personId={reportOn} loadEvidence={loadGedcomEvidence} loadConflicts={loadGedcomEvidence ? loadConflicts : null} loadImage={loadGedcomImage} loadPortrait={loadGedcomPortrait}
+            onDownload={downloadBlob} onClose={() => setReportOn(null)} />
+        </Suspense>
       )}
       {itemModal && (
         <ItemModal

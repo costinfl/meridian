@@ -228,6 +228,9 @@ function sameName(written, parent) {
   return inside(a, b) || inside(wordsOf(String(parent ?? "").replace(/\(.*\)/, "")), a);
 }
 
+/** A claim in words: "12 March 1851", "aged 27, so born 1849–1850". */
+export const claimText = (c) => (c.kind === "age" ? `aged ${c.text}, so born ${c.born}` : c.text || "not written");
+
 /** A child's tie to a parent, as conclusions and checks name it. */
 export const parentRef = (childId, parentId) => ({ kind: "parent", id: `${childId}>${parentId}` });
 

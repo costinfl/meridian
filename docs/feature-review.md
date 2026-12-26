@@ -10,6 +10,8 @@ Are Meridian's features complete, do they fit together, and do they serve geneal
 
 **Round 2, research log built 2026-12-26** (7): questions with the searches under them, places still to look, one entry for several people, logging from the Archives indexes, searches a conclusion rests on, a list to print, and notes in GEDCOM. This completes Round 2.
 
+**Round 3, printable report built 2026-12-26** (9): one person or a family line, with facts, conclusions, numbered source notes and, if wanted, portraits, record images, the research log and a family chart. With the tree built earlier, the three rounds are complete.
+
 ## In short
 
 Meridian is strong at **getting evidence out of documents** and weak at **what a researcher does before and after that**: planning a search, noting that nothing was found, weighing records that disagree, writing the conclusion and showing the result.
