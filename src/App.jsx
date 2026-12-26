@@ -28,16 +28,15 @@ import { Modal } from "./components/Modal.jsx";
 import { ItemModal } from "./components/ItemModal.jsx";
 import GedcomExport, { exportRecordImage } from "./components/GedcomExport.jsx";
 import { ProjectManager } from "./components/ProjectManager.jsx";
-import { SourcesPanel } from "./components/SourcesPanel.jsx";
 import { isEvidenceEnabled } from "./evidenceFlag.js";
 import { requestPersistence } from "./storage/persistence.js";
 import { treeCheck, setTreeChecked } from "./models/treeCheck.js";
-import { citedBy, removeSource } from "./models/sources.js";
-import { livingPortraits, portraitsFrom, withoutLivingPortraits } from "./models/portrait.js";
+import { livingPortraits, withoutLivingPortraits } from "./models/portrait.js";
 import ShareBundle from "./components/ShareBundle.jsx";
 import ImportPortraits from "./components/ImportPortraits.jsx";
 import { exportPortrait } from "./hooks/usePortraits.js";
 import { portraitOffers } from "./gedcomPortraits.js";
+import { useSourceWords, useWorksToCite } from "./hooks/useSourceWords.js";
 import { useBackup } from "./hooks/useBackup.js";
 import TreeCheck from "./components/TreeCheck.jsx";
 import PeoplePicker from "./components/PeoplePicker.jsx";
@@ -45,12 +44,13 @@ import { kinshipLabel } from "./graph/kinship.js";
 
 // Evidence UI is code-split: nothing is downloaded unless the flag is on and the panel is opened.
 const EvidencePage = lazy(() => import("./components/evidence/EvidencePage.jsx"));
+const SourcesPage = lazy(() => import("./components/SourcesPage.jsx"));   // the one list of sources
 const PersonPage = lazy(() => import("./components/PersonPage.jsx"));   // with its parts, when somebody's page is opened
 const ReportWindow = lazy(() => import("./components/ReportWindow.jsx"));
 const TreePage = lazy(() => import("./components/TreePage.jsx"));   // with the 3D library, only when opened
 const PERSON_HASH = "#person=";
 const personOfHash = () => { const h = typeof window === "undefined" ? "" : window.location.hash; if (!h.startsWith(PERSON_HASH)) return null; try { return decodeURIComponent(h.slice(PERSON_HASH.length)) || null; } catch { return null; } };
-const pageOfHash = () => (typeof window === "undefined" ? "timeline" : personOfHash() ? "person" : { "#evidence": "evidence", "#tree": "tree" }[window.location.hash] ?? "timeline");
+const pageOfHash = () => (typeof window === "undefined" ? "timeline" : personOfHash() ? "person" : { "#evidence": "evidence", "#tree": "tree", "#sources": "sources" }[window.location.hash] ?? "timeline");
 // where the person page was opened from: kept with the page's entry in the browser's history, so a reload knows it too
 const cameFromOf = () => (typeof window === "undefined" ? null : window.history.state?.cameFrom) ?? { page: "timeline" };
 
@@ -460,8 +460,8 @@ export default function App() {
   const recheckFor = useRef(null);    // the deletion whose recheck may still be applied (not after its Undo)
   const takeAfter = useRef(false);    // the next project rendered is the one the deletion (or its recheck) made
   const [projectManagerOpen, setProjectManagerOpen] = useState(false);
-  const [sourcesOpen, setSourcesOpen] = useState(false);
-  // the Evidence, Tree and person pages are pages beside the timeline, mirrored in the URL hash (#evidence, #tree, #person=…) so reload and Back work
+  const sourcesMemory = useRef({});                   // the Sources page as it was left: { project, key, filters }
+  // the Evidence, Tree, Sources and person pages are pages beside the timeline, mirrored in the URL hash (#evidence, #tree, #sources, #person=…) so reload and Back work
   const [page, setPage] = useState(pageOfHash);
   const [pagePersonId, setPagePersonId] = useState(personOfHash);
   const [pageFocus, setPageFocus] = useState(null);   // "records": open the person page on its Records
@@ -482,11 +482,13 @@ export default function App() {
   const openPersonPage = (id, { focus = null, check = false } = {}) => {
     const from = page === "person" ? cameFrom : { page, ...(check ? { check } : {}) };
     if (page !== "person" || pagePersonId !== id) window.history.pushState({ cameFrom: from }, "", `${window.location.pathname}${window.location.search}${PERSON_HASH}${encodeURIComponent(id)}`);
-    setCameFrom(from); setPagePersonId(id); setPageFocus(focus); setPage("person"); setSourcesOpen(false);
+    setCameFrom(from); setPagePersonId(id); setPageFocus(focus); setPage("person");
   };
   const leavePersonPage = () => { const { page: to, check } = cameFrom; goTo(to === "evidence" && !evidenceOn ? "timeline" : to); if (check) setTreeOpen(true); };
   const evidenceOn = isEvidenceEnabled(project);
   const onTimeline = page === "timeline" || (page === "evidence" && !evidenceOn);
+  useSourceWords({ project, storage, enabled: evidenceOn, onChange: updateProject });
+  const worksToCite = useWorksToCite({ project, storage, enabled: evidenceOn && !!itemModal && itemModal.mode !== "view" });
   const latestProject = useRef(project);
   latestProject.current = project;
   useEffect(() => { if (evidenceOn) requestPersistence(); }, [evidenceOn]);
@@ -736,8 +738,8 @@ export default function App() {
   /* a note found by meaning in Search (semantic search, 2026-12-18): back to the timeline, with its item open */
   const openNote = (open) => {
     if (!open) return;
+    if (open.kind === "source") { sourcesMemory.current = { project: project?.id, key: open.sourceId }; goTo("sources"); return; }
     goTo("timeline");
-    if (open.kind === "source") { setSourcesOpen(true); return; }
     if (open.kind === "era") { const e = (project.eras ?? []).find((x) => x.id === open.itemId); if (e) openItem({ kind: "era", item: e, laneKey: null, laneId: null }); return; }
     if (open.kind === "annotation") {
       const a = (project.annotations ?? []).find((x) => x.id === open.itemId);
@@ -843,6 +845,9 @@ export default function App() {
   const undoUsedFact = async (p, uf) => { for (const assertionId of uf.assertionIds) await attachEvidence({ kind: uf.kind, id: uf.factId, laneId: p.id, assertionId }); };
 
   const saveItem = ({ kind, mode, id, laneKey, laneId, values }) => {
+    // a work cited for the first time becomes a source of the project
+    const cited = new Set([values.sourceId, ...(values.citations ?? []).map((c) => c.sourceId)]), fresh = worksToCite.filter((s) => cited.has(s.id));
+    if (fresh.length) updateProject((prev) => ({ ...prev, sources: [...prev.sources, ...fresh.filter((s) => !prev.sources.some((x) => x.id === s.id))] }));
     if (mode === "edit" && (kind === "birth" || kind === "death" || ["event", "period", "group"].includes(kind))) {
       syncFactEdit({ laneId, kind, id, values });
     }
@@ -1180,11 +1185,11 @@ export default function App() {
         </div>
 
         <button
-          style={{ ...btnStyle(sourcesOpen), position: "relative" }}
-          onClick={() => setSourcesOpen((o) => !o)}
-          title="Research sources — documents, images, links"
+          style={btnStyle(page === "sources")} aria-pressed={page === "sources"}
+          onClick={() => goTo(page === "sources" ? "timeline" : "sources")}
+          title={page === "sources" ? "Back to the timeline" : "What your facts and records rest on: registers, letters, pictures, web pages"}
         >
-          Sources{sources.length > 0 ? ` (${sources.length})` : ""}
+          Sources
         </button>
         <button style={btnStyle(page === "tree")} onClick={() => goTo(page === "tree" ? "timeline" : "tree")} aria-pressed={page === "tree"}
           title={page === "tree" ? "Back to the timeline" : "The family of the focus person as a tree in 3D"}>
@@ -1227,11 +1232,17 @@ export default function App() {
             onFocus={focusOnTimeline} onClose={() => goTo("timeline")} />
         </Suspense>
       )}
+      {page === "sources" && project && (
+        <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
+          <SourcesPage key={project.id} project={project} storage={storage} evidence={evidenceOn} memory={sourcesMemory} onChange={(fn) => updateProject((prev) => fn(prev))} onClose={() => goTo("timeline")}
+            onOpenPerson={(id) => openPersonPage(id)} onOpenDocuments={(open) => { setEvidenceOpen(open); goTo("evidence"); }} />
+        </Suspense>
+      )}
       {page === "person" && project && (
         <Suspense fallback={<div style={{ flex: 1, padding: 20, font: "500 12px Archivo, sans-serif", color: C.inkSoft }}>Loading…</div>}>
           <PersonPage key={`${project.id}:${pagePersonId}`} project={project} personId={pagePersonId} storage={storage} library={pageLibrary} focus={pageFocus} research={research}
             onChange={(fn) => updateProject((prev) => fn(prev))} onOpenPerson={(id) => openPersonPage(id)} onDelete={removePerson}
-            onClose={leavePersonPage} backTo={cameFrom.check ? "Check the tree" : { tree: "the tree", evidence: evidenceOn ? "Evidence" : "the timeline" }[cameFrom.page] ?? "the timeline"}
+            onClose={leavePersonPage} backTo={cameFrom.check ? "Check the tree" : { tree: "the tree", sources: "Sources", evidence: evidenceOn ? "Evidence" : "the timeline" }[cameFrom.page] ?? "the timeline"}
             focusId={focusId} onFocus={focusOnTimeline} onReport={setReportOn}
             onShowTree={(id) => { memoryOfTree().current.find = id; goTo("tree"); }}
             records={!evidenceOn ? undefined : !pageRecords.ready && !pageRecords[pagePersonId] ? null : pageRecords[pagePersonId] ?? { list: [], waitingList: [], undated: 0 }}
@@ -1484,6 +1495,7 @@ export default function App() {
         <ItemModal
           descriptor={itemModal}
           sources={sources}
+          works={worksToCite}
           storage={storage}
           onSave={saveItem}
           onDelete={deleteItem}
@@ -1613,21 +1625,6 @@ export default function App() {
           onRename={(id, name) => { if (id === project?.id) renameProject(name); }}
         />
       )}
-
-      {/* sources panel */}
-      {sourcesOpen && (
-        <SourcesPanel
-          sources={sources}
-          people={people}
-          storage={storage}
-          onAdd={addSource}
-          onDelete={(id) => updateProject((prev) => removeSource(prev, id))}
-          citedCount={(id) => citedBy(project, id)} portraitsOf={(id) => portraitsFrom(project, id).map((p) => displayName(p) || "Unnamed")}
-          onUpdate={updateSource}
-          onClose={() => setSourcesOpen(false)}
-        />
-      )}
-
 
       {/* toast */}
       {toast && (

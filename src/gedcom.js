@@ -2,6 +2,7 @@ import { createEvent, createPeriod, createGroup, createSource, citationsOf } fro
 import { isWeakFact } from "./conclusions/weakCitations.js";
 import { adoptedByIn, createFamily, derivePeopleFromFamilies, COUPLE_FACTS, coupleFactId, coupleFactOf } from "./models/families.js";
 import { joinOffer } from "./models/coupleFacts.js";
+import { referenceOf } from "./models/sources.js";
 import { parentLinks } from "./graph/kinship.js";
 import { factRefOf } from "./conclusions/attachedEvidence.js";
 import { conclusionOf, writeConclusion } from "./conclusions/proofNotes.js";
@@ -136,6 +137,10 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
   // the evidence layer's sources, records and pages (GEDCOM export with sources, 2026-12-19): confirmed only
   const libSources = new Map((evidence?.sources ?? []).map((s) => [s.id, s]));
   const libXref = new Map();
+  // a source of the project linked to a work, and the work its records cite: one SOUR record (one list of sources, 2026-12-26)
+  const asProject = new Map();
+  for (const s of sources) if (s.librarySourceId && libSources.has(s.librarySourceId) && !asProject.has(s.librarySourceId)) asProject.set(s.librarySourceId, s.id);
+  const bare = (c) => !c.page && !c.text && !c.contradicts && !c.quality && c.quality !== 0;
   const repoXref = new Map();
   const objXref = new Map();   // 7.0: one OBJE record per record image
 
@@ -162,9 +167,10 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
   // cite a source under the current item
   // with where in it and what it says, when the fact carries them (GEDCOM 7.0 import, 2026-12-19); every citation
   // a weak fact checked with no better source (PR #56 review, b): a NOTE on its first citation written, read back
-  const citeAll = (fact) => {
+  const citeAll = (fact, records = []) => {
     let noted = !fact?.weakChecked;
-    for (const c of citationsOf(fact)) if (cite(c.sourceId, c) && c.contradicts) L.push(`3 NOTE ${CONTRADICTS_NOTE}`); else if (!noted && srcXref.has(c.sourceId)) { L.push(`3 NOTE ${WEAK_CHECKED_NOTE}`); noted = true; }
+    // naming the source alone adds nothing to a record of the same work on the same fact
+    for (const c of citationsOf(fact).filter((x) => !(bare(x) && records.some((r) => asProject.get(r.sourceId) === x.sourceId)))) if (cite(c.sourceId, c) && c.contradicts) L.push(`3 NOTE ${CONTRADICTS_NOTE}`); else if (!noted && srcXref.has(c.sourceId)) { L.push(`3 NOTE ${WEAK_CHECKED_NOTE}`); noted = true; }
   };
   const cite = (sourceId, citation = null) => {
     if (sourceId && srcXref.has(sourceId)) {
@@ -180,8 +186,9 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
   // cite a record of the library: where it is in the source, the words as written, the page image
   const citeRecord = (level, c) => {
     if (!libSources.has(c.sourceId)) return;
-    if (!libXref.has(c.sourceId)) libXref.set(c.sourceId, `S${sn + libXref.size + 1}`);
-    L.push(`${level} SOUR @${libXref.get(c.sourceId)}@`);
+    const own = asProject.get(c.sourceId);
+    if (own) usedSources.add(own); else if (!libXref.has(c.sourceId)) libXref.set(c.sourceId, `S${sn + libXref.size + 1}`);
+    L.push(`${level} SOUR @${own ? srcXref.get(own) : libXref.get(c.sourceId)}@`);
     if (c.page) text(level + 1, "PAGE", c.page);
     if (c.text) { L.push(`${level + 1} DATA`); text(level + 2, "TEXT", c.text); }
     if (c.contradicts) L.push(`${level + 1} NOTE ${CONTRADICTS_NOTE}`);
@@ -233,14 +240,14 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
     if (p.birth?.year && out(p.birth, `${p.id}#birth`)) {
       L.push("1 BIRT", `2 DATE ${date(p.birth)}`); if (p.birth.place) L.push(`2 PLAC ${p.birth.place}`);
       concluded(`${p.id}#birth`);
-      citeAll(p.birth);
+      citeAll(p.birth, factCitations[`${p.id}#birth`]);
       citeFact(p, `${p.id}#birth`);
       for (const r of onFact(p, "birth")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
     if (p.death?.year && out(p.death, `${p.id}#death`)) {
       L.push("1 DEAT", `2 DATE ${date(p.death)}`); if (p.death.place) L.push(`2 PLAC ${p.death.place}`);
       concluded(`${p.id}#death`);
-      citeAll(p.death);
+      citeAll(p.death, factCitations[`${p.id}#death`]);
       citeFact(p, `${p.id}#death`);
       for (const r of onFact(p, "death")) { citeRecord(2, r.citation); done.add(r.recordId); }
     }
@@ -252,7 +259,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       if (r.place) L.push(`2 PLAC ${r.place}`);
       if (r.note) text(2, "NOTE", r.note);
       concluded(`${p.id}#period:${r.id}`);
-      citeAll(r);
+      citeAll(r, factCitations[`${p.id}#period:${r.id}`]);
       citeFact(p, `${p.id}#period:${r.id}`);
     });
 
@@ -262,7 +269,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       if (e.place) L.push(`2 PLAC ${e.place}`);
       if (e.note) text(2, "NOTE", e.note);
       concluded(`${p.id}#event:${e.id}`);
-      citeAll(e);
+      citeAll(e, factCitations[`${p.id}#event:${e.id}`]);
       citeFact(p, `${p.id}#event:${e.id}`);
     });
 
@@ -271,7 +278,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       // years in brackets, as before (the import reads them back); a day or month is added to the note text
       const exact = [g.startMonth, g.endMonth].some((m) => m != null) ? formatRange(g) : "";
       text(1, "NOTE", `${g.label} (${g.start}–${g.end})${exact ? ". " + exact : ""}${g.note ? ". " + g.note : ""}${conclusions?.get(`fact|${p.id}#group:${g.id}`) ? `. ${CONCLUSION}${conclusions.get(`fact|${p.id}#group:${g.id}`)}` : ""}`);
-      citeAll(g);
+      citeAll(g, factCitations[`${p.id}#group:${g.id}`]);
       citeFact(p, `${p.id}#group:${g.id}`);
     });
 
@@ -347,7 +354,7 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       if (fact.place) L.push(`2 PLAC ${fact.place}`);
       if (fact.note) text(2, "NOTE", fact.note);
       concluded(ref);
-      citeAll(fact);
+      citeAll(fact, factCitations[ref]);
       for (const c of factCitations[ref] ?? []) citeRecord(2, c);
       // an accepted marriage record that agrees is cited here, not written as a second marriage
       if (which === "marriage") for (const r of [...recordsLeft]) if (!dated || agrees(fact, r)) { citeRecord(2, r.citation); recordsLeft.splice(recordsLeft.indexOf(r), 1); }
@@ -362,27 +369,36 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
     }
   });
 
+  // where a source is kept: PUBL, or in 7.0 with an archive reference (or for a work of the library) a REPO record
+  const kept = (repository, reference, record) => {
+    if (repository && v7 && record) {
+      if (!repoXref.has(repository)) repoXref.set(repository, `R${repoXref.size + 1}`);
+      L.push(`1 REPO @${repoXref.get(repository)}@`);
+      if (reference) L.push(`2 CALN ${reference}`);
+      return true;
+    }
+    if (repository) text(1, "PUBL", repository);
+    return false;
+  };
   // source records for the sources actually cited above
   usedSources.forEach((id) => {
     const s = sourceById[id];
     if (!s) return;
     L.push(`0 @${srcXref.get(id)}@ SOUR`);
     if (s.title) text(1, "TITL", s.title);
-    if (s.repository) text(1, "PUBL", s.repository);
-    if (s.citation) text(1, "TEXT", s.citation); // APA7 reference
+    const work = asProject.get(s.librarySourceId) === id ? libSources.get(s.librarySourceId) : null, reference = referenceOf(s.callNumber) || work?.reference || "";
+    const said = kept(s.repository || work?.repository, reference, !!reference), citation = s.citation || work?.citation;
+    if (citation) text(1, "TEXT", citation); // APA7 reference
+    if (reference && !said) text(1, "NOTE", `Reference: ${reference}`);
   });
   // the library's sources cited by records: title, repository (PUBL in 5.5.1, a REPO record in 7.0), reference
   libXref.forEach((x, id) => {
     const s = libSources.get(id);
     L.push(`0 @${x}@ SOUR`);
     text(1, "TITL", s.title || "Untitled source");
-    if (s.repository && v7) {
-      if (!repoXref.has(s.repository)) repoXref.set(s.repository, `R${repoXref.size + 1}`);
-      L.push(`1 REPO @${repoXref.get(s.repository)}@`);
-      if (s.reference) L.push(`2 CALN ${s.reference}`);
-    } else if (s.repository) text(1, "PUBL", s.repository);
+    const said = kept(s.repository, s.reference, true);
     if (s.citation) text(1, "TEXT", s.citation);
-    if (s.reference && !v7) text(1, "NOTE", `Reference: ${s.reference}`);
+    if (s.reference && !said) text(1, "NOTE", `Reference: ${s.reference}`);
   });
   repoXref.forEach((x, name) => { L.push(`0 @${x}@ REPO`); text(1, "NAME", name); });
   objXref.forEach((o) => {
@@ -521,7 +537,10 @@ export function parseGedcom(text) {
     if (textNode) src.citation = textNode.value;
     const notes = notesOf(s);
     const reference = caln || (notes.match(/^Reference: (.+)$/m)?.[1] ?? "");
-    if (reference) src.description = `Reference: ${reference}`;
+    // written by Meridian it goes back into its fields; any other archive's way of writing it stays as it is
+    const parts = /^(?:fond ([^,]+))?(?:(?:^|, )inventory ([^,]+))?(?:(?:^|, )file ([^,]+))?$/.exec(reference);
+    if (reference && parts) src.callNumber = { fond: parts[1] ?? "", inventory: parts[2] ?? "", file: parts[3] ?? "" };
+    else if (reference) src.description = `Reference: ${reference}`;
     sourceRecords[s.xref] = src;
   }
 

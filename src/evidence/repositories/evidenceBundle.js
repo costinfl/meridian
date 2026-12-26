@@ -61,6 +61,7 @@ export function createEvidenceBundle(storage) {
         const fresh = mark("sources", id);
         const s = index.sources.get(id);
         if (fresh && s) { addRepository(s.repositoryId); addSource(s.parentSourceId); }
+        if (s?.joinedIntoId) addSource(s.joinedIntoId, { withCopies });   // the work it became travels with it
         if (s && withCopies) for (const c of copiesBySource.get(id) ?? []) addCopy(c.id);
       };
       const addCopy = (id) => {

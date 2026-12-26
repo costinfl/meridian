@@ -1,3 +1,4 @@
+import { followJoined } from "./domain/joined.js";
 import { pickCurrent } from "./repositories/textLayerStore.js";
 import { snapshotTokenOf } from "./repositories/searchIndexStore.js";
 
@@ -93,7 +94,7 @@ function baseOf(snapshot) {
       get: (id) => v(copies.get(id) ?? null),
       listCurrent: () => v([...copies.values()].filter((c) => !c.supersededByCopyId)),
     },
-    sources: { get: (id) => v(sources.get(id) ?? null) },
+    sources: { get: (id) => v(followJoined(sources, id)) },
     textLayers: {
       get: (id) => v(layers.get(id) ?? null),
       current: (regionId, kind = "transcription") => v(pickCurrent(layersByRegion.get(regionId) ?? [], kind)),

@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Merge of the printable report PR (PR #68, answered). It is the last open item of the feature review's rounds; ask what comes next.
-- **Last updated:** 2026-12-26 (printable report: answers)
+- **Next action:** Review of the pull request for one list of sources. It closes the last open row of the feature review's *Merge or drop* table; ask what comes next (ADR-0009 is still *Proposed*).
+- **Last updated:** 2026-12-26 (one list of sources)
 
 ## Phase overview
 
@@ -356,6 +356,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-26 | Research log: answers (PR #66) | (a) Below 720 px the Evidence menu is at the top, for every section, and the page scrolls as a whole. (b) A new entry points out earlier ones for the same place (case, accents and punctuation ignored, or the same source), one of the same people and overlapping years; years not given count as any. It never refuses, and changing an entry says nothing. |
 | 2026-12-26 | Printable report (feature review, item 9) | One person, or a family line of at most 300 people. Facts in date order with the researcher's words; Meridian writes no sentences. *Verified* follows the rule of the GEDCOM export; others are included and marked, or left out. A year beside a name or in a chart cannot carry the mark, so the end of the report says so. Living people are withheld as in GEDCOM (`gedcomLiving.js`), with their conclusions and searches. Unsettled conflicts are counted in the window, not printed. Choices, title and *Prepared by* are not saved. |
 | 2026-12-26 | Printable report: answers (PR #68) | (a) A conflict not settled is said under its fact or parent, with the record's note number; a tick box, on at first. A record that also concerns a living person says only that it disagrees. A record in conflict is not cited as support merely because its year is near. (b) *Each person on a new page*, off at first; it counts only on paper. |
+| 2026-12-26 | One list of sources (user's choices) | A Sources page; this project's sources plus a switch for all works; the same work is offered for joining, never joined by itself; one source, changed everywhere. The project source stays what facts cite (ADR-0002). A correction is taken over only when the work is newer than `workAt`; without that mark a difference is asked about. A joined work is marked `joinedIntoId`, not deleted. In GEDCOM a linked source and its work are one `SOUR`; a citation that only names the source is left out where a record of the same work is cited on the same fact. |
 | 2026-12-19 | GEDCOM import ids | An imported person's id is `imp_<xref>_<hash>`, the hash (FNV-1a, base 36) of the HEAD SOUR and the person's name, birth and death dates; families use the same ids. Old `imp_<xref>` ids match on re-import when name, birth and death years agree, or for the whole file when most colliding people agree (some edited since) | A second file with overlapping xrefs (I1, I2, …) was dropped as "already here" and its families pointed at the wrong people (found in the GEDCOM 7.0 work: "Imported 8 people (3 already here)") | A hash of the whole HEAD (date and file name change on every export, so a re-export would duplicate everyone); a random id per import (re-import no longer idempotent); asking the user which file it is |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -427,6 +428,14 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### One list of sources: what was built (feature review, Merge or drop)
+
+- **Built:** `conclusions/sourceList.js`, `sourceWords.js`, `joinSources.js`; `sourceStore.join` and `unjoin`; `components/SourcesPage.jsx` with `components/sources/`; `hooks/useSourceWords.js`. `SourcesPanel.jsx` is gone.
+- **Changed:** the fact editor's source lists, *Change…* in Documents, GEDCOM (one record for one work, archive references out and back in), the report's source notes, and a library source without a document found in Search opens the Sources page.
+- **Size** (made-up: 1,000 works, 6,000 records, test container): the page opens in about 0.3 s; making the list takes about 20 ms, a search about 4 ms.
+- **Tests:** 1265 (new: `sourceList`, 12; `sourcesPage`, 7). Changed: `smallRepairs` (the panel's two tests use the page), `linkLegacySource` (a linked source also gets `workAt`), `treePage` (waits for the drawing; it failed once under load). The test setup now lets `findBy…` and `waitFor` wait 4 s instead of 1: a step of `legacyPanel` took longer than that in CI, and does so on master too when the machine is busy.
+- **Browser check, desktop and phone:** edit, join, undo and join again, open a person and come back, read a file in Documents, change a document's source, cite a work of the records, and see a correction in a second project. No page errors, nothing wider than the screen.
 
 ### Printable report: what was built (feature review, Round 3, item 9)
 
@@ -1575,3 +1584,4 @@ Template for each phase:
 | 2026-12-26 | Research log: answers | see git log | PR #66: the Evidence menu at the top on narrow screens, earlier entries pointed out (1230 tests). |
 | 2026-12-26 | Printable report | see git log | PR #66 merged and deployed. One person or a family line, on paper or as one web page (1243 tests). |
 | 2026-12-26 | Printable report: answers | see git log | PR #68: conflicts not settled said in the report, each person on a new page (1246 tests). |
+| 2026-12-26 | One list of sources | see git log | PR #68 merged and deployed. The Sources page, joining, and shared words (1265 tests). |
