@@ -52,6 +52,8 @@ src/
   sampleData.js            the Hariton sample people, eras, brackets and context lanes
   evidenceFlag.js          the evidenceUi feature flag
   gedcom.js                GEDCOM export and import (5.5.1 and 7.0)
+  report.js                what a printable report says, as plain data (living people withheld by gedcomLiving.js)
+  reportHtml.js            that data as one HTML page: no scripts, pictures inside it
   gedcomLiving.js          what an export leaves out about living people
   share.js                 .zip bundle export and import
 

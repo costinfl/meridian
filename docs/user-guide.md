@@ -12,6 +12,7 @@ This guide explains how to use Meridian. To install or run it on your own comput
 - [Sources](#sources)
 - [Projects](#projects)
 - [Saving, backup and sharing](#saving-backup-and-sharing)
+- [A report to print](#a-report-to-print)
 - [GEDCOM](#gedcom)
 - [Evidence layer](#evidence-layer)
 - [Limits you should know about](#limits-you-should-know-about)
@@ -46,7 +47,7 @@ Toolbar buttons, left to right:
 | **Legend** | Explains the event markers |
 | **Context source** | **Wikidata + built-in** (looks up history on Wikidata) or **Built-in only (offline)** |
 | **Import** | Loads a Meridian bundle (`.zip`) or a GEDCOM file (`.ged`, or a GEDZIP `.gdz`) |
-| **Export ▾** | Saves a Meridian bundle or a GEDCOM file |
+| **Export ▾** | Saves a Meridian bundle or a GEDCOM file, or makes a [printable report](#a-report-to-print) |
 | **Sources** | Opens the sources panel; the number is how many sources the project has |
 | **Evidence** | Only shown when the evidence preview is switched on |
 | **+** / **−** | Zoom in and out |
@@ -319,6 +320,19 @@ The first time you open Meridian, it creates the sample project *Hariton Family*
 **Restore or share** with **Import**, choosing the `.zip`. An imported project is added as a new project named "… (imported)"; it never replaces an existing one.
 
 You may delete large files from the `media/` folder of a bundle before sharing it. The project still imports, and those sources keep their citation and are tagged **File missing**.
+
+## A report to print
+
+**Report…** on a person's page, or **Export ▾ → Printable report**, makes something to read on paper: for a relative, an archive or your own folder. Choose on one side and see the report on the other.
+
+- **About:** only them, or them with their ancestors or descendants, for as many generations as you like. Everybody has a number, and family members with a section of their own are followed by it. A report holds at most 300 people, the nearest first.
+- **Include:** the family chart, portraits, images of the records, the research log, and facts not verified. Those carry the words *not verified*. A fact counts as verified as in the GEDCOM export: you ticked it, or a confirmed record supports it.
+- **Living people:** as *Living*, left out, or in full. Their conclusions, searches and record images go with them. Names you typed in other people's notes, conclusions, sources or research log are not searched, so check those. For a report about a living person, choose **In full**.
+- **Title** and **Prepared by** are for this report only and are not saved.
+
+Each person has their family, their facts in date order with your notes and conclusions, and other records accepted for them. Small numbers lead to the **source notes** at the end. If records and facts disagree and you have not settled it, the window tells you how many such conflicts there are; the report does not mention them.
+
+**Print** opens the browser's print window, where you can also save a PDF. **Save as a web page** makes one file, pictures included, that opens in any browser without internet. Many record images make it large; the window then says how large.
 
 ## GEDCOM
 

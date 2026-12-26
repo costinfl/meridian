@@ -64,7 +64,7 @@ const Part = ({ title, children }) => <div style={{ marginBottom: 22 }}><h3 styl
  *   focus: "records", or { compare: a fact's ref } to open its comparison
  *   storage?: for portraits; library?: the evidence library (associates, the names in the records)
  */
-export default function PersonPage({ project, personId, onChange, onOpenPerson, onClose, backTo = "the timeline", focusId = null, onFocus = null, onShowTree = null,
+export default function PersonPage({ project, personId, onChange, onOpenPerson, onClose, backTo = "the timeline", focusId = null, onFocus = null, onShowTree = null, onReport = null,
   onDelete = null, records = undefined, research = false, focus = null, storage = null, library = null, onEditFact = null, onNewFact = null,
   onOpenPage = null, onUseFact, onDetach, onUndoDetach, onAddFact, onAddRelative, onLinkSame, onEditCouple = null, onAddAdoption = null }) {
   const person = (project?.people ?? []).find((p) => p.id === personId) ?? null;
@@ -113,6 +113,7 @@ export default function PersonPage({ project, personId, onChange, onOpenPerson, 
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 16 }}>
           {back}
           <span style={{ flex: 1 }} />
+          {onReport && <button style={btnStyle(false)} onClick={() => onReport(personId)}>Report…</button>}
           {onFocus && <button style={btnStyle(false)} onClick={() => onFocus(personId)}>Focus on the timeline</button>}
           {onShowTree && <button style={btnStyle(false)} onClick={() => onShowTree(personId)}>Show on the tree</button>}
         </div>

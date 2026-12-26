@@ -6,20 +6,11 @@ import { RESULTS, RESULT_WORDS, inOrder, isDone, researchOf, toLookByPlace, toda
 import { researchSheet } from "../../conclusions/researchSheet.js";
 import { AddEntry, QuestionList, SearchRows, questionWords, useResearchLog } from "../research/ResearchList.jsx";
 import PeoplePicker from "../PeoplePicker.jsx";
+import { printPage } from "../../hooks/printPage.js";
 import { small, mini, input } from "../person/styles.js";
 
 const title = { font: "700 15px Fraunces, Georgia, serif", color: C.ink, margin: "20px 0 6px" };
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** Print one page of HTML from a hidden frame: the app's own page stays as it is. */
-function printPage(html) {
-  const frame = document.createElement("iframe");
-  frame.setAttribute("aria-hidden", "true");
-  Object.assign(frame.style, { position: "fixed", right: "0", bottom: "0", width: "0", height: "0", border: "0" });
-  frame.onload = () => { frame.contentWindow.onafterprint = () => frame.remove(); frame.contentWindow.focus(); frame.contentWindow.print(); };
-  frame.srcdoc = html;
-  document.body.append(frame);
-}
 
 /** The research log of the whole project: open questions, places still to look, what was searched (2026-12-26). */
 export default function ResearchSection({ project, onProjectChange, onDownload, print = printPage }) {
