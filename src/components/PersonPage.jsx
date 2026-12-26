@@ -15,6 +15,7 @@ import FactsPart from "./person/FactsPart.jsx";
 import FamilyPart from "./person/FamilyPart.jsx";
 import RecordsPart from "./person/RecordsPart.jsx";
 import SourcesPart from "./person/SourcesPart.jsx";
+import ResearchPart from "./person/ResearchPart.jsx";
 import DeletePart from "./person/DeletePart.jsx";
 import Portrait from "./person/Portrait.jsx";
 import PortraitPicker from "./person/PortraitPicker.jsx";
@@ -163,6 +164,7 @@ export default function PersonPage({ project, personId, onChange, onOpenPerson, 
             <Part title="Family"><FamilyPart project={project} personId={personId} apply={apply} onChange={onChange} onOpenPerson={onOpenPerson} onEditCouple={onEditCouple} onAddAdoption={onAddAdoption} ties={ties} onOpenPage={onOpenPage} /></Part>
             {records !== undefined && <Part title="Records"><RecordsPart focus={focus === "records"} records={records} person={person} research={research} onOpenPage={onOpenPage} onUseFact={onUseFact} onDetach={onDetach} onUndoDetach={onUndoDetach} onAddFact={onAddFact} onAddRelative={onAddRelative} onLinkSame={onLinkSame} /></Part>}
             {library && <Part title="Associates"><InView><Suspense fallback={<div style={small}>Reading…</div>}><AssociatesPart library={library} project={project} personId={personId} onOpenPerson={onOpenPerson} onOpen={onOpenPage} /></Suspense></InView></Part>}
+            <Part title="Research"><ResearchPart key={personId} project={project} personId={personId} onChange={onChange} /></Part>
             <Part title="Sources"><SourcesPart project={project} personId={personId} storage={storage} /></Part>
           </div>
         </div>

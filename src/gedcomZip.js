@@ -19,7 +19,7 @@ const slug = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}+/gu, "").rep
  * Build the export. Returns { bytes (Uint8Array) | text (string), fileName, mimeType, images, missing, portraits, missingPortraits }.
  * `evidence` from gedcomEvidence (conclusions); without it, as the export was before.
  */
-export async function gedcomPackage({ people, families = [], sources = [], version = "5.5.1", evidence = null, conclusions = null, withImages = false, loadImage = null, withPortraits = false, loadPortrait = null, baseName = "meridian" }) {
+export async function gedcomPackage({ people, families = [], sources = [], version = "5.5.1", evidence = null, conclusions = null, research = null, withImages = false, loadImage = null, withPortraits = false, loadPortrait = null, baseName = "meridian" }) {
   const v7 = version === "7.0";
   const media = new Map();
   let missing = 0, portraits = 0, missingPortraits = 0;
@@ -53,7 +53,7 @@ export async function gedcomPackage({ people, families = [], sources = [], versi
     files.push([path, img.bytes]);
     portraits++;
   }
-  const text = exportGedcom(people, { families, sources, version, evidence, media, conclusions });
+  const text = exportGedcom(people, { families, sources, version, evidence, media, conclusions, research });
   if (!withImages && !portraits) return { text, fileName: `${baseName}.ged`, mimeType: "text/plain", images: 0, missing, portraits, missingPortraits };
   const zip = new JSZip();
   zip.file(v7 ? "gedcom.ged" : `${baseName}.ged`, text);

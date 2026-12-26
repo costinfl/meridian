@@ -1,7 +1,7 @@
 // Finding a person by typing (feature review, round 1): part of a name, accents ignored, or a year of birth or death.
 import { displayName } from "./project.js";
 
-const plain = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
+export const plain = (s) => String(s ?? "").normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase();
 
 /** The people who fit every word typed (all of them when nothing is), by name. */
 export function searchPeople(people, query = "") {

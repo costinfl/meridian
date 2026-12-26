@@ -126,6 +126,24 @@ Supports and Contradicts also attach the record to the fact. The fact itself nev
 
 **The question comes back** when you change the fact's date or place, or when the record's value changes. **Evidence → To review** lists every open one as **Conflicts to weigh**.
 
+### The research log
+
+The **Research** part of a person's page keeps what you want to find out and where you looked, also when you found nothing.
+
+- **Add a question…** (*Who were Ion's parents?*). It is open until you **Answer…** it; the answer and its day are kept. **Open again** takes that back.
+- **Add a search…**, under a question or on its own: **where** (your sources and the places you named before are suggested; a source's own title links to it), **what for**, the **years covered**, the **people** it is for, and a note such as *1848 is missing; pages 12 to 15 unreadable*.
+- Its result is **Still to look**, **Found**, **Nothing found** or **Unclear**. For a place still to look, press **I looked…** afterwards and say what came of it; the day is kept, and you can change it.
+- A search for several people is one entry, shown on each one's page (*also for Ana Hariton*).
+- **Change** and **Delete** can be undone right after. Deleting a question keeps its searches. The log holds working notes: a change replaces the old words.
+
+**Evidence → Research log** has the entries of the whole project: places **still to look**, grouped so that one visit serves everybody, open questions, other searches done and answered questions. Filter by words, person or result. **Save or print the list…** gives the open questions and the places still to look, with room to write, as a web page that opens on a phone without internet (or on paper). Living people are in it by name: it is for your own use.
+
+**From the Archives indexes:** after a search, **Log this search…** opens an entry already filled in. With no entries listed it proposes *Nothing found*; when entries are listed, or some registers of the place were not read, you choose the result. After a search for many people in **Matches**, **Log “nothing found” for N people** makes one entry for those with nothing listed; people who could not be searched, or whose entries you saved before, are not in it.
+
+**In a conclusion:** while you write one, the finished searches for the people it is about are listed; tick those it rests on. It then says *Rests on 3 searches, 2 of them found nothing*; click to see them. Deleting a search that a conclusion rests on asks first.
+
+Nothing is logged by itself. The log is in the project, its backups and its bundles.
+
 ## The family tree in 3D
 
 **Tree** in the toolbar opens the family of the focus person as a large tree that you can turn all the way round.
@@ -316,6 +334,7 @@ GEDCOM is the common exchange format of genealogy programs. Meridian reads and w
 - **the records you accepted in Matches**: a record of the same event as a fact whose date agrees is cited on that fact (a death record on the death); a marriage of a couple of your tree is cited on their marriage when the dates agree, else goes on their family as a `MARR` of its own; any other record becomes its own event (`BAPM` for a baptism, `BURI`, `CENS`, or an event with its type), with its date and place, citing the record (*Iohannes Hariton, father · baptism 20 Feb 1877 (Julian)*). A record already cited by a fact is not repeated.
 
 - **your conclusions**, as a note *Conclusion: …* on the fact, or on the family for a parent or a marriage. A record that contradicts a fact is cited there with the note *Contradicts this fact*, and does not count as its verification. When Meridian reads such a file back, the mark on the citation stays and the conclusions are conclusions again (see Import).
+- **the research log**, only when you tick **Include the research log**: questions and finished searches as notes on each person, not the places still to look. An entry about a living person is left out for everybody unless you choose **In full**. Meridian does not read these notes back as log entries: use a bundle for that.
 
 Only **confirmed** values and **accepted** links go out: proposed or AI-read values, candidates, waiting or rejected links, and withdrawn records never do.
 
@@ -331,7 +350,7 @@ Only **confirmed** values and **accepted** links go out: proposed or AI-read val
 - **Leave out**: they are not in the file.
 - **In full**: like everybody else.
 
-With the first two, the marriages of a couple with a living partner are left out too, and so are the words and the image of any record that a living person is linked to; a fact of somebody else that rests on such a record keeps the source's title and page. Click **not living** next to a name to correct the list. Names typed in other people's notes, labels, sources or citations are not searched: check those yourself. The Meridian bundle is a backup and always holds living people in full.
+With the first two, the marriages of a couple with a living partner are left out too, and so are the words and the image of any record that a living person is linked to; a fact of somebody else that rests on such a record keeps the source's title and page. Click **not living** next to a name to correct the list. Names typed in other people's notes, labels, sources, citations or research log are not searched: check those yourself. The Meridian bundle is a backup and always holds living people in full.
 
 Roles are written as occupations with a date range, events as generic events with a type, and groups as notes. Colours, brackets, eras, media pins and unverified facts are not part of GEDCOM; use a bundle to keep them.
 

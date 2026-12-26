@@ -19,6 +19,8 @@ import { openConflicts, countConflicts } from "../../conclusions/conflicts.js";
 import MatchesSection from "./MatchesSection.jsx";
 import PlacesSection from "./PlacesSection.jsx";
 import GeoNamesSettings from "./GeoNamesSettings.jsx";
+import ResearchSection from "./ResearchSection.jsx";
+import { researchOf } from "../../conclusions/researchLog.js";
 import ArchivesSection from "./ArchivesSection.jsx";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
 import { collectPlaceTexts } from "../../gazetteer/linking.js";
@@ -26,7 +28,7 @@ import { waitingMatches, openGroups, noteCandidates } from "../../conclusions/ma
 
 // The Evidence page (its own page beside the timeline; loaded lazily from App.jsx; on unless the project turns it off).
 // Sections: Search, Documents (with the page workspace and the review queue), To review (records with proposed values), Matches (Phase 9), Places (the gazetteer), Settings & tools (AI, dates, accounts), Legacy facts (Phase 4).
-export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote, treeCount = 0, onCheckTree = null, onOpenPerson = null }) {
+export default function EvidencePage({ onClose, storage, project, onProjectChange, initialSection = "search", initialOpen = null, onOpenNote, treeCount = 0, onCheckTree = null, onOpenPerson = null, onDownload = null }) {
   // initialOpen: { copyId, pageId, regionId } opens that page on its Records tab, as a record from Matches does;
   // { places: [placeTextKey], placesLabel } opens Places on those texts (the timeline's unlinked records)
   const placesFocus = initialOpen?.places ? initialOpen : null;
@@ -115,6 +117,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
     onProjectChange?.((p) => noteCandidates(p, subjects).project);
   };
 
+  const toLook = researchOf(project).searches.filter((s) => s.result === "todo").length;
   const legacyWaits = legacyApplies(project) && (pending > 0 || candidates.length > 0);
 
   const small = { font: "400 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.5 };
@@ -135,6 +138,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
         {navItem("review", "To review", toReview + toWeigh + weakFacts + treeCount > 0 ? <span aria-label="records and facts to review" title={`${toReview} records, ${toWeigh} conflicts to weigh, ${weakFacts} facts on weak citations, ${treeCount} dates of the tree to check`} style={{ font: "500 11px Archivo, sans-serif" }}>{toReview + toWeigh + weakFacts + treeCount}</span> : null)}
         {project?.people?.length > 0 && navItem("matches", "Matches", waitingMatches(currentLinks(project)).length + openGroups(project).length > 0 ? <span aria-label="matches waiting">•</span> : null)}
         {navItem("archives", "Archives indexes")}
+        {project?.people?.length > 0 && navItem("research", "Research log", toLook > 0 ? <span aria-label="places still to look" style={{ font: "500 11px Archivo, sans-serif" }}>{toLook}</span> : null)}
         {navItem("places", "Places", placesWaiting > 0 ? <span aria-label="places to link" style={{ font: "500 11px Archivo, sans-serif" }}>{placesWaiting}</span> : null)}
         {navItem("ai", "Settings & tools", legacyWaits ? <span aria-label="legacy facts need attention">•</span> : null)}
         <span style={{ flex: 1 }} />
@@ -143,6 +147,7 @@ export default function EvidencePage({ onClose, storage, project, onProjectChang
       </nav>
       <div style={{ flex: 1, minWidth: 0, overflowY: "auto", padding: "14px 18px" }}>
         {section === "search" && library && <SearchSection library={library} project={project} storage={storage} onOpen={openHit} onOpenSource={openSource} onOpenNote={onOpenNote} />}
+        {section === "research" && project && <ResearchSection key={project.id} project={project} onProjectChange={onProjectChange} onDownload={onDownload} />}
         {section === "archives" && library && <ArchivesSection key={archivesAt.nonce ?? "a"} library={library} storage={storage} project={project} onProjectChange={onProjectChange}
           personId={archivesAt.personId} around={archivesAt.around} openCopyId={archivesAt.copyId} onSaved={() => setReviewTick((t) => t + 1)} onOpenRecord={openRecord} />}
         {section === "matches" && library && <MatchesSection library={library} storage={storage} project={project} onProjectChange={onProjectChange} onOpen={openRecord} />}

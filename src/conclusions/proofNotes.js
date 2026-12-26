@@ -17,14 +17,16 @@ export function conclusionOf(project, subject) {
   return { current, earlier: all.filter((n) => n !== current).reverse() };
 }
 
-/** Write or reword. The same words again change nothing. `origin`: "gedcom" when it was read from a file. */
-export function writeConclusion(project, subject, text, { origin = null } = {}) {
+/** Write or reword. The same words again change nothing. `origin`: "gedcom" when it was read from a file; `searchIds`: the
+ *  searches of the research log it rests on (not given: as before). */
+export function writeConclusion(project, subject, text, { origin = null, searchIds = null } = {}) {
   const { current } = conclusionOf(project, subject), said = String(text ?? "").trim();
   if (!said) throw new Error("Write why you decided this way.");
-  if (current?.text === said) return project;
+  const rests = searchIds ?? current?.searchIds ?? [], had = current?.searchIds ?? [];
+  if (current?.text === said && rests.length === had.length && rests.every((id) => had.includes(id))) return project;
   const { project: next, item } = addProofNote(project, { subjects: [subject], text: said });
-  const more = { ...(current ? { supersedesId: current.id } : {}), ...(origin ? { origin } : {}) };
-  return current || origin ? { ...next, proofNotes: next.proofNotes.map((n) => (n.id === item.id ? { ...n, ...more } : n)) } : next;
+  const more = { ...(current ? { supersedesId: current.id } : {}), ...(origin ? { origin } : {}), ...(rests.length ? { searchIds: [...rests] } : {}) };
+  return Object.keys(more).length ? { ...next, proofNotes: next.proofNotes.map((n) => (n.id === item.id ? { ...n, ...more } : n)) } : next;
 }
 
 export function removeConclusion(project, subject, at = new Date().toISOString()) {
