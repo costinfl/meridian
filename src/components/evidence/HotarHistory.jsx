@@ -25,6 +25,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
   const [plan, setPlan] = useState(null);
   const [choices, setChoices] = useState({});
   const [actions, setActions] = useState({});
+  const [picks, setPicks] = useState({});          // the possible periods taken over: { [key]: { from, to } }
   const [all, setAll] = useState(false);           // also the periods your list has already
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -40,22 +41,24 @@ export default function HotarHistory({ library, place, names, hotar, when = null
   useEffect(() => {
     if (!reader || !picked) return undefined;
     let alive = true;
-    planHotarHistory({ library, reader, placeId: place.id, hotarId: picked }).then((p) => { if (alive) { setPlan(p); setChoices({}); setActions({}); } }).catch((e) => alive && setError(e.message));
+    planHotarHistory({ library, reader, placeId: place.id, hotarId: picked }).then((p) => { if (alive) { setPlan(p); setChoices({}); setActions({}); setPicks({}); } }).catch((e) => alive && setError(e.message));
     return () => { alive = false; };
   }, [reader, picked]); // eslint-disable-line react-hooks/exhaustive-deps
-  const todo = useMemo(() => (plan ? resolveHotarPlan(plan, choices, actions) : null), [plan, choices, actions]);
+  const todo = useMemo(() => (plan ? resolveHotarPlan(plan, choices, actions, picks) : null), [plan, choices, actions, picks]);
   const shown = useMemo(() => {
     if (!todo) return [];
     const added = new Set(todo.add.map((x) => x.row.key)), empty = new Set(todo.empty.map((r) => r.key)), covered = new Set(todo.covered.map((r) => r.key)), blocked = new Map(todo.blocked.map((b) => [b.row.key, b.by]));
     const state = (r) => (added.has(r.key) ? "add" : empty.has(r.key) ? "empty" : covered.has(r.key) ? "covered" : blocked.has(r.key) ? "blocked" : null);
     const groups = new Map();
     for (const row of plan.rows) { const s = state(row); if (s && (all || s !== "covered")) groups.set(row.child, [...(groups.get(row.child) ?? []), { row, state: s, by: blocked.get(row.key) }]); }
+    // the units over a possible period that was taken over
+    for (const [list, s] of [[todo.add.map((x) => x.row), "add"], [todo.empty, "empty"]]) for (const row of list) if (row.chosen && row.child !== plan.hotarId) groups.set(row.child, [...(groups.get(row.child) ?? []), { row, state: s }]);
     return [...groups.values()];
   }, [plan, todo, all]);
   const questions = plan?.existing.filter((x) => x.ask) ?? [];
   const found = match?.found ?? [], one = picked && reader ? reader.describe(reader.get(picked)) : null;
   const apply = () => { setBusy(true); act("Filling the history from Hotar", async () => {
-    const r = await applyHotarHistory({ library, reader, plan, choices, actions });
+    const r = await applyHotarHistory({ library, reader, plan, choices, actions, picks });
     onClose();
     return `From Hotar: ${count(r.added, "parent")} added, ${r.changed} changed, ${r.removed} removed, ${count(r.names, "name")} added.${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
   }); };
@@ -95,7 +98,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
                 <div key={row.key} data-testid="hotar-row" data-state={state} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline", opacity: state === "covered" || state === "blocked" ? 0.6 : 1 }}>
                   <span style={{ minWidth: 150 }}>{row.today ? "today" : period(row)}</span>
                   {row.options.length === 1 ? <span style={{ color: C.ink }}>{row.options[0].name}</span> : (
-                    <select aria-label={`${row.childName}, ${period(row)}`} value={choiceOf(row, choices)} onChange={(e) => setChoices({ ...choices, [row.key]: e.target.value })} style={input}>
+                    <select aria-label={`${row.childName}, ${period(row)}`} value={choiceOf(row, choices)} onChange={(e) => setChoices({ ...choices, [row.of ?? row.key]: e.target.value })} style={input}>
                       <option value="">the sources disagree: leave empty</option>
                       {row.options.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.titles.join("; ")})</option>)}
                     </select>
@@ -109,18 +112,29 @@ export default function HotarHistory({ library, place, names, hotar, when = null
           ))}
           {plan.possible.length > 0 && (
             <div data-testid="hotar-possible">
-              <div style={h4}>Possible, not added</div>
-              <div>Hotar's sources do not say when these changes were: {one.name} belonged to each for some of the time shown, perhaps not all of it.</div>
-              {plan.possible.map((p) => (
-                <div key={`${p.id} ${p.from} ${p.to}`} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
-                  <span style={{ minWidth: 150 }}>within {period(p)}</span><span style={{ color: C.ink }}>{p.name}</span><span>{p.titles.join("; ")}</span>
-                </div>
-              ))}
+              <div style={h4}>Possible</div>
+              <div>Hotar's sources do not say when these changes were: {one.name} belonged to each for some of the time shown, perhaps not all of it. They are not added unless you choose the years.</div>
+              {plan.possible.map((p) => {
+                const pick = picks[p.key], result = todo.picked[p.key], put = (more) => setPicks({ ...picks, [p.key]: { ...pick, ...more } });
+                return (
+                  <div key={p.key} data-testid="hotar-possible-row" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+                    <span style={{ minWidth: 150 }}>within {period(p)}</span><span style={{ color: C.ink }}>{p.name}</span><span>{p.titles.join("; ")}</span>
+                    {!pick ? <button style={mini} aria-label={`Add ${p.name}, within ${period(p)}`} onClick={() => setPicks({ ...picks, [p.key]: { from: p.began ? p.from ?? "" : "", to: p.ended ? p.to ?? "" : "" } })}>Add…</button> : (
+                      <div style={{ flexBasis: "100%", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "baseline", paddingLeft: 12 }}>
+                        <label>from <input aria-label={`${p.name}: first year`} value={pick.from} placeholder={p.from ?? ""} onChange={(e) => put({ from: e.target.value })} style={{ ...input, width: 86 }} /></label>
+                        <label>until <input aria-label={`${p.name}: last year`} value={pick.to} placeholder={p.to ?? ""} onChange={(e) => put({ to: e.target.value })} style={{ ...input, width: 86 }} /></label>
+                        <button style={mini} onClick={() => setPicks(Object.fromEntries(Object.entries(picks).filter(([k]) => k !== p.key)))}>Do not add</button>
+                        <span role="status">{result?.error ?? (result?.parts.length ? `Will be added: ${result.parts.map(period).join(", ")}.${result.by.length ? ` The rest is taken by ${result.by.join(", ")}.` : ""}` : `Nothing to add: these years are taken by ${result?.by.join(", ")}.`)}</span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           )}
           {todo.covered.length > 0 && <button style={{ ...mini, marginTop: 8 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide what your list has already" : `${count(todo.covered.length, "period")} already in your list: show`}</button>}
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button style={btnStyle(true)} disabled={busy || !(todo.add.length || todo.change.length || todo.remove.length || plan.names.length)} onClick={apply}>
+            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || todo.change.length || todo.remove.length || plan.names.length)} onClick={apply}>
               Add {count(todo.add.length, "parent")}{todo.change.length ? `, change ${todo.change.length}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}
             </button>
             <span>A period without a source stays empty. Each source and its licence are kept with what you add.</span>
