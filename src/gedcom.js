@@ -297,6 +297,13 @@ export function exportGedcom(people, { families = [], sources = [], version = "5
       citeRecord(2, r.citation);
     }
 
+    // the portrait, cut as it is framed (PR #65 review, b); its title is the name, so it is read back as theirs
+    const photo = media?.get(`portrait|${p.id}`);
+    if (photo && !p.withheld) {
+      if (v7) { const key = `portrait|${p.id}`; objXref.set(key, { id: `O${objXref.size + 1}`, ...photo, title: plainName(p.name) }); L.push(`1 OBJE @${objXref.get(key).id}@`); }
+      else { L.push("1 OBJE", `2 FILE ${photo.path}`, `3 FORM ${photo.format}`); text(2, "TITL", plainName(p.name)); }
+    }
+
     const sets = parentSets(p);
     for (const set of sets) {
       const k = famKey(set.fatherId, set.motherId);
@@ -456,7 +463,7 @@ export function legacyImportId(id) {
  * the files of its OBJE), the first one's source as its `sourceId`; so does a family's marriage, which is also a
  * Marriage event of each partner. `ownMedia`: [{ path, label }], the pictures of people and families (their OBJE). What is not read is counted in `skipped` (tags, records, events
  * without a date) for the summary after the import.
- * `ownMedia` of a person has their `personId`. `conclusions`: [{ on, text }], those of a file Meridian wrote.
+ * `ownMedia` of a person has their `personId`. `conclusions`: [{ on, text }], the researcher's, in Meridian's words.
  * Returns { version, people, sources, families, skipped, ownMedia, conclusions }.
  */
 export function parseGedcom(text) {
@@ -479,14 +486,16 @@ export function parseGedcom(text) {
     use(rec); return rec.value;
   };
   const notesOf = (n) => n.children.filter((c) => (c.tag === "NOTE" || c.tag === "SNOTE") && !c.concludes).map(noteText).filter(Boolean).join("\n");
-  // the conclusions of a file that Meridian wrote (PR #63 review, a): `on` a fact { personId, kind, id }, a couple's fact
+  // conclusions, by the words Meridian writes them with, also when another program saved the file since (PR #63 review, a;
+  // PR #65 review, a), in place or as a note record: `on` a fact { personId, kind, id }, a couple's fact
   // { familyId, which }, a parent { childId, parentId } or a couple { familyId }
-  const ours = String(child(head, "SOUR")?.value ?? "").trim() === "MERIDIAN", conclusions = [];
+  const conclusions = [];
+  const isNote = (c) => c.tag === "NOTE" || c.tag === "SNOTE", noteSays = (c) => { const to = ref(c.value); return String((to ? byXref.get(to)?.value : c.value) ?? ""); };
   const concludedOn = (n) => {
-    const said = ours ? n.children.filter((c) => c.tag === "NOTE" && c.value.startsWith(CONCLUSION)).pop() : null;   // written after the fact's own note
-    const text = said?.value.slice(CONCLUSION.length).trim();
+    const said = n.children.filter((c) => isNote(c) && noteSays(c).startsWith(CONCLUSION)).pop();   // written after the fact's own note
+    const text = said && noteSays(said).slice(CONCLUSION.length).trim();
     if (!text) return null;
-    use(said).concludes = true;
+    noteText(said); said.concludes = true;
     return text;
   };
   const conclude = (on, text) => { if (text) conclusions.push({ on, text }); };
@@ -572,9 +581,7 @@ export function parseGedcom(text) {
         if (d.year) Object.assign(fact, d);
         const place = use(child(n, "PLAC"))?.value;
         if (place) fact.place = place;
-        const said = concludedOn(n), other = !ours && n.children.find((c) => c.tag === "NOTE" && c.value.startsWith(CONCLUSION));   // saved again by another program: the fact's note
-        conclude({ person: p, kind: tag === "BIRT" ? "birth" : "death" }, said);
-        if (other) fact.note = noteText(other);
+        conclude({ person: p, kind: tag === "BIRT" ? "birth" : "death" }, concludedOn(n));
         citeOn(fact, n);
       } else if (tag === "OCCU") {
         use(n);
@@ -618,7 +625,7 @@ export function parseGedcom(text) {
         const t = String(noteText(n) || "");
         const m = t.match(/^(.*?)\s*\((\d{3,4})\s*[–-]\s*(\d{3,4})\)\s*\.?\s*(.*)$/s);
         if (m) {
-          const said = ours ? m[4].match(/^(?:([\s\S]*)\. )?Conclusion: ([\s\S]+)$/) : null;   // written at the end of the band's note
+          const said = m[4].match(/^(?:([\s\S]*)\. )?Conclusion: ([\s\S]+)$/);   // written at the end of the band's note
           const g = createGroup({ start: +m[2], end: +m[3], label: m[1].trim(), note: (said ? said[1] ?? "" : m[4]).trim() });
           p.groups.push(g);
           conclude({ person: p, kind: "group", id: g.id }, said?.[2].trim());
@@ -694,7 +701,7 @@ export function parseGedcom(text) {
     families.push(family);
     conclude({ familyId: family.id, which: "marriage" }, said.MARR);
     conclude({ familyId: family.id, which: "divorce" }, said.DIV);
-    if (ours) tieConclusions(fam.children.filter((c) => c.tag === "NOTE"), { ...family, listed }, nameOf).forEach(({ note, on, text }) => { use(note); conclude(on, text); });
+    tieConclusions(fam.children.filter(isNote).map((node) => ({ node, value: noteSays(node) })), { ...family, listed }, nameOf).forEach(({ note, on, text }) => { noteText(note.node); conclude(on, text); });
   }
   // a child in several families: one by birth and one adoptive can be kept (mergeGedcomImport); the others are counted
   const listed = new Map();
@@ -810,7 +817,7 @@ const useAll = (n) => { use(n); n.children.forEach(useAll); };
  * some of them edited since); their families then use that id. Other people with a colliding old id are new; a family whose two partners match an existing family gains the missing children; other families are
  * added. Re-importing the same file therefore adds missing families without duplicating anyone. Parents and
  * spouses on people are then derived from the families, as normalizeProject does.
- * Conclusions (of a file Meridian wrote) go on the facts this import adds, and on parents and couples that never had one
+ * Conclusions go on the facts this import adds, and on parents and couples that never had one
  * here: what the project says stays (I1, I6).
  * Returns { project, addedPeople, addedFamilies, updatedFamilies, addedConclusions, idHere(id) }.
  */

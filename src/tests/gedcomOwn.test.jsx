@@ -7,6 +7,10 @@ import { withFamilies, buildFamilies } from "../models/families.js";
 import { writeConclusion, removeConclusion, conclusionOf, currentConclusions } from "../conclusions/proofNotes.js";
 import { portraitOffers } from "../gedcomPortraits.js";
 import { portraitOf } from "../models/portrait.js";
+import JSZip from "jszip";
+import { gedcomPackage } from "../gedcomZip.js";
+import { withholdLiving } from "../gedcomLiving.js";
+import GedcomExport from "../components/GedcomExport.jsx";
 import ImportPortraits from "../components/ImportPortraits.jsx";
 import Conclusion from "../components/person/Conclusion.jsx";
 
@@ -61,12 +65,25 @@ describe("Meridian's conclusions read back", () => {
     expect(r.addedConclusions).toBe(4);
     expect(r.project.proofNotes.every((n) => n.subjects[0].kind !== "fact")).toBe(true);
   });
-  it("another program's file: its notes stay notes; a tie that could be two children's is left unread", () => {
+  it("saved again by another program: read too, in place or as note records; other notes stay notes (PR #65 review, a)", () => {
+    const ged = write(family()).replace("1 SOUR MERIDIAN", "1 SOUR OTHER"), texts = (g) => parseGedcom(g).conclusions.map((c) => c.text).sort();
+    expect(texts(ged)).toHaveLength(11);
+    // every note as a record of its own, as many programs write them
+    let n = 0; const recs = [];
+    const lines = ged.split("\n"), out = [];
+    for (let i = 0; i < lines.length; i++) {
+      const m = lines[i].match(/^(\d) NOTE (.*)$/); if (!m) { out.push(lines[i]); continue; }
+      out.push(`${m[1]} NOTE @N${++n}@`); recs.push(`0 @N${n}@ NOTE ${m[2]}`);
+      while (/^\d CON[CT]/.test(lines[i + 1])) recs.push(lines[++i].replace(/^\d/, "1"));
+    }
+    const byRecord = parseGedcom([...out.slice(0, -1), ...recs, "0 TRLR"].join("\n"));
+    expect(byRecord.conclusions.map((c) => c.text).sort()).toEqual(texts(ged));
+    expect([byRecord.people[0].events[0].note, byRecord.skipped.records.NOTE]).toEqual(["By lot.", undefined]);
+    const plain = parseGedcom("0 HEAD\n1 SOUR OTHER\n0 @I1@ INDI\n1 NAME Ion /Popa/\n1 EVEN Land\n2 DATE 1860\n2 NOTE In conclusion: sold.\n0 @F1@ FAM\n1 HUSB @I1@\n1 NOTE Conclusion on the house: sold.");
+    expect([plain.conclusions, plain.people[0].events[0].note]).toEqual([[], "In conclusion: sold."]);
+  });
+  it("a tie that could be two children's is left unread", () => {
     const ged = write(family());
-    const other = parseGedcom(ged.replace("1 SOUR MERIDIAN", "1 SOUR OTHER"));
-    expect(other.conclusions).toEqual([]);
-    expect(other.people[0].birth.note).toMatch(/^Conclusion: Two papers/);
-    expect(other.people[0].events[0].note).toBe("By lot.\nConclusion: The deed says so.");
     const old = parseGedcom(ged.replace(/, child \d of the family/g, ""));   // as written before 2026-12-25
     expect(old.conclusions.filter((c) => c.on.childId)).toHaveLength(1);
     expect(old.skipped.tags.NOTE).toBe(2);
@@ -112,6 +129,33 @@ describe("pictures of people as portraits", () => {
     fireEvent.click(await row.findByRole("button", { name: "Undo the portrait of Ion Hariton" }));
     expect([seen.now.people[0].portrait, seen.now.sources]).toEqual([undefined, []]);
     fireEvent.click(screen.getByRole("button", { name: "Not now" })); expect(onClose).toHaveBeenCalled();
+  });
+  it.each(["5.5.1", "7.0"])("GEDCOM %s: a portrait goes out cut to its frame, not that of a living person withheld, and is offered when read back (PR #65 review, b)", async (version) => {
+    const src = { id: "s", type: "image", blobKey: "b", title: "Wedding, with Maria" }, face = { sourceId: "s", x: 0.3, y: 0.4, r: 0.1 };
+    const people = [P("i", "Ion Hariton", { birth: { year: 1850, ...V }, portrait: face }), P("e", "Elena Hariton (b. Dobre)", { birth: { year: 1860, ...V }, portrait: face }), P("l", "Ana Hariton", { birth: { year: 2001 }, portrait: face }), P("g", "Gone", { portrait: { ...face, sourceId: "none" } })];
+    const loadPortrait = vi.fn(async ({ person }) => (person.id === "e" ? null : { bytes: bytes(9), mimeType: "image/jpeg" }));
+    const pack = (mode) => gedcomPackage({ ...withholdLiving({ people }, ["l"], mode), sources: [src], version, withPortraits: true, loadPortrait, baseName: "t" });
+    const out = await pack("living");
+    expect(out).toMatchObject({ portraits: 1, missingPortraits: 1, images: 0, fileName: version === "7.0" ? "t.gdz" : "t.zip" });
+    expect(loadPortrait.mock.calls.map(([x]) => [x.person.id, x.frame])).toEqual([["i", { x: 0.3, y: 0.4, r: 0.1 }], ["e", { x: 0.3, y: 0.4, r: 0.1 }]]);
+    const zip = await JSZip.loadAsync(out.bytes), ged = await zip.file(version === "7.0" ? "gedcom.ged" : "t.ged").async("string");
+    expect(Object.keys(zip.files).filter((f) => f.endsWith(".jpg"))).toEqual(["media/portrait-Ion-Hariton.jpg"]);
+    expect(ged).not.toMatch(/Wedding|Ana/);
+    const read = parseGedcom(ged), back = portraitOffers({ ownMedia: read.ownMedia, media: [{ path: "media/portrait-Ion-Hariton.jpg", bytes: bytes(9) }], project: { people: read.people } });
+    expect(back.map((o) => [o.name, o.pictures[0].title])).toEqual([["Ion Hariton", "Photo of Ion Hariton"]]);
+    expect(await pack("full")).toMatchObject({ portraits: 2 });
+    expect(await gedcomPackage({ people, sources: [src], version, baseName: "t" })).toMatchObject({ fileName: "t.ged", portraits: 0 });
+  });
+  it("the export window counts the portraits that go out and lets them stay", async () => {
+    const people = [P("i", "Ion Hariton", { birth: { year: 1850, ...V }, portrait: { sourceId: "s", x: 0.5, y: 0.5, r: 0.5 } }), P("l", "Ana Hariton", { birth: { year: 2001 }, portrait: { sourceId: "s", x: 0.5, y: 0.5, r: 0.5 } })], saved = [], done = vi.fn();
+    const show = () => render(<GedcomExport people={people} sources={[{ id: "s", type: "image", blobKey: "b" }]} baseName="t" loadPortrait={async () => ({ bytes: bytes(1), mimeType: "image/jpeg" })} onDownload={(b, n) => saved.push(n)} onDone={done} onClose={() => {}} />);
+    show();
+    await waitFor(() => expect(screen.getByTestId("gedcom-counts")).toHaveTextContent("0 record images · 1 portrait"));
+    fireEvent.click(screen.getByLabelText("In full")); expect(screen.getByTestId("gedcom-counts")).toHaveTextContent("2 portraits");
+    fireEvent.click(screen.getByRole("button", { name: "Export" })); await waitFor(() => expect(saved).toEqual(["t.zip"]));
+    expect(done).toHaveBeenCalledWith("Exported GEDCOM 5.5.1, 2 portraits");
+    cleanup(); show(); await waitFor(() => screen.getByLabelText(/Include the portraits/)); fireEvent.click(screen.getByLabelText(/Include the portraits/));
+    fireEvent.click(screen.getByRole("button", { name: "Export" })); await waitFor(() => expect(saved).toEqual(["t.zip", "t.ged"]));
   });
   it("a picture the browser cannot show, and a full disk, are said", async () => {
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} })); vi.spyOn(console, "error").mockImplementation(() => {});

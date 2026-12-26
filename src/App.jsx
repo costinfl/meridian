@@ -36,6 +36,7 @@ import { citedBy, removeSource } from "./models/sources.js";
 import { livingPortraits, portraitsFrom, withoutLivingPortraits } from "./models/portrait.js";
 import ShareBundle from "./components/ShareBundle.jsx";
 import ImportPortraits from "./components/ImportPortraits.jsx";
+import { exportPortrait } from "./hooks/usePortraits.js";
 import { portraitOffers } from "./gedcomPortraits.js";
 import { useBackup } from "./hooks/useBackup.js";
 import TreeCheck from "./components/TreeCheck.jsx";
@@ -945,6 +946,7 @@ export default function App() {
   const loadGedcomEvidence = evidenceOn && storage?.dbTransact
     ? async () => (await import("./conclusions/gedcomEvidence.js")).gedcomEvidence(await evidenceLibrary(), project)
     : null;
+  const loadGedcomPortrait = ({ source, frame }) => exportPortrait({ storage, source, frame });
   const loadGedcomImage = async (image) => exportRecordImage({ library: await evidenceLibrary(), storage, image });
   // Back up keeps everything, without a question; a bundle to share asks about portraits of living people (2026-12-22)
   const [sharing, setSharing] = useState(null);   // what leaving them out would do, while the question is open
@@ -1461,7 +1463,7 @@ export default function App() {
       {sharing && <ShareBundle plan={sharing} onInclude={() => { setSharing(null); doExportZip(); }} onLeaveOut={() => doExportWithout(sharing)} onClose={() => setSharing(null)} />}
       {gedcomOpen && (
         <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0} conclusions={project ? currentConclusions(project) : null}
-          onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage}
+          onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage} loadPortrait={loadGedcomPortrait}
           onDownload={downloadBlob} onDone={(msg) => { setGedcomOpen(false); flash(msg); }} onClose={() => setGedcomOpen(false)} />
       )}
       {itemModal && (
