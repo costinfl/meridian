@@ -1,0 +1,105 @@
+{
+  "format": 1,
+  "sources": {
+    "acor": {
+      "title": "A.Co.R. Prahova, Comuna Sălciile",
+      "url": "https://acorprahova.ro/despre-filiala/comunele-membre/comuna-salciile/"
+    },
+    "primaria": {
+      "title": "Primăria Sălciile, Prezentare",
+      "url": "https://primariasalciile.ro/despre-noi/prezentare.php",
+      "note": "Read as a search extract only."
+    },
+    "rowiki": {
+      "title": "Wikipedia (ro), Sălciile, Prahova",
+      "url": "https://ro.wikipedia.org/wiki/S%C4%83lciile,_Prahova",
+      "note": "Read as a search extract only."
+    },
+    "enwiki-rpr": {
+      "title": "Wikipedia (en), Administrative divisions of the Romanian People's Republic",
+      "url": "https://en.wikipedia.org/wiki/Administrative_divisions_of_the_Romanian_People%27s_Republic"
+    },
+    "lege2": {
+      "title": "Legea nr. 2 din 16 februarie 1968",
+      "note": "Date only; the text has not been read."
+    },
+    "dictionary": {
+      "title": "Marele dicționar geografic al Romîniei, 1898–1902",
+      "url": "https://mariuscomper.uk/satul-tau-la-1900/"
+    },
+    "meridian": {
+      "title": "Meridian, src/context/historicalStates.js (years only)",
+      "url": "https://github.com/costinfl/meridian"
+    }
+  },
+  "gaps": [
+    "Ținutul of 1938–1940 is not in the sources read.",
+    "1940–1949: the Brașov administrative inspectorate is mentioned by acor; not modelled.",
+    "1874–1877: Adâncata's plasă is unknown.",
+    "State changes have years only; the exact days need a source."
+  ],
+  "entities": [
+    {"id": "siruta:135155", "level": "village", "type": "sat", "names": [{"name": "Sălciile", "lang": "ro"}], "coord": [44.8165, 26.4925], "xref": {"wikidata": "Q14242323"}},
+    {"id": "siruta:135146", "level": "commune", "type": "comună", "names": [{"name": "Sălciile", "lang": "ro"}], "xref": {"wikidata": "Q2605315"}},
+    {"id": "h:comuna-adancata", "level": "commune", "type": "comună", "names": [{"name": "Adâncata", "lang": "ro"}]},
+    {"id": "h:comuna-ciorani", "level": "commune", "type": "comună", "names": [{"name": "Ciorani", "lang": "ro"}]},
+    {"id": "h:plasa-jilava-ialomita", "level": "district", "type": "plasă", "names": [{"name": "Jilava", "lang": "ro"}]},
+    {"id": "h:plasa-campu-ialomita", "level": "district", "type": "plasă", "names": [{"name": "Câmpu", "lang": "ro"}]},
+    {"id": "h:plasa-cricov-prahova", "level": "district", "type": "plasă", "names": [{"name": "Cricov", "lang": "ro"}]},
+    {"id": "h:plasa-podgoria-cricov", "level": "district", "type": "plasă", "names": [{"name": "Podgoria-Cricov", "lang": "ro"}]},
+    {"id": "h:plasa-campu-prahova", "level": "district", "type": "plasă", "names": [{"name": "Câmpu", "lang": "ro"}]},
+    {"id": "h:plasa-fulga-prahova", "level": "district", "type": "plasă", "names": [{"name": "Fulga", "lang": "ro"}]},
+    {"id": "h:plasa-draganesti-prahova", "level": "district", "type": "plasă", "names": [{"name": "Drăgănești", "lang": "ro"}]},
+    {"id": "h:raion-urlati", "level": "district", "type": "raion", "names": [{"name": "Urlați", "lang": "ro"}]},
+    {"id": "h:raion-cricov", "level": "district", "type": "raion", "names": [{"name": "Cricov", "lang": "ro"}]},
+    {"id": "h:raion-mizil", "level": "district", "type": "raion", "names": [{"name": "Mizil", "lang": "ro"}]},
+    {"id": "h:judet-sacuieni", "level": "county", "type": "județ", "names": [{"name": "Săcuieni", "lang": "ro"}]},
+    {"id": "h:judet-ialomita", "level": "county", "type": "județ", "names": [{"name": "Ialomița", "lang": "ro"}]},
+    {"id": "h:judet-prahova", "level": "county", "type": "județ", "names": [{"name": "Prahova", "lang": "ro"}]},
+    {"id": "h:regiune-prahova", "level": "region", "type": "regiune", "names": [{"name": "Prahova", "lang": "ro"}]},
+    {"id": "h:regiune-ploiesti", "level": "region", "type": "regiune", "names": [{"name": "Ploiești", "lang": "ro"}]},
+    {"id": "h:tara-romaneasca", "level": "state", "type": "principat", "names": [{"name": "Țara Românească", "lang": "ro"}], "xref": {"wikidata": "Q389004"}},
+    {"id": "h:principatele-unite", "level": "state", "type": "principat", "names": [{"name": "Principatele Unite", "lang": "ro"}], "xref": {"wikidata": "Q958291"}},
+    {"id": "h:regatul-romaniei", "level": "state", "type": "regat", "names": [{"name": "Regatul României", "lang": "ro"}], "xref": {"wikidata": "Q203493"}},
+    {"id": "h:rpr", "level": "state", "type": "republică", "names": [{"name": "Republica Populară Română", "lang": "ro"}], "xref": {"wikidata": "Q2685298"}},
+    {"id": "h:rsr", "level": "state", "type": "republică", "names": [{"name": "Republica Socialistă România", "lang": "ro"}], "xref": {"wikidata": "Q842794"}},
+    {"id": "h:romania", "level": "state", "type": "republică", "names": [{"name": "România", "lang": "ro"}], "xref": {"wikidata": "Q218"}}
+  ],
+  "claims": [
+    {"child": "siruta:135155", "parent": "siruta:135146", "from": "1864", "to": "1874", "src": ["acor"]},
+    {"child": "siruta:135155", "parent": "h:comuna-adancata", "from": "1874", "to": "1877", "src": ["acor"], "note": "Only in the source's conclusions; it does not name Adâncata's plasă or county."},
+    {"child": "siruta:135155", "parent": "siruta:135146", "from": "1877", "to": "1930", "src": ["acor"]},
+    {"child": "siruta:135155", "parent": "h:comuna-ciorani", "from": "1930", "to": "1931", "src": ["acor"]},
+    {"child": "siruta:135155", "parent": "siruta:135146", "from": "1931", "src": ["acor"]},
+    {"child": "siruta:135155", "parent": "h:judet-sacuieni", "from": "1778", "to": "1778..1800", "src": ["acor"], "note": "Moved to Ialomița at the end of the 18th century.", "fromAttested": true},
+    {"child": "siruta:135155", "parent": "h:judet-ialomita", "from": "1778..1800", "to": "1844~", "src": ["acor"], "note": "The source says 1844 \"most probably\"."},
+    {"child": "siruta:135155", "parent": "h:judet-prahova", "from": "1844~", "to": "1950-09-06", "src": ["acor", "primaria", "enwiki-rpr"], "note": "End: the law on regions and raions."},
+    {"child": "siruta:135155", "parent": "h:judet-prahova", "from": "1968-02", "src": ["acor", "primaria", "rowiki", "lege2"], "note": "Law 2/1968."},
+    {"child": "siruta:135155", "parent": "h:plasa-jilava-ialomita", "from": "1827", "to": "1831", "src": ["acor"], "note": "Seen on maps of 1827.", "fromAttested": true},
+    {"child": "siruta:135155", "parent": "h:plasa-campu-ialomita", "from": "1831", "to": "1844~", "src": ["acor"], "note": "Autumn 1831."},
+    {"child": "siruta:135155", "parent": "h:plasa-cricov-prahova", "from": "1844~", "to": "1874", "src": ["acor"]},
+    {"child": "siruta:135155", "parent": "h:plasa-cricov-prahova", "from": "1877", "to": "1882", "src": ["acor"], "note": "1874–1877 is left out: the village was in Adâncata, whose plasă is not given."},
+    {"child": "siruta:135155", "parent": "h:plasa-podgoria-cricov", "from": "1882", "to": "1892-11-01", "src": ["acor"]},
+    {"child": "siruta:135155", "parent": "h:plasa-campu-prahova", "from": "1892-11-01", "to": "1899", "src": ["acor"], "note": "Seat at Drăgănești. Whether 1 November is Julian or Gregorian is not stated."},
+    {"child": "siruta:135155", "parent": "h:plasa-podgoria-cricov", "from": "1899", "to": "1908", "src": ["acor"]},
+    {"child": "siruta:135155", "parent": "h:plasa-campu-prahova", "from": "1898..1902", "to": "1898..1902", "src": ["dictionary"], "note": "Vol. 5, p. 332: \"pl. Cîmpul\"; the article gives school figures for 1899–1900 but has no date of its own. Disagrees with acor, which has Podgoria-Cricov from 1899."},
+    {"child": "siruta:135155", "parent": "h:plasa-fulga-prahova", "from": "1908", "to": "1911", "src": ["acor"], "note": "The source gives 1908–1910; 1911 is not covered."},
+    {"child": "siruta:135155", "parent": "h:plasa-draganesti-prahova", "from": "1912", "to": "1950-09-06", "src": ["acor", "enwiki-rpr"]},
+    {"child": "siruta:135155", "parent": "h:raion-urlati", "from": "1950-09-06", "to": "1952", "src": ["rowiki", "enwiki-rpr"], "note": "Disagrees with acor, which names raion Cricov."},
+    {"child": "siruta:135155", "parent": "h:raion-cricov", "from": "1950-09-06..1968-02", "to": "1950-09-06..1968-02", "src": ["acor"], "note": "The source names raions Cricov and Mizil without dates."},
+    {"child": "siruta:135155", "parent": "h:raion-mizil", "from": "1952", "to": "1968-02", "src": ["rowiki", "acor", "lege2"]},
+    {"child": "siruta:135155", "parent": "h:regiune-prahova", "from": "1950-09-06", "to": "1952", "src": ["acor", "rowiki", "enwiki-rpr"]},
+    {"child": "siruta:135155", "parent": "h:regiune-ploiesti", "from": "1952", "to": "1968-02", "src": ["acor", "rowiki", "lege2"]},
+    {"child": "h:judet-sacuieni", "parent": "h:tara-romaneasca", "to": "1859", "src": ["meridian"]},
+    {"child": "h:judet-ialomita", "parent": "h:tara-romaneasca", "to": "1859", "src": ["meridian"]},
+    {"child": "h:judet-prahova", "parent": "h:tara-romaneasca", "to": "1859", "src": ["meridian"]},
+    {"child": "h:judet-prahova", "parent": "h:principatele-unite", "from": "1859", "to": "1881", "src": ["meridian"]},
+    {"child": "h:judet-prahova", "parent": "h:regatul-romaniei", "from": "1881", "to": "1947", "src": ["meridian"]},
+    {"child": "h:judet-prahova", "parent": "h:rpr", "from": "1947", "to": "1965", "src": ["meridian"]},
+    {"child": "h:regiune-prahova", "parent": "h:rpr", "from": "1947", "to": "1965", "src": ["meridian"]},
+    {"child": "h:regiune-ploiesti", "parent": "h:rpr", "from": "1947", "to": "1965", "src": ["meridian"]},
+    {"child": "h:judet-prahova", "parent": "h:rsr", "from": "1965", "to": "1989", "src": ["meridian"]},
+    {"child": "h:regiune-ploiesti", "parent": "h:rsr", "from": "1965", "to": "1989", "src": ["meridian"]},
+    {"child": "h:judet-prahova", "parent": "h:romania", "from": "1989", "src": ["meridian"]}
+  ]
+}

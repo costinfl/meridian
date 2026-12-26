@@ -1,0 +1,182 @@
+// Place history from Hotar (docs/adr/0009-place-history-via-hotar.md). Hotar publishes the villages of the historical
+// Romanian territories and the units they belonged to, as dated claims with sources, in static files on the same site as
+// Meridian (www.costinfl.dev/hotar/). They are read in the browser, on demand: no backend, nothing sent but file paths.
+//
+// Read-only: nothing here is saved or decided (that is gazetteer/hotarImport.js, a user action). `resolve.js` is Hotar's
+// own file, copied verbatim and checked with Hotar's own fixture (src/tests/fixtures/hotar/).
+import { LEVELS, changeRange, join } from "./resolve.js";
+
+export const HOTAR_SITE = "https://www.costinfl.dev/hotar/";
+export const FORMAT = 1;
+/** The map and the place's history on Hotar, on a day (YYYY-MM-DD). */
+export const hotarUrl = (id, day = null) => `${HOTAR_SITE}#place=${id}${day ? `&date=${day}` : ""}`;
+
+export class HotarError extends Error { constructor(kind, message) { super(message); this.kind = kind; } }   // unreachable | format
+
+export const foldName = (s) => String(s ?? "").replace(/[âÂ]/g, "i").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+const ARTICLED = { "județ": "județul", "oraș": "orașul", municipiu: "municipiul", "comună": "comuna", raion: "raionul", regiune: "regiunea" };
+/** A unit's name as one says it: "județul Prahova", "plasa Câmpu", "Kolozs vármegye". "" for one known by its code only. */
+export function unitName(e) {
+  const name = (e.names.find((n) => !e.full && n.lang === "ro") ?? e.names[0])?.name;
+  if (!name) return "";
+  if (e.level === "state" || e.level === "village" || e.exonyms || e.full || e.type === "oblast") return name;
+  return `${ARTICLED[e.type] ?? (e.type === "plasă" ? "plasa" : e.type)} ${name}`;
+}
+
+const DAY = 864e5, END = "9999-12-31", START = "0000-01-01";
+const move = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
+const inYears = (text) => /^\d{4}(~|\.\.\d{4})?$/.test(text ?? "");
+const plainDate = (text) => /^\d{4}(-\d\d){0,2}$/.test(text);
+
+/**
+ * The days on which a claim surely holds: { a, b } (b is the first day after), or null. A plain date ("1919") is taken
+ * at its beginning on both sides, so one unit ends in 1918 and the next begins in 1919. An unsure one ("1844~",
+ * "1778..1800") leaves the unsure years out, up to the day after them. A source that only saw the unit within some years ("1898..1902" on both
+ * sides) counts for all of them.
+ */
+export function daysOf(claim) {
+  const from = claim.from ? changeRange(claim.from) : null, to = claim.to ? changeRange(claim.to) : null;
+  if (from && claim.from === claim.to) return { a: from[0], b: move(from[1], 1) };
+  const a = !from ? START : plainDate(claim.from) ? from[0] : move(from[1], 1), b = to ? to[0] : END;
+  return a < b ? { a, b } : null;
+}
+
+/** The start and the end of a period as dates for Meridian: a year when the source gives a year; the end is included. */
+function written(a, b, yearly) {
+  const year = (day) => day.endsWith("-01-01") && yearly.has(day);
+  return { from: a === START ? null : year(a) ? a.slice(0, 4) : a, to: b === END ? null : year(b) ? String(+b.slice(0, 4) - 1).padStart(4, "0") : move(b, -1) };
+}
+
+const km = (p, q) => { const f = Math.PI / 180, x = (q[1] - p[1]) * f * Math.cos((p[0] + q[0]) / 2 * f), y = (q[0] - p[0]) * f; return 6371 * Math.hypot(x, y); };
+
+function reader(files, links) {
+  const data = join(files, links.same ?? []);
+  const byId = new Map(data.entities.map((e) => [e.id, e])), up = new Map(), down = new Map();
+  const push = (map, k, v) => { if (map.has(k)) map.get(k).push(v); else map.set(k, [v]); };
+  for (const c of data.claims) { push(up, c.child, c); push(down, c.parent, c); }
+  const byItem = new Map();
+  for (const e of data.entities) if (e.xref?.wikidata) push(byItem, e.xref.wikidata, e);
+  const rank = (e) => LEVELS.indexOf(e?.level);
+  let names = null;
+  const get = (id) => byId.get(data.alias.get(id) ?? id) ?? null;
+  const source = (id) => { const s = data.sources[id]; return { title: s?.credit ? `${s.title} (${s.credit})` : s?.title ?? id, url: s?.url ?? null, licence: s?.licence ?? null }; };
+
+  /** The units above `id` on a day, by level rank: Map(rank → Map(unit id → { src, preferred, seen })). */
+  function above(id, day) {
+    const found = new Map(), stack = [id], done = new Set([id]);
+    while (stack.length) for (const c of up.get(stack.pop()) ?? []) {
+      const d = c.days === undefined ? (c.days = daysOf(c)) : c.days;
+      const e = byId.get(c.parent);
+      if (!d || !e || day < d.a || day >= d.b) continue;
+      if (!done.has(c.parent)) { done.add(c.parent); stack.push(c.parent); }
+      if (!unitName(e)) continue;                                      // a commune known by its code only: the next level is used
+      const r = rank(e), level = found.get(r) ?? found.set(r, new Map()).get(r), old = level.get(e.id);
+      level.set(e.id, { src: [...new Set([...(old?.src ?? []), ...c.src])], preferred: !!(old?.preferred || c.preferred), seen: (old?.seen ?? true) && !!c.fromAttested && !c.to });
+    }
+    return found;
+  }
+  const nearest = (found, r) => { const k = [...found.keys()].filter((x) => x > r).sort((a, b) => a - b)[0]; return k === undefined ? null : found.get(k); };
+
+  /**
+   * What a place belonged to: [{ child, from, to, today, options: [{ id, src, preferred }] }], for the place itself first
+   * and then for each unit above it. More than one option: the sources disagree. `today`: seen today only, no beginning.
+   * Where the sources give a village its county and its state, but not the county its state, the village's is used.
+   */
+  function history(id) {
+    const cuts = new Set(), yearly = new Set(), seen = new Set([id]), stack = [id];
+    while (stack.length) for (const c of up.get(stack.pop()) ?? []) {
+      const d = c.days === undefined ? (c.days = daysOf(c)) : c.days;
+      if (d) { cuts.add(d.a); cuts.add(d.b); if (inYears(c.from)) yearly.add(d.a); if (inYears(c.to)) yearly.add(d.b); }
+      if (!seen.has(c.parent)) { seen.add(c.parent); stack.push(c.parent); }
+    }
+    const days = [...cuts].sort(), rows = new Map();
+    days.forEach((a, i) => {
+      if (a === END) return;
+      const b = days[i + 1] ?? END, mine = above(id, a);
+      const add = (child, options) => {
+        if (!options?.size) return;
+        const key = [...options].map(([u, o]) => u + o.preferred + o.seen).sort().join();
+        const list = rows.get(child) ?? rows.set(child, []).get(child), last = list[list.length - 1];
+        if (last && last.key === key && last.b === a) { last.b = b; for (const [u, o] of options) { const old = last.options.get(u); old.src = [...new Set([...old.src, ...o.src])]; } return; }
+        list.push({ key, a, b, options: new Map([...options].map(([u, o]) => [u, { ...o }])) });
+      };
+      add(id, nearest(mine, rank(byId.get(id))));
+      for (const [r, units] of mine) for (const u of units.keys()) {
+        // the only unit of its level: all that is above the place is above it, so a disagreement stays one; where the
+        // units of this level disagree already, each has its own units above it
+        add(u, units.size === 1 ? nearest(mine, r) : nearest(above(u, a), r) ?? nearest(mine, r));
+      }
+    });
+    const order = [...rows.keys()].sort((x, y) => (y === id) - (x === id) || rank(byId.get(x)) - rank(byId.get(y)) || rows.get(x)[0].a.localeCompare(rows.get(y)[0].a));
+    return order.flatMap((child) => rows.get(child).map((r) => ({
+      child, ...written(r.a, r.b, yearly), today: r.b === END && [...r.options.values()].every((o) => o.seen),
+      options: [...r.options].map(([u, o]) => ({ id: u, src: o.src, preferred: o.preferred })).sort((x, y) => y.preferred - x.preferred || x.id.localeCompare(y.id)),
+    })));
+  }
+
+  /** The units above a place on a day in one line, nearest first ("comuna Fulga, județul Prahova, România"). */
+  const where = (id, day) => { const f = above(id, day); return [...f.keys()].sort((a, b) => a - b).map((r) => [...f.get(r).keys()].map((u) => unitName(byId.get(u))).join(" / ")).join(", "); };
+  const today = () => new Date().toISOString().slice(0, 10);
+  const describe = (e) => ({ id: e.id, name: unitName(e), level: e.level, where: where(e.id, today()) || where(e.id, "1930-07-01") || where(e.id, "1904-07-01") || where(e.id, "1900-07-01"), coordinates: e.coord ? { lat: e.coord[0], lon: e.coord[1] } : null, wikidataId: e.xref?.wikidata ?? null });
+
+  /** Villages by name, in any language: whole names first, then names that begin so. */
+  function search(text, limit = 15) {
+    const q = foldName(text);
+    if (q.length < 2) return [];
+    names ??= data.entities.filter((e) => e.level === "village").flatMap((e) => [...new Set(e.names.map((n) => foldName(n.name)))].map((k) => [k, e]));
+    const best = new Map();
+    for (const [k, e] of names) { const s = k === q ? 2 : k.startsWith(q) ? 1 : 0; if (s > (best.get(e) ?? 0)) best.set(e, s); }
+    return [...best].sort(([a, x], [b, y]) => y - x || !!b.coord - !!a.coord || a.id.localeCompare(b.id)).slice(0, limit).map(([e]) => describe(e));
+  }
+
+  /**
+   * The entries of Hotar that a place of the list may be: { sure, found }. Sure: by Hotar's or Wikidata's id. A town is one
+   * item in Wikidata and two entries in Hotar (the municipality and the settlement): for a settlement, the latter.
+   */
+  function match({ hotarId = null, wikidataId = null, kind = "settlement", names: own = [], coordinates = null }) {
+    const known = hotarId && get(hotarId);
+    if (known) return { sure: true, found: [describe(known)] };
+    const items = byItem.get(wikidataId) ?? [], keys = new Set(own.map(foldName));
+    const same = (e) => e.names.some((n) => keys.has(foldName(n.name)));
+    if (kind === "settlement") {
+      const village = items.find((e) => e.level === "village");
+      if (village) return { sure: true, found: [describe(village)] };
+      const seats = items.filter((e) => e.level === "commune").flatMap((e) => (down.get(e.id) ?? []).filter((c) => !c.to).map((c) => byId.get(c.child))).filter((e) => e?.level === "village" && same(e));
+      if (seats.length) return { sure: new Set(seats).size === 1, found: [...new Set(seats)].map(describe) };
+    } else if (items.length) return { sure: items.length === 1, found: items.map(describe) };
+    if (kind !== "settlement" || !keys.size) return { sure: false, found: [] };
+    const at = coordinates && [coordinates.lat, coordinates.lon];
+    const near = data.entities.filter((e) => e.level === "village" && same(e) && (!at || !e.coord || km(at, e.coord) < 5));
+    return { sure: false, found: near.slice(0, 15).map(describe) };
+  }
+
+  return { get, source, history, where, search, match, describe, level: (id) => byId.get(id)?.level };
+}
+
+/**
+ * Hotar's data, read when first needed (about 2 MB compressed) and kept for the session.
+ * @param {{ base?: string, fetchFn?: typeof fetch }} [o]
+ */
+export function createHotar({ base = HOTAR_SITE, fetchFn = (...a) => globalThis.fetch(...a) } = {}) {
+  let ready = null;
+  const get = async (path) => {
+    let response;
+    try { response = await fetchFn(`${base}data/${path}`); } catch (e) { throw new HotarError("unreachable", `Hotar could not be reached (${e.message}).`); }
+    if (!response.ok) throw new HotarError("unreachable", `Hotar could not be reached (${path}: HTTP ${response.status}).`);
+    try { return await response.json(); } catch (e) { throw new HotarError("unreachable", `Hotar's file ${path} could not be read (${e.message}).`); }
+  };
+  return {
+    /** The reader: { get, source, history, where, search, match }. A failure is not remembered. */
+    load() {
+      ready ??= (async () => {
+        const index = await get("index.json");
+        if (index.format !== FORMAT) throw new HotarError("format", `Hotar has changed its files (format ${index.format}); this version of Meridian reads format ${FORMAT}.`);
+        const [links, ...files] = await Promise.all([get(index.links ?? "links.json"), ...index.files.filter((f) => f.what === "units").map((f) => get(f.path))]);
+        return reader(files, links);
+      })();
+      ready.catch(() => { ready = null; });
+      return ready;
+    },
+  };
+}

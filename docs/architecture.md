@@ -98,6 +98,7 @@ src/
     persistence.js         persistent-storage request and status
 
   ingest/                  documents: folder, scanner, reader, router, text extraction, OCR (see Ingestion)
+  atlas/                   reading place history from Hotar (ADR-0009): fetch and Hotar's own resolve.js
   search/ graph/ workers/  placeholders for later phases
   tests/                   the test suite
 ```

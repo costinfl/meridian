@@ -8,6 +8,7 @@ export const UI_GROUPS = new Set(["ui"]);
 export const ALLOWED = {
   evidence: ["storage"],
   conclusions: ["evidence", "models", "storage", "archives"],
+  atlas: [],      // reading Hotar (place history): pure and fetch only
   archives: [],   // reading the Archives indexes (IDX Finder): pure and fetch only
   ingest: ["evidence", "storage"],
   extract: ["evidence", "ingest", "storage"],
@@ -16,7 +17,7 @@ export const ALLOWED = {
   resolve: ["evidence", "graph"],
   tree: ["graph", "models"],   // the 3D family tree: read-only
   context: ["evidence", "models"],
-  gazetteer: ["evidence", "context"],
+  gazetteer: ["evidence", "context", "atlas"],
   storage: [],
   workers: ["evidence", "conclusions", "ingest", "extract", "search", "graph", "resolve", "gazetteer", "models", "storage"],
   // models, ui, and top-level modules (share.js, gedcom.js, theme.js, sampleData.js) are unrestricted
@@ -76,8 +77,8 @@ export function checkDbMethodUse(files) {
 }
 
 // I6: automated modules must never confirm/reject assertions or enter claims as the user.
-const USER_ACTION = /\b(confirmAssertion|rejectAssertion|enterAsUser|supersedeAsUser|decideLink|convertLegacyFacts|confirmLegacyVerified|setFactVerified|applyFactEdit|startReading|correctReading|rewriteReading|saveManualRecord|correctAssertion|attachAssertionToFact|detachFromProject|addRecordFact|addRecordRelative|applyRecordRelative|linkRecordPerson|adoptProposedReading|acceptMatch|rejectMatch|linkMatchTo|createPersonFromPersonas|linkGroupTo|dismissGroup|removeFromGroup|unlinkMatch|reopenLink|linkRecordPlace|linkTreePlace|linkPlaceGroup|skipPlaceText|mergePlaces|linkNote|unlinkNote|addNoteFact|skipNoteFact|withdrawRecord|restoreRecord|markWithdrawn|markRestored|saveIndexEntries|linkIndexEntry|unlinkIndexEntry|confirmFromScan|correctFromScan|addOwnGivenName|removeOwnGivenName)\s*\(/;
-const AUTOMATED = ["ingest/", "extract/", "search/", "graph/", "resolve/", "workers/", "archives/"];
+const USER_ACTION = /\b(confirmAssertion|rejectAssertion|enterAsUser|supersedeAsUser|decideLink|convertLegacyFacts|confirmLegacyVerified|setFactVerified|applyFactEdit|startReading|correctReading|rewriteReading|saveManualRecord|correctAssertion|attachAssertionToFact|detachFromProject|addRecordFact|addRecordRelative|applyRecordRelative|linkRecordPerson|adoptProposedReading|acceptMatch|rejectMatch|linkMatchTo|createPersonFromPersonas|linkGroupTo|dismissGroup|removeFromGroup|unlinkMatch|reopenLink|linkRecordPlace|linkTreePlace|linkPlaceGroup|skipPlaceText|mergePlaces|linkNote|unlinkNote|addNoteFact|skipNoteFact|withdrawRecord|restoreRecord|markWithdrawn|markRestored|saveIndexEntries|linkIndexEntry|unlinkIndexEntry|confirmFromScan|correctFromScan|applyHotarHistory|importFromHotar|addOwnGivenName|removeOwnGivenName)\s*\(/;
+const AUTOMATED = ["ingest/", "extract/", "search/", "graph/", "resolve/", "workers/", "archives/", "atlas/"];
 export function checkUserActionOnly(files) {
   const violations = [];
   for (const [file, source] of Object.entries(files)) {

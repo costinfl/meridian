@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { collectPlaceTexts, suggestPlaces, linkPlaceGroup, linkTreePlace, skipPlaceText, linkedPlacesBySource, searchGazetteer, placeUsage } from "../../gazetteer/linking.js";
 import { importFromWikidata, importFromGeoNames, createManualPlace, placeLabel } from "../../gazetteer/importer.js";
+import { importFromHotar } from "../../gazetteer/hotarImport.js";
+import { hotarUrl } from "../../atlas/hotarIndex.js";
+import HotarHistory, { hotarFor } from "./HotarHistory.jsx";
 import { mergePlaces } from "../../gazetteer/merge.js";
 import { createGeoNames, getGeoNamesUsername } from "../../gazetteer/geonames.js";
 import { settingsCache } from "../../context/wikidata.js";
@@ -46,8 +49,8 @@ function PlacePicker({ library, label, onPick, exclude = null }) {
   );
 }
 
-/** Look a text up on Wikidata (and GeoNames, with your user name) and import a result into the place list. */
-function LookUp({ library, text, wikidata, geonames, onImported }) {
+/** Look a text up on Wikidata, Hotar (and GeoNames, with your user name) and import a result into the place list. */
+function LookUp({ library, text, wikidata, geonames, hotar, onImported }) {
   const [q, setQ] = useState(text);
   const [res, setRes] = useState(null);
   const [msg, setMsg] = useState("");
@@ -57,6 +60,8 @@ function LookUp({ library, text, wikidata, geonames, onImported }) {
     const out = [];
     try { for (const f of await wikidata.searchPlace(q)) out.push({ source: "Wikidata", id: f.qid, label: f.label, detail: [f.description, f.country].filter(Boolean).join(" · ") }); }
     catch (e) { setMsg(`Wikidata: ${e.message}`); }
+    try { for (const h of (await hotar.load()).search(q, 10)) out.push({ source: "Hotar", id: h.id, label: h.name, detail: h.where }); }
+    catch (e) { setMsg((m) => `${m ? `${m}; ` : ""}${e.message}`); }
     const gn = await geonames();
     if (gn) {
       try { for (const g of await gn.search(q)) out.push({ source: "GeoNames", id: g.geonameId, label: g.name, detail: [g.kind, g.adminName1, g.countryName].filter(Boolean).join(" · ") }); }
@@ -67,6 +72,11 @@ function LookUp({ library, text, wikidata, geonames, onImported }) {
   const take = async (r) => {
     setBusy(true); setMsg(`Importing ${r.label} and the places above it…`);
     try {
+      if (r.source === "Hotar") {
+        const place = await importFromHotar({ library, reader: await hotar.load(), hotarId: r.id }), { fresh, empty, blocked } = place.report;
+        const said = fresh ? `Imported ${r.label} with its history.${empty + blocked ? ` ${empty + blocked} period${empty + blocked === 1 ? "" : "s"} left empty: open Fill history from Hotar in Place list to choose.` : ""}` : `${r.label} was in your list already: open Fill history from Hotar in Place list.`;
+        setMsg(said); setRes(null); setBusy(false); onImported?.(place, said); return;
+      }
       const place = r.source === "Wikidata" ? await importFromWikidata({ library, wikidata, qid: r.id }) : await importFromGeoNames({ library, geonames: await geonames(), wikidata, geonameId: r.id });
       setMsg(`Imported ${r.label}.`); setRes(null); onImported?.(place);
     } catch (e) { setMsg(`Import failed: ${e.message}`); }
@@ -89,7 +99,7 @@ function LookUp({ library, text, wikidata, geonames, onImported }) {
 }
 
 /** One place text: where it comes from, the suggestions, and the actions. */
-function PlaceGroup({ library, group, linkedBySource, sourceTitle, version, act, project, wikidata, geonames, onProjectChange }) {
+function PlaceGroup({ library, group, linkedBySource, sourceTitle, version, act, project, wikidata, geonames, hotar, onProjectChange }) {
   const [sugg, setSugg] = useState(null);
   const [looking, setLooking] = useState(false);
   useEffect(() => {
@@ -148,14 +158,14 @@ function PlaceGroup({ library, group, linkedBySource, sourceTitle, version, act,
             {wikidata && <button style={mini} onClick={() => setLooking(!looking)}>Look up…</button>}
             <button style={mini} onClick={() => act("", async () => { onProjectChange?.((p) => skipPlaceText(p, group.key)); return `“${group.text}” left out: not a place.`; })} title="Not a place (or not now): it leaves the list until you bring it back">Not a place</button>
           </div>
-          {looking && <LookUp library={library} text={group.text.split(",")[0]} wikidata={wikidata} geonames={geonames} onImported={() => { setLooking(false); act("", async () => "Imported: it is now among the suggestions."); }} />}
+          {looking && <LookUp library={library} text={group.text.split(",")[0]} wikidata={wikidata} geonames={geonames} hotar={hotar} onImported={(_, said) => { setLooking(false); act("", async () => (said ? `${said} It is now among the suggestions.` : "Imported: it is now among the suggestions.")); }} />}
         </>
       )}
     </li>
   );
 }
 
-function ToLink({ library, groups, snap, project, onProjectChange, version, act, wikidata, geonames }) {
+function ToLink({ library, groups, snap, project, onProjectChange, version, act, wikidata, geonames, hotar }) {
   const [onlyUnlinked, setOnlyUnlinked] = useState(true);
   const [showSkipped, setShowSkipped] = useState(false);
   const [source, setSource] = useState("");
@@ -176,7 +186,7 @@ function ToLink({ library, groups, snap, project, onProjectChange, version, act,
       </div>
       {!list.length && <div style={small}>{groups.length ? "Every place text is linked (or set aside)." : "No place texts yet: places come from records (event places, residences) and from your tree."}</div>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-        {list.slice(0, shown).map((g) => <PlaceGroup key={g.key} library={library} group={g} linkedBySource={linkedBySource} sourceTitle={sourceTitle} version={version} act={act} project={project} onProjectChange={onProjectChange} wikidata={wikidata} geonames={geonames} />)}
+        {list.slice(0, shown).map((g) => <PlaceGroup key={g.key} library={library} group={g} linkedBySource={linkedBySource} sourceTitle={sourceTitle} version={version} act={act} project={project} onProjectChange={onProjectChange} wikidata={wikidata} geonames={geonames} hotar={hotar} />)}
       </ul>
       {list.length > shown && <button style={mini} onClick={() => setShown(shown + PAGE)}>Show more ({list.length - shown})</button>}
     </div>
@@ -188,7 +198,7 @@ const nameRows = (names) => {
   const rows = new Map();
   for (const n of names) {
     const key = `${n.name}|${n.validFrom ?? ""}|${n.validTo ?? ""}`;
-    const r = rows.get(key) ?? { key, name: n.name, validFrom: n.validFrom, validTo: n.validTo, languages: [] };
+    const r = rows.get(key) ?? { key, name: n.name, validFrom: n.validFrom, validTo: n.validTo, languages: [], source: n.source ?? null };
     if (n.language && !r.languages.includes(n.language)) r.languages.push(n.language);
     rows.set(key, r);
   }
@@ -196,17 +206,25 @@ const nameRows = (names) => {
 };
 const span = (from, to) => (from || to ? `${from ?? "…"} – ${to ?? "…"}` : "always");
 
-function PlaceDetail({ library, placeId, groups, project, onProjectChange, version, act, wikidata, onClose }) {
+/** Where a name or a parent was read, with its licence. It may come from somebody's bundle: only a web address is a link. */
+export function SourceNote({ source }) {
+  if (!source) return null;
+  const says = `${source.title}${source.licence ? ` · ${source.licence}` : ""}`;
+  return /^https?:\/\//i.test(source.url ?? "") ? <a href={source.url} target="_blank" rel="noreferrer" style={{ color: C.slate }}>{says}</a> : <span>{says}</span>;
+}
+
+function PlaceDetail({ library, placeId, groups, project, onProjectChange, version, act, wikidata, hotar, onClose }) {
   const [d, setD] = useState(null);
   const [nm, setNm] = useState({ name: "", language: "ro", validFrom: "", validTo: "" });
   const [par, setPar] = useState({ parent: null, hierarchy: "civil", validFrom: "", validTo: "" });
   const [into, setInto] = useState(null);
+  const [filling, setFilling] = useState(false);
   useEffect(() => {
     let alive = true;
     (async () => {
       const place = await library.places.getPlace(placeId);
       const names = await library.places.namesOf(placeId);
-      const parents = await library.places.parentEdgesOf(placeId);
+      const parents = (await library.places.parentEdgesOf(placeId)).sort((a, b) => a.fromDay - b.fromDay);
       if (alive) setD({ place, names: names.sort((a, b) => (a.fromDay ?? -Infinity) - (b.fromDay ?? -Infinity) || a.name.localeCompare(b.name)), parents });
     })();
     return () => { alive = false; };
@@ -214,6 +232,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
   if (!d?.place) return null;
   const { place } = d;
   const used = placeUsage(groups, project, placeId);
+  const when = used.records.map((o) => o.when).filter((w) => /^\d{4}-\d\d-\d\d$/.test(w ?? "")).sort()[0] ?? null;   // your earliest record there
   return (
     <div data-testid="place-detail" style={{ border: `1px solid ${C.rule}`, borderRadius: 4, padding: 10, margin: "8px 0", background: "#fff" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
@@ -224,11 +243,14 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
         {place.coordinates && <a href={`https://www.openstreetmap.org/?mlat=${place.coordinates.lat}&mlon=${place.coordinates.lon}#map=12/${place.coordinates.lat}/${place.coordinates.lon}`} target="_blank" rel="noreferrer" style={{ ...small, color: C.slate }}>{place.coordinates.lat.toFixed(3)}, {place.coordinates.lon.toFixed(3)} (map)</a>}
         <span style={{ flex: 1 }} />
         {place.wikidataId && wikidata && <button style={mini} onClick={() => act("Refreshing from Wikidata", async () => { const r = await importFromWikidata({ library, wikidata, qid: place.wikidataId }); return `Refreshed: ${r.report.names} new names, ${r.report.parents} new parents, ${r.report.created} new places.`; })}>Refresh from Wikidata</button>}
+        {place.hotarId && <a href={hotarUrl(place.hotarId, when)} target="_blank" rel="noreferrer" style={{ ...small, color: C.slate }}>Open in Hotar{when ? ` at ${when}` : ""}</a>}
+        {!filling && place.kind !== "parish" && <button style={mini} title="What it belonged to over time, from dated and sourced data; you confirm before anything is written" onClick={() => setFilling(true)}>Fill history from Hotar…</button>}
         <button style={mini} onClick={onClose}>Close</button>
       </div>
+      {filling && <HotarHistory library={library} place={place} names={d.names} hotar={hotar} when={when} act={act} onClose={() => setFilling(false)} />}
       <div style={h3}>Names over time</div>
       <table style={{ ...small, borderCollapse: "collapse" }}><tbody>
-        {nameRows(d.names).map((n) => <tr key={n.key} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}<LatinHint text={n.name} /></td><td style={{ paddingRight: 10 }}>{n.languages.join(", ") || "—"}</td><td>{span(n.validFrom, n.validTo)}</td></tr>)}
+        {nameRows(d.names).map((n) => <tr key={n.key} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}<LatinHint text={n.name} /></td><td style={{ paddingRight: 10 }}>{n.languages.join(", ") || "—"}</td><td>{span(n.validFrom, n.validTo)}</td><td style={{ paddingLeft: 10 }}><SourceNote source={n.source} /></td></tr>)}
       </tbody></table>
       <div style={{ ...small, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
         <input aria-label="New name" placeholder="name" value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} style={{ ...input, width: 140 }} />
@@ -241,7 +263,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
       {!d.parents.length && <div style={small}>Nothing above it yet.</div>}
       {d.parents.map((e) => (
         <div key={e.id} data-testid="place-parent" style={{ ...small, display: "flex", gap: 6, alignItems: "baseline" }}>
-          <span style={{ color: C.ink }}><PlaceName library={library} id={e.parentId} version={version} /></span><span>{e.hierarchy === "church" ? "church" : "civil"}, {span(e.validFrom, e.validTo)}</span>
+          <span style={{ color: C.ink }}><PlaceName library={library} id={e.parentId} version={version} /></span><span>{e.hierarchy === "church" ? "church" : "civil"}, {span(e.validFrom, e.validTo)}</span><SourceNote source={e.source} />
           <button style={mini} onClick={() => act("Removing", async () => { await library.places.removeParent(e.id); return "Removed from above."; })}>Remove</button>
         </div>
       ))}
@@ -276,7 +298,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
   );
 }
 
-function PlaceList({ library, groups, project, onProjectChange, version, act, wikidata, geonames }) {
+function PlaceList({ library, groups, project, onProjectChange, version, act, wikidata, geonames, hotar }) {
   const [q, setQ] = useState("");
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(null);
@@ -294,7 +316,7 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
         {wikidata && <button style={mini} onClick={() => setAdding(adding === "lookup" ? null : "lookup")}>Look up and import…</button>}
         <button style={mini} onClick={() => setAdding(adding === "hand" ? null : "hand")}>Add by hand…</button>
       </div>
-      {adding === "lookup" && <LookUp library={library} text={q} wikidata={wikidata} geonames={geonames} onImported={(p) => { setAdding(null); setOpen(p.id); act("", async () => "Imported."); }} />}
+      {adding === "lookup" && <LookUp library={library} text={q} wikidata={wikidata} geonames={geonames} hotar={hotar} onImported={(p, said) => { setAdding(null); setOpen(p.id); act("", async () => said ?? "Imported."); }} />}
       {adding === "hand" && (
         <div data-testid="place-by-hand" style={{ ...small, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "flex-start", margin: "6px 0" }}>
           <input aria-label="Place name" placeholder="name" value={hand.name} onChange={(e) => setHand({ ...hand, name: e.target.value })} style={{ ...input, width: 160 }} />
@@ -310,7 +332,7 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
           <span>A parish goes under its church (hierarchy “church”); a village under its commune.</span>
         </div>
       )}
-      {open && <PlaceDetail key={open} library={library} placeId={open} groups={groups} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} onClose={(next) => setOpen(typeof next === "string" ? next : null)} />}
+      {open && <PlaceDetail key={open} library={library} placeId={open} groups={groups} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} hotar={hotar} onClose={(next) => setOpen(typeof next === "string" ? next : null)} />}
       {list && !list.length && <div style={small}>{q ? "No place has this name." : "The place list is empty: link places in To link (Look up imports them), or add one."}</div>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {(list ?? []).slice(0, shown).map((p) => (
@@ -325,8 +347,8 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
   );
 }
 
-/** @param {{ library, project, onProjectChange, storage, wikidata?, geonames? (a client, for tests) }} props */
-export default function PlacesSection({ library, project, onProjectChange, storage = null, wikidata: wdProp = null, geonames: gnProp = undefined, focusKeys = null, focusLabel = "", onBack = null }) {
+/** @param {{ library, project, onProjectChange, storage, wikidata?, geonames?, hotar? (clients, for tests) }} props */
+export default function PlacesSection({ library, project, onProjectChange, storage = null, wikidata: wdProp = null, geonames: gnProp = undefined, hotar: hotarProp = null, focusKeys = null, focusLabel = "", onBack = null }) {
   // opened from the timeline's Places panel on the texts of one place (unlinked records): only those, until Show all
   const [focus, setFocus] = useState(focusKeys?.length ? focusKeys : null);
   const [tab, setTab] = useState("link");
@@ -337,6 +359,7 @@ export default function PlacesSection({ library, project, onProjectChange, stora
   useEffect(() => { let alive = true; library.searchIndex.snapshot().then((s) => alive && setSnap(s)); return () => { alive = false; }; }, [library, version]);
   const groups = useMemo(() => (snap ? collectPlaceTexts(snap, project) : []), [snap, project]);
   const wikidata = wdProp ?? (storage?.getSetting ? wikidataFor(storage) : null);
+  const hotar = hotarProp ?? hotarFor();
   const geonames = async () => {
     if (gnProp !== undefined) return gnProp;
     const username = await getGeoNamesUsername(storage);
@@ -367,8 +390,8 @@ export default function PlacesSection({ library, project, onProjectChange, stora
           {onBack && <> <button style={mini} onClick={onBack} title="Back to the timeline: what you linked shows on the lane">← Back to the timeline</button></>}
         </div>
       )}
-      {tab === "link" && <ToLink library={library} groups={focus ? groups.filter((g) => focus.includes(g.key)) : groups} snap={snap} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} geonames={geonames} />}
-      {tab === "list" && <PlaceList library={library} groups={groups} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} geonames={geonames} />}
+      {tab === "link" && <ToLink library={library} groups={focus ? groups.filter((g) => focus.includes(g.key)) : groups} snap={snap} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} geonames={geonames} hotar={hotar} />}
+      {tab === "list" && <PlaceList library={library} groups={groups} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} geonames={geonames} hotar={hotar} />}
     </div>
   );
 }
