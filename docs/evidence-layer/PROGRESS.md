@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Merge of the forest (PR #64, answered). Then a small GEDCOM import PR (pictures of people offered as portraits, and Meridian's own conclusions read back as conclusions), and the research log, with its own plan.
-- **Last updated:** 2026-12-25 (the forest: answers)
+- **Next action:** Merge of the GEDCOM import PR (PR #65, answered). Then the research log, with its own plan.
+- **Last updated:** 2026-12-26 (GEDCOM: answers)
 
 ## Phase overview
 
@@ -350,6 +350,8 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-24 | The forest: scope | Asked for by the user. Today's tree stays, with a switch Tree / Forest. The jump is at anyone in two families and lands on the same person. Children grow fully on both parents' trees. Everybody connected to the focus person is in the forest. |
 | 2026-12-24 | The forest: found while building | A partner without parents stands on the partner's tree, but the focus person's own forefathers always keep a tree of their name: else a father with no parents entered would lose his to his wife's family. The leaf marks only who married in or was adopted, because children are on both trees. |
 | 2026-12-25 | The forest: answers (PR #64) | (a) A father without parents entered always has a tree of his surname, not only the focus person's forefathers; without children he stands on his wife's. (b) Families with no known link to the focus person have trees too, beyond a gap at the edge of the meadow, with dashed signs, and are counted apart. Somebody without any relative has no tree. |
+| 2026-12-25 | GEDCOM import: portraits and conclusions | As decided in PR #62 (b) and #63 (a). Conclusions are read only from a file whose source program is Meridian, onto the facts the import adds and onto parents and couples that never had one here (I1, I6). Two children of one name: the export now says which child, and an older file that does not is left unread. Portraits: only for people without one, one click each, never by itself. |
+| 2026-12-26 | GEDCOM import: answers (PR #65) | (a) Conclusions are read by Meridian's exact wording from any program's file, also when their notes became records of their own. (b) GEDCOM export writes portraits, in the zip, on by default; a living person's only with *In full*. Only the square around the frame goes out: the whole picture may show living people. |
 | 2026-12-19 | GEDCOM import ids | An imported person's id is `imp_<xref>_<hash>`, the hash (FNV-1a, base 36) of the HEAD SOUR and the person's name, birth and death dates; families use the same ids. Old `imp_<xref>` ids match on re-import when name, birth and death years agree, or for the whole file when most colliding people agree (some edited since) | A second file with overlapping xrefs (I1, I2, …) was dropped as "already here" and its families pointed at the wrong people (found in the GEDCOM 7.0 work: "Imported 8 people (3 already here)") | A hash of the whole HEAD (date and file name change on every export, so a re-export would duplicate everyone); a random id per import (re-import no longer idempotent); asking the user which file it is |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -421,6 +423,12 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 - ~~Link a stamp / margin-note record to the main entry's record ("this stamp is about that child").~~ Done 2026-12-15 (see Stamps and margin notes report).
 
 ## Phase reports
+
+### GEDCOM import report: portraits and conclusions (PR #62 b, PR #63 a)
+- **Built:** `gedcom.js` (`conclusions` from `parseGedcom`, placed by `mergeGedcomImport`), `gedcomPortraits.js` (which pictures are offered), `ImportPortraits.jsx` (the window), `usePicture` and `undoPicture` in `models/portrait.js`. A conclusion read from a file has `origin: "gedcom"`.
+- **Storage:** a portrait uses the file of the document made from the same picture, so it is stored once, and leaving out living people's portraits still sees evidence that holds it.
+- **Real-browser check** (Chromium, desktop and phone size): a GEDZIP with 3 conclusions and 2 pictures; a portrait set, saved and shown on the person's page; the same file again adds nothing twice and offers only who is left. No page errors.
+- **Tests:** 1211 (new: `gedcomOwn`, 12). Changed: `conflictsUi` (a conclusion on a birth was expected as its note) and `gedcom7` (a person's picture now says whose it is).
 
 ### The forest report (added on request after the feature review's round 2)
 - **Built:** `src/tree/forest.js`, `clearing.js`, `plant.js`, `scene/far.js`; the switch, jump, way back, signs, find and list in `TreePage.jsx`. Read-only (I6 untouched).
@@ -1543,3 +1551,5 @@ Template for each phase:
 | 2026-12-23 | Round 2, fourth PR | see git log | PR #62 merged and deployed. Conflicts and conclusions (1172 tests). |
 | 2026-12-24 | The forest | see git log | PR #63 merged and deployed. The forest of the extended family (1196 tests). |
 | 2026-12-25 | The forest: answers | see git log | PR #64: fathers' own trees, families with no known link at the edge, whole-forest view fits every tree (1199 tests). |
+| 2026-12-25 | GEDCOM import: portraits and conclusions | see git log | PR #64 merged and deployed. Portraits offered from a GEDZIP, conclusions read back (1207 tests). |
+| 2026-12-26 | GEDCOM import: answers | see git log | PR #65: conclusions from any program's file, portraits in the export (1211 tests). |

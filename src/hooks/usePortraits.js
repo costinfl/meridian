@@ -24,6 +24,14 @@ export function cutPortrait(img, frame, size = SIZE) {
   return { canvas, url: canvas.toDataURL("image/jpeg", 0.9) };
 }
 
+/** A portrait for a file to share: only the square around its frame, as a JPEG ({ bytes, mimeType }), or null. */
+export async function exportPortrait({ storage, source, frame }) {
+  const blob = await storage.loadBlob(source.blobKey);
+  if (!blob) return null;
+  const { canvas } = cutPortrait(await readPicture(blob), frame, 1000), out = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.9));
+  return out ? { bytes: new Uint8Array(await out.arrayBuffer()), mimeType: "image/jpeg" } : null;
+}
+
 const keyOf = ({ source, frame }) => JSON.stringify([source.blobKey, frame.x, frame.y, frame.r]);
 
 /**

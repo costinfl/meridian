@@ -17,13 +17,14 @@ export function conclusionOf(project, subject) {
   return { current, earlier: all.filter((n) => n !== current).reverse() };
 }
 
-/** Write or reword. The same words again change nothing. */
-export function writeConclusion(project, subject, text) {
+/** Write or reword. The same words again change nothing. `origin`: "gedcom" when it was read from a file. */
+export function writeConclusion(project, subject, text, { origin = null } = {}) {
   const { current } = conclusionOf(project, subject), said = String(text ?? "").trim();
   if (!said) throw new Error("Write why you decided this way.");
   if (current?.text === said) return project;
   const { project: next, item } = addProofNote(project, { subjects: [subject], text: said });
-  return current ? { ...next, proofNotes: next.proofNotes.map((n) => (n.id === item.id ? { ...n, supersedesId: current.id } : n)) } : next;
+  const more = { ...(current ? { supersedesId: current.id } : {}), ...(origin ? { origin } : {}) };
+  return current || origin ? { ...next, proofNotes: next.proofNotes.map((n) => (n.id === item.id ? { ...n, ...more } : n)) } : next;
 }
 
 export function removeConclusion(project, subject, at = new Date().toISOString()) {

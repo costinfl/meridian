@@ -149,7 +149,7 @@ describe("a family's marriage, a citation's quality, the pictures of people and 
     expect(r.skipped).toMatchObject({ tags: {}, records: {} });
   });
   it("a person's and a family's own pictures, with whose they are", () => {
-    expect(r.ownMedia).toEqual([{ path: "./media/ion%20portrait.jpg", label: "Ion Hariton" }, { path: "media/wedding.jpg", label: "Wedding photograph" }]);
+    expect(r.ownMedia).toEqual([{ path: "./media/ion%20portrait.jpg", label: "Ion Hariton", personId: r.people[0].id }, { path: "media/wedding.jpg", label: "Wedding photograph" }]);
     expect(mediaPath("./media/ion%20portrait.jpg")).toBe("media/ion portrait.jpg");
     expect(mediaPath("media\\a.jpg")).toBe("media/a.jpg");
     expect(missingMediaCount(r)).toBe(3);

@@ -35,6 +35,9 @@ import { treeCheck, setTreeChecked } from "./models/treeCheck.js";
 import { citedBy, removeSource } from "./models/sources.js";
 import { livingPortraits, portraitsFrom, withoutLivingPortraits } from "./models/portrait.js";
 import ShareBundle from "./components/ShareBundle.jsx";
+import ImportPortraits from "./components/ImportPortraits.jsx";
+import { exportPortrait } from "./hooks/usePortraits.js";
+import { portraitOffers } from "./gedcomPortraits.js";
 import { useBackup } from "./hooks/useBackup.js";
 import TreeCheck from "./components/TreeCheck.jsx";
 import PeoplePicker from "./components/PeoplePicker.jsx";
@@ -943,6 +946,7 @@ export default function App() {
   const loadGedcomEvidence = evidenceOn && storage?.dbTransact
     ? async () => (await import("./conclusions/gedcomEvidence.js")).gedcomEvidence(await evidenceLibrary(), project)
     : null;
+  const loadGedcomPortrait = ({ source, frame }) => exportPortrait({ storage, source, frame });
   const loadGedcomImage = async (image) => exportRecordImage({ library: await evidenceLibrary(), storage, image });
   // Back up keeps everything, without a question; a bundle to share asks about portraits of living people (2026-12-22)
   const [sharing, setSharing] = useState(null);   // what leaving them out would do, while the question is open
@@ -973,6 +977,7 @@ export default function App() {
     }
     setExportMenuOpen(false);
   };
+  const [offered, setOffered] = useState(null);   // pictures of people in the file just imported (PR #62 review, b)
   const doImportFile = async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
@@ -990,6 +995,7 @@ export default function App() {
         const { parsed } = dedupeSources(await readGedcomFile(f), project?.sources ?? []);
         // a GEDZIP's images: documents in the evidence library, the citations pointing to their pages (PR #54 review, b)
         let images = null;
+        const pictures = { ownMedia: parsed.ownMedia ?? [], media: parsed.media ?? [] };   // before their paths are dropped
         parsed.skipped.missingMedia = missingMediaCount(parsed);
         if (parsed.media?.length && evidenceOn && storage?.dbTransact && parsed.people.length) {
           const { importGedcomMedia, browserImageSize } = await import("./gedcomMedia.js");
@@ -1008,6 +1014,8 @@ export default function App() {
           // people and their families (parents, spouses) together; a re-import adds missing families only
           const counts = mergeGedcomImport(project ?? { people, families: [] }, parsed);
           updateProject((prev) => mergeGedcomImport(prev, parsed).project);
+          const offers = storage ? portraitOffers({ ...pictures, project: counts.project, idHere: counts.idHere, blobKeys: images?.blobKeys }) : [];
+          if (offers.length) setOffered(offers);
           const had = new Set(tree.open.map((f) => f.id));
           const odd = treeCheck(counts.project).open.filter((f) => !had.has(f.id)).length;
           impSrc.forEach((s) => addSource(s));
@@ -1016,7 +1024,7 @@ export default function App() {
           // the citations that show a page, of the people added (a person already here keeps their facts)
           const here = new Set((project?.people ?? people).map((p) => p.id));
           const shown = factsOf({ people: imp.filter((p) => !here.has(p.id)) }).flatMap((f) => f.citations ?? []).filter((c) => c.copyId).length;
-          const left = [images && images.added + images.known ? `Images: ${images.added} added to Documents${images.known ? ` (${images.known} already there)` : ""}${shown ? `, ${shown} shown by citations` : ""}.` : "", odd ? `${odd} date${odd === 1 ? "" : "s"} to check: Check the tree.` : "", leftOutLine(parsed.skipped)].filter(Boolean).join(" ");
+          const left = [counts.addedConclusions ? `${counts.addedConclusions} conclusion${counts.addedConclusions === 1 ? "" : "s"} read back.` : "", images && images.added + images.known ? `Images: ${images.added} added to Documents${images.known ? ` (${images.known} already there)` : ""}${shown ? `, ${shown} shown by citations` : ""}.` : "", odd ? `${odd} date${odd === 1 ? "" : "s"} to check: Check the tree.` : "", leftOutLine(parsed.skipped)].filter(Boolean).join(" ");
           flash(`Imported ${counts.addedPeople} people${known ? ` (${known} already here)` : ""}, ${fams} famil${fams === 1 ? "y" : "ies"}${impSrc.length ? ` and ${impSrc.length} source${impSrc.length === 1 ? "" : "s"}` : ""} — add them from "+ relative".${left ? ` ${left}` : ""}`, left ? 10000 : undefined);
         }
       }
@@ -1451,10 +1459,11 @@ export default function App() {
       )}
 
       {/* item modal — create / edit / view */}
+      {offered && project && <ImportPortraits offers={offered} project={project} storage={storage} onChange={updateProject} onClose={() => setOffered(null)} />}
       {sharing && <ShareBundle plan={sharing} onInclude={() => { setSharing(null); doExportZip(); }} onLeaveOut={() => doExportWithout(sharing)} onClose={() => setSharing(null)} />}
       {gedcomOpen && (
         <GedcomExport people={people} families={project?.families ?? []} toJoin={project ? couplesToJoin(project) : 0} conclusions={project ? currentConclusions(project) : null}
-          onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage}
+          onNotLiving={(id) => updateProject((prev) => updatePersonBasics(prev, id, { living: "no" }))} sources={sources} baseName={safeProjectName} loadEvidence={loadGedcomEvidence} loadImage={loadGedcomImage} loadPortrait={loadGedcomPortrait}
           onDownload={downloadBlob} onDone={(msg) => { setGedcomOpen(false); flash(msg); }} onClose={() => setGedcomOpen(false)} />
       )}
       {itemModal && (

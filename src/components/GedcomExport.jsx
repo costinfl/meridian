@@ -6,6 +6,7 @@ import { gedcomPackage } from "../gedcomZip.js";
 import { withholdLiving } from "../gedcomLiving.js";
 import { livingPeople } from "../models/living.js";
 import { displayName } from "../models/project.js";
+import { portraitOf } from "../models/portrait.js";
 
 // Export GEDCOM with sources (2026-12-19): the version (5.5.1 or 7.0), the records' images in a zip, and what goes out.
 // An image is the record's box cut from its page; the citation's PAGE names the whole page (PR #52 review, b).
@@ -83,12 +84,13 @@ async function turned(img, rotation) {
 }
 /**
  * The dialog. `loadEvidence()` gives the evidence of the export (gedcomEvidence) or null without the evidence layer;
- * `loadImage(page)` a page's image; `onDownload(blob, fileName)` saves the file.
+ * `loadImage(page)` a page's image; `loadPortrait({ source, frame })` a portrait cut from its picture; `onDownload(blob, fileName)` saves the file.
  */
-export default function GedcomExport({ people: allPeople, families: allFamilies = [], toJoin = 0, onNotLiving = null, conclusions = null, sources, baseName, loadEvidence, loadImage, onDownload, onDone, onClose }) {
+export default function GedcomExport({ people: allPeople, families: allFamilies = [], toJoin = 0, onNotLiving = null, conclusions = null, sources, baseName, loadEvidence, loadImage, loadPortrait = null, onDownload, onDone, onClose }) {
   const [allEvidence, setEvidence] = useState(undefined);   // undefined: reading; null: no evidence layer
   const [version, setVersion] = useState("5.5.1");
   const [withImages, setWithImages] = useState(true);
+  const [withPortraits, setWithPortraits] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -109,12 +111,14 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
   const checkedWeak = checkedWeakUnverified(people);   // written though not verified (PR #56 review, a)
   const checkedLine = checkedWeak ? `${plural(checkedWeak, "fact")} on weak citations, checked, included (not verified)` : "";
   const images = withImages && pages > 0;
+  // of the people written out: a living one's only in full (PR #65 review, b)
+  const faces = useMemo(() => (loadPortrait ? people.filter((p) => !p.withheld && portraitOf(sources, p)).length : 0), [people, sources, loadPortrait]);
   const go = async () => {
     setBusy(true); setError("");
     try {
-      const out = await gedcomPackage({ people, families, sources, version, evidence, conclusions, withImages: images, loadImage, baseName });
+      const out = await gedcomPackage({ people, families, sources, version, evidence, conclusions, withImages: images, loadImage, withPortraits: withPortraits && faces > 0, loadPortrait, baseName });
       onDownload(out.bytes ? new Blob([out.bytes], { type: out.mimeType }) : new Blob([out.text], { type: out.mimeType }), out.fileName);
-      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${checkedLine ? `; ${checkedLine}` : ""}${withheld ? `; ${withheld}` : ""}`);
+      onDone?.(`Exported GEDCOM ${version}${facts + records ? ` with ${plural(facts, "fact")} cited and ${plural(records, "linked record")}` : ""}${images ? `, ${plural(out.images, "record image")}` : ""}${out.missing ? ` (${plural(out.missing, "record")} without an image)` : ""}${out.portraits ? `, ${plural(out.portraits, "portrait")}` : ""}${out.missingPortraits ? ` (${plural(out.missingPortraits, "portrait")} could not be read)` : ""}${checkedLine ? `; ${checkedLine}` : ""}${withheld ? `; ${withheld}` : ""}`);
     } catch (e) { setError(`Export failed: ${e.message}`); setBusy(false); }
   };
 
@@ -130,8 +134,11 @@ export default function GedcomExport({ people: allPeople, families: allFamilies 
         <label style={{ ...small, display: "block", opacity: pages ? 1 : 0.6 }}>
           <input type="checkbox" checked={images} disabled={!pages} onChange={(e) => setWithImages(e.target.checked)} /> Include the records' images ({version === "7.0" ? ".gdz" : ".zip"}; each record cut from its page)
         </label>
+        {faces > 0 && <label style={{ ...small, display: "block" }}>
+          <input type="checkbox" checked={withPortraits} onChange={(e) => setWithPortraits(e.target.checked)} /> Include the portraits ({version === "7.0" ? ".gdz" : ".zip"}; only what is inside the frame, not the whole picture)
+        </label>}
         <div data-testid="gedcom-counts" style={{ ...small, color: C.ink, margin: "8px 0" }}>
-          {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "record image")}${checkedLine ? ` · ${checkedLine}` : ""}`}
+          {evidence === undefined ? "Reading the records…" : `${plural(people.length, "person", "people")} · ${plural(facts, "fact")} with sources · ${plural(records, "linked record")} · ${plural(pages, "record image")}${faces ? ` · ${plural(faces, "portrait")}` : ""}${checkedLine ? ` · ${checkedLine}` : ""}`}
         </div>
         {living.length > 0 && (
           <fieldset data-testid="gedcom-living" style={{ border: `1px solid ${C.rule}`, borderRadius: 3, padding: "6px 10px", margin: "8px 0" }}>

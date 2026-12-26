@@ -1,7 +1,7 @@
 import { sha256Hex } from "./evidence/domain/hash.js";
 import { classifyFile } from "./ingest/fileTypes.js";
 import { linkProjectSourceToLibrary } from "./conclusions/linkLegacySource.js";
-import { factsOf, dropMediaFiles, mediaPath } from "./gedcomImport.js";
+import { factsOf, dropMediaFiles, mediaPath, blobKeyOf } from "./gedcomImport.js";
 
 // The images of a GEDZIP into the evidence library (PR #54 review, b, 2026-12-19). Each image becomes a document
 // (a DigitalCopy stored in the browser, with its page), under the library source of the first citation that shows it
@@ -11,14 +11,14 @@ import { factsOf, dropMediaFiles, mediaPath } from "./gedcomImport.js";
 // or confirmed: the pages wait in Documents like any added file. Other files (not images Meridian reads) are counted.
 
 const baseName = (path) => String(path).split("/").pop();
-const blobKeyOf = (sha256, name) => `doc_${sha256.slice(0, 16)}_${baseName(name).replace(/[^\w.-]+/g, "_")}`;
 
 /**
  * @param {{ library, storage, parsed, sources: object[], media: { path: string, bytes: Uint8Array }[],
  *   imageSize: (bytes: Uint8Array, mimeType: string) => Promise<{ width: number, height: number }> }} args
  *   `sources`: the project's sources together with the file's new ones (after dedupeSources).
- * @returns {Promise<{ added: number, known: number, notRead: number, cited: number, sourcePatches: Map<string, object> }>}
- *   `sourcePatches`: project source id -> { librarySourceId } for the sources now linked to the library.
+ * @returns {Promise<{ added: number, known: number, notRead: number, cited: number, sourcePatches: Map<string, object>, blobKeys: Map<string, string> }>}
+ *   `sourcePatches`: project source id -> { librarySourceId } for the sources now linked to the library;
+ *   `blobKeys`: path -> the key of the picture's stored file (none for one kept in a folder).
  */
 export async function importGedcomMedia({ library, storage, parsed, sources, media = [], imageSize }) {
   const byPath = new Map();   // a file's path -> the citations that show it
@@ -41,7 +41,7 @@ export async function importGedcomMedia({ library, storage, parsed, sources, med
     return r.librarySourceId;
   };
 
-  const out = { added: 0, known: 0, notRead: 0, cited: 0, sourcePatches };
+  const out = { added: 0, known: 0, notRead: 0, cited: 0, sourcePatches, blobKeys: new Map() };
   for (const { path, bytes } of media) {
     const type = classifyFile(path);
     if (!type.supported || type.kind !== "image") { out.notRead++; continue; }
@@ -57,6 +57,7 @@ export async function importGedcomMedia({ library, storage, parsed, sources, med
       copy = (await library.copies.register({ sha256, fileName: baseName(path), mimeType: type.mimeType, storage: { mode: "blob", blobKey }, sourceId, ...(label ? { label } : {}) })).copy;
       out.added++;
     }
+    if (copy.storage?.mode === "blob" && copy.storage.blobKey) out.blobKeys.set(mediaPath(path), copy.storage.blobKey);
     // its page: one for a JPEG or PNG now; a TIFF's pages are made when it is read in Documents
     let pageId = (await library.pages.listPages(copy.id))[0]?.id ?? null;
     if (!pageId && type.mimeType !== "image/tiff" && imageSize) {
