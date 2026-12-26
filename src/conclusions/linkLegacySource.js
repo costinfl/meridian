@@ -18,10 +18,29 @@ export async function linkProjectSourceToLibrary({ library, loadBlob, project, s
   const src = (project?.sources ?? []).find((s) => s.id === sourceId);
   if (!src) throw new Error(`Project source not found: ${sourceId}`);
   const warnings = [];
-  const done = (librarySourceId, extra) => {
-    const patch = { librarySourceId };
+  const done = (librarySourceId, extra, agreed = {}) => {
+    const patch = { librarySourceId, ...agreed };   // agreed: { workAt }, both sides say the same now
     const next = { ...project, sources: project.sources.map((s) => (s.id === sourceId ? { ...s, ...patch } : s)) };
     return { project: next, patch, librarySourceId, repositoryId: null, copyId: null, copyCreated: false, warnings, ...extra };
+  };
+
+  // The attached file becomes a DigitalCopy (identity = content hash).
+  const registerFile = async (libSource) => {
+    const blob = await loadBlob(src.blobKey);
+    if (!blob) { warnings.push(`attached file ${src.blobKey} was not found in storage; no copy registered`); return { copyId: null, copyCreated: false }; }
+    const { copy, created, duplicate } = await library.copies.registerFile(blob, {
+      sourceId: libSource.id,
+      fileName: src.fileName ?? "",
+      mimeType: src.mimeType ?? blob.type ?? "",
+      storage: { mode: "blob", blobKey: src.blobKey },
+      accessUrl: src.url ?? "",
+    });
+    if (duplicate?.kind === "possible-version") warnings.push("this file looks like another version of a file already in the library (same name, different content); it is flagged for a keep-both / replace decision");
+    if (!created && copy.sourceId !== libSource.id) {
+      if (!copy.sourceId) await library.copies.update(copy.id, { sourceId: libSource.id });
+      else warnings.push("the same file is already registered under another library source");
+    }
+    return { copyId: copy.id, copyCreated: created };
   };
 
   // Idempotent: already linked and still present in the library.
@@ -29,6 +48,11 @@ export async function linkProjectSourceToLibrary({ library, loadBlob, project, s
     const existing = await library.sources.get(src.librarySourceId);
     if (existing) {
       const copies = await library.copies.listBySource(existing.id);
+      // a file added to the source since then becomes a copy too (one list of sources, 2026-12-26)
+      if (src.blobKey && !src.fileMissing && !copies.some((c) => c.storage?.blobKey === src.blobKey)) {
+        const file = await registerFile(existing);
+        if (file.copyId) return done(existing.id, { repositoryId: existing.repositoryId, ...file });
+      }
       return done(existing.id, { repositoryId: existing.repositoryId, copyId: copies[0]?.id ?? null });
     }
     warnings.push("previous librarySourceId no longer exists in the library; linking again");
@@ -45,38 +69,18 @@ export async function linkProjectSourceToLibrary({ library, loadBlob, project, s
 
   const dateText = (src.date ?? "").trim();
   const libSource = await library.sources.create({
-    kind: KIND_BY_TYPE[src.type] ?? "other",
+    kind: src.kind || (KIND_BY_TYPE[src.type] ?? "other"),
     title: src.title || "Untitled source",
     citation: src.citation ?? "",
+    ...(src.callNumber ? { callNumber: src.callNumber } : {}),
     dateText,
     dateRange: ISO_PREFIX.test(dateText) ? { from: dateText, to: dateText } : null,
     url: src.url ?? "",
     repositoryId,
   });
 
-  // The attached file, if any, becomes a DigitalCopy (identity = content hash).
-  let copyId = null, copyCreated = false;
-  if (src.blobKey && !src.fileMissing) {
-    const blob = await loadBlob(src.blobKey);
-    if (blob) {
-      const { copy, created, duplicate } = await library.copies.registerFile(blob, {
-        sourceId: libSource.id,
-        fileName: src.fileName ?? "",
-        mimeType: src.mimeType ?? blob.type ?? "",
-        storage: { mode: "blob", blobKey: src.blobKey },
-        accessUrl: src.url ?? "",
-      });
-      copyId = copy.id; copyCreated = created;
-      if (duplicate?.kind === "possible-version") warnings.push("this file looks like another version of a file already in the library (same name, different content); it is flagged for a keep-both / replace decision");
-      if (!created && copy.sourceId !== libSource.id) {
-        if (!copy.sourceId) await library.copies.update(copy.id, { sourceId: libSource.id });
-        else warnings.push("the same file is already registered under another library source");
-      }
-    } else {
-      warnings.push(`attached file ${src.blobKey} was not found in storage; no copy registered`);
-    }
-  }
+  const { copyId, copyCreated } = src.blobKey && !src.fileMissing ? await registerFile(libSource) : { copyId: null, copyCreated: false };
   if (src.type === "text" && src.text) warnings.push("text-only sources have no file; no copy registered");
 
-  return done(libSource.id, { repositoryId, copyId, copyCreated });
+  return done(libSource.id, { repositoryId, copyId, copyCreated }, { workAt: libSource.updatedAt });
 }

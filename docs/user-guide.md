@@ -48,7 +48,7 @@ Toolbar buttons, left to right:
 | **Context source** | **Wikidata + built-in** (looks up history on Wikidata) or **Built-in only (offline)** |
 | **Import** | Loads a Meridian bundle (`.zip`) or a GEDCOM file (`.ged`, or a GEDZIP `.gdz`) |
 | **Export ▾** | Saves a Meridian bundle or a GEDCOM file, or makes a [printable report](#a-report-to-print) |
-| **Sources** | Opens the sources panel; the number is how many sources the project has |
+| **Sources** | Opens the [Sources](#sources) page; click again to go back to the timeline |
 | **Evidence** | Only shown when the evidence preview is switched on |
 | **+** / **−** | Zoom in and out |
 | **Fit life** | Frames the focus person's lifetime |
@@ -270,26 +270,35 @@ Julian and Gregorian dates are compared as real days. A year alone, *about*, *be
 
 ## Sources
 
-Click **Sources** to open the panel on the right.
+Click **Sources** to open the Sources page: one list of the works your facts and records rest on. It holds the sources you added to the project and, with the evidence layer on, the works your accepted records and attached values come from, each once. **All my works** adds those of your other projects and those nothing uses yet.
 
-**Add a source** with **+ Add**:
+**Find one** by title, archive, reference, citation, note or file name, and by kind; or show only the verified ones, those nothing rests on, or those with files. **Choose one** to see its details, its files and what rests on it: every fact that cites it (click the name to open that person's page) and how many accepted records come from it. A file kept only with the project can be opened with **Read it in Documents**.
 
-| Field | Notes |
+**Add a source…** and **Edit…** open the same form, in two parts:
+
+| The work | Notes |
 | --- | --- |
-| Type | Image, document, audio, video, link (URL), or text |
 | Title | Required |
-| File / URL / Text | A file for image, document, audio and video; an address for a link; a transcription or extract for text |
+| Kind | Parish register, census, book, picture, web page… |
 | Date | Free text, for example `1923` or `circa 1900` |
-| Repository | Where the original is held, for example an archive |
-| Description | A short description |
-| Citation (APA7) | The full reference. It always travels with the project, even if the file is removed from a bundle |
-| Verified source | Your own mark: tick when you have checked the source |
-| Link to people | The people this source concerns |
-| Year range | Optional years the source covers |
+| Archive, or who keeps it | Where the original is held |
+| Fond, inventory, file number | The archive reference |
+| Web address, citation | The citation always travels with the project, even if the file is removed from a bundle |
 
-In the list you can filter by type, switch **Verified** on or off, **Edit** a source, and remove it (**×**). Editing opens the same form as adding; the file can be replaced (the old one stays stored, since your evidence may use it). A source that is also in the evidence library changes here only. Removing one that facts cite asks first: their citations of it go too. A **File missing** tag means the source came from a bundle whose media file had been removed; its citation is kept.
+| In this project | Notes |
+| --- | --- |
+| Description, note or transcription | Your own words about it |
+| File | A picture, document, sound or film. A replaced file stays stored, since your evidence may use it |
+| People, first and last year | Whom and what years it concerns |
+| Verified | Your own mark that you have checked the source |
 
-**Use a source**: in an item's editor, choose it under **Source**. In the read-only view of an item, images are shown and files and links can be opened.
+**A change to the work shows everywhere.** The form names the other projects that use it; they take the change when you next open them. If a project had worded the same field in its own way, nothing is overwritten: the source says *worded differently in the library*, and you choose the words to keep.
+
+**The same work twice.** *2 sources may be the same* appears when two have the same title or the same file, and their dates, archives, references and web addresses do not say otherwise. Look at them side by side, choose the words where they differ, and **Join** them, or say **Not the same**. Citations, portraits, pins, notes, people and files all go to the joined source. **Undo** is offered until you change something else in the project or leave the page.
+
+**Remove…** takes a source out of this project, and asks first when facts cite it: their citations of it go too. The work and its records stay in your evidence library, under **All my works**. **File missing** means the source came from a bundle without its file; its words are kept.
+
+**Use a source**: in an item's editor, choose it under **Source** or in a citation. Works known only through your records are listed under *From your records*; citing one adds it to the project.
 
 Attached files are stored in your browser together with the project. Large scans make bundles large.
 
@@ -376,6 +385,7 @@ Roles are written as occupations with a date range, events as generic events wit
 - **A GEDZIP's images.** With the evidence layer on, the images in a `.gdz` (JPEG, PNG, TIFF…) are added to **Documents**, each under the source of the citation that shows it (an image no citation shows goes to the Inbox; a person's or a family's own picture is labelled with whose it is, e.g. *ion portrait.png · Ion Hariton*), and an image already there is not added twice. A citation that shows an image has **Open the page** in the editor, which opens that page in Documents. Nothing on the page is read for you: read it as any document you add. Files that are not images, and the images when the evidence layer is off, are counted in what was left out.
 - **Pictures of people.** When a `.gdz` has pictures of people who have no portrait here, a window offers them after the import, each as it would look: **Use as portrait** sets it with one click, **Undo** takes it back. Nothing is set by itself. The picture is added to **Sources**, and the round can be moved with **Change portrait…** on their page. Somebody who has a portrait keeps it. To see the ones you left, import the file again. Pictures of a family, TIFF files, and pictures shown only by a citation are not offered.
 - **Conclusions.** Your conclusions on facts, parents, marriages and couples come back as conclusions, marked *from a GEDCOM file* with the date. The import adds them to the facts it adds, and to parents and couples that never had one here; a conclusion you wrote, reworded or removed stays as it is. They are known by the words Meridian writes them with (*Conclusion: …* on a fact, *Conclusion on … as mother of …: …* on a family), so they are read also when another program has saved the file since. If names were changed there, a conclusion on a parent or a couple is not read. When two children of a family have the same name, files exported before 25 December 2026 do not say which one a conclusion is on: it is then not read, and is counted in what was left out.
+- **Archive references** written by Meridian (fond, inventory, file) come back into their fields.
 - **A source already in the project** (the same title and repository) is used again instead of being added twice.
 - **What was left out** is said after the import, for example *Left out: 5 tags not read (_UID, NOTE, OBJE…), 1 OBJE record, 1 event without a date, 2 media files (not images Meridian reads, or the evidence layer is off).* Pictures the file names but does not hold (a `.ged` without its GEDZIP) are counted here too.
 - A `.zip` that holds a `.ged` but is not a Meridian bundle (Meridian's own 5.5.1 export with images) has to be unzipped first: import the `.ged` inside it.
@@ -416,7 +426,7 @@ A file that has the same name as one you already have but different content (a b
 
 **The list** is in file-name order and shows its first 20 documents; **Show more (N)** shows 20 more.
 
-**The Inbox.** A new document has no source until you say which work it belongs to. Type the source title and click **Set source**.
+**The Inbox.** A new document has no source until you say which work it belongs to. Type the source title (those you have are suggested) and click **Set source**. **Change…** corrects a wrong choice.
 
 **Sidecar files (optional).** To set the source while scanning, put a small text file next to the document, named like the document plus `.meta.json`. For `botezuri-1843.pdf` that is `botezuri-1843.pdf.meta.json`:
 

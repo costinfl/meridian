@@ -84,7 +84,7 @@ export function libraryPassages(snapshot) {
     add(out, { id: `r:${rec.id}`, kind: "record", recordId: rec.id, regionId: rec.regionIds[0], text: text.slice(0, 2000) });
   }
   // library sources: what they are and where they come from
-  for (const s of [...snapshot.sources].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+  for (const s of snapshot.sources.filter((x) => !x.joinedIntoId).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const call = s.callNumber ? Object.values(s.callNumber).filter(Boolean).join(" / ") : "";
     const text = [s.title, words(s.kind), s.issuingAuthority, s.placeText, s.dateText, call, s.citation].filter(Boolean).join(". ");
     add(out, { id: `s:${s.id}`, kind: "source", sourceId: s.id, sourceTitle: s.title, sourceKind: s.kind, text });

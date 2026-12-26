@@ -22,6 +22,7 @@ describe("the Tree page", () => {
   it("draws the family of the focus; somebody chosen has a chip, and their line to the focus is lit", async () => {
     const p = await show();
     expect(screen.getByRole("heading", { name: "Tree of Dumitru D. Hariton" })).toBeInTheDocument();
+    await waitFor(() => expect(made.setTree).toHaveBeenCalled());   // drawn after the heading shows
     expect(made.setTree.mock.calls[0][1].find((x) => x.focus).name).toBe("Dumitru D. Hariton");
     pick("i8");
     const chip = screen.getByRole("dialog", { name: "About Stoian Hariton" });

@@ -19,6 +19,7 @@ import { createEmbeddingStore } from "./repositories/embeddingStore.js";
 
 export { EvidenceError } from "./domain/errors.js";
 export { normalizedBox, boxFromPixels, WHOLE_PAGE_BOX, rotatePoint, unrotatePoint, rotateBox, unrotateBox, rotatedSize, boxContains, followBox, unionBox } from "./domain/box.js";
+export { followJoined } from "./domain/joined.js";
 export { sha256Hex } from "./domain/hash.js";
 export { latestRegion, regionResolver } from "./domain/regionVersions.js";
 export { markOf, newerThan, STAMPED } from "./domain/snapshotMark.js";

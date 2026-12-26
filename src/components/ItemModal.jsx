@@ -137,7 +137,7 @@ function DateRow({ prefix = "", value, onChange, yearPlaceholder, hint, qualifie
 const PLACED = new Set(["event", "period", "group"]);   // items that can say where they happened (context lanes)
 
 /* Read + open a source attachment (blob) as a temporary object URL. */
-function SourceView({ source, storage }) {
+export function SourceView({ source, storage }) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
     let revoked = false, made = null;
@@ -206,8 +206,14 @@ const cleanCitations = (list) => (list ?? []).filter((c) => c.sourceId).map(({ q
   ...c, page: String(c.page ?? "").trim(), text: String(c.text ?? "").trim(), ...(QUALITY[quality] ? { quality: Number(quality) } : {}),
 }));
 
+/** The project's sources, then the works its records come from. */
+function SourceOptions({ sources, works }) {
+  const extra = new Set(works.map((s) => s.id)), option = (s) => <option key={s.id} value={s.id}>{s.title}</option>, more = sources.filter((s) => extra.has(s.id));
+  return <>{sources.filter((s) => !extra.has(s.id)).map(option)}{more.length > 0 && <optgroup label="From your records">{more.map(option)}</optgroup>}</>;
+}
+
 /** The citations of a fact, to change: source, where, what it says, quality; add one, take one away (PR #56 review, a). */
-function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId, weak = false, checked = false, onCheck = null }) {
+function CitationsEditor({ list, sources, works = [], onChange, onOpenPage, defaultSourceId, weak = false, checked = false, onCheck = null }) {
   const put = (i, patch) => onChange(list.map((c, k) => (k === i ? { ...c, ...patch } : c)));
   const small = { ...fieldStyle, marginTop: 0, padding: "3px 6px", fontSize: 12 };
   return (
@@ -217,7 +223,7 @@ function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId,
         <div key={i} data-testid="citation-row" style={{ border: `1px solid ${hexA(C.ink, 0.12)}`, borderRadius: 3, padding: 6, marginTop: 4, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 4 }}>
           <select aria-label="Citation source" value={c.sourceId ?? ""} onChange={(e) => put(i, { sourceId: e.target.value })} style={small}>
             {!sources.some((s) => s.id === c.sourceId) && <option value={c.sourceId ?? ""}>(source not in this project)</option>}
-            {sources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+            <SourceOptions sources={sources} works={works} />
           </select>
           <select aria-label="Citation quality" value={QUALITY[c.quality] ? String(c.quality) : ""} onChange={(e) => put(i, { quality: e.target.value === "" ? undefined : Number(e.target.value) })} style={small}
             title="How far it can be trusted: a register is direct evidence; an invitation or a message may be questionable">
@@ -244,7 +250,8 @@ function CitationsEditor({ list, sources, onChange, onOpenPage, defaultSourceId,
   );
 }
 
-export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete, onClose, evidence = null }) {
+export function ItemModal({ descriptor, sources: own = [], works = [], storage, onSave, onDelete, onClose, evidence = null }) {
+  const sources = works.length ? [...own, ...works] : own;   // `works`: known only through the project's records; citing one adds it (App)
   const [kind, setKind] = useState(descriptor.kind);
   const [dateError, setDateError] = useState("");
   const [form, setForm] = useState(() => initForm(descriptor.kind, descriptor.scopes?.length && !descriptor.item?.chip ? { ...descriptor.item, chip: descriptor.scopes[0].value } : descriptor.item));
@@ -484,10 +491,10 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
           <label style={labelStyle}>Source{kind === "media" ? " *" : " (optional)"}</label>
           <select value={form.sourceId} onChange={(e) => set({ sourceId: e.target.value, weakChecked: false, citations: form.citations.filter((c) => !form.sourceId || c.sourceId !== form.sourceId) })} style={fieldStyle}>
             <option value="">— none —</option>
-            {linkableSources.map((s) => <option key={s.id} value={s.id}>{s.title}</option>)}
+            <SourceOptions sources={linkableSources} works={works} />
           </select>
           {selectedSource && <SourceView source={selectedSource} storage={storage} />}
-          {VERIFIABLE.has(kind) && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
+          {VERIFIABLE.has(kind) && <CitationsEditor list={form.citations} sources={sources} works={works} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
             weak={isWeakFact({ sourceId: form.sourceId || form.citations[0]?.sourceId, citations: cleanCitations(form.citations) })} checked={!!form.weakChecked} onCheck={(weakChecked) => set({ weakChecked })} />}
         </>
       )}
@@ -496,12 +503,12 @@ export function ItemModal({ descriptor, sources = [], storage, onSave, onDelete,
         <>
           <label style={labelStyle}>Source</label>
           {selectedSource && <div style={valueStyle}>{selectedSource.title}</div>}
-          {sources.length > 0 && <CitationsEditor list={form.citations} sources={sources} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
+          {sources.length > 0 && <CitationsEditor list={form.citations} sources={sources} works={works} onChange={(citations) => set({ citations, weakChecked: false })} onOpenPage={openPage} defaultSourceId={form.sourceId}
             weak={isWeakFact({ sourceId: form.sourceId || form.citations[0]?.sourceId, citations: cleanCitations(form.citations) })} checked={!!form.weakChecked} onCheck={(weakChecked) => set({ weakChecked })} />}
         </>
       )}
       {kind === "media" && sources.length === 0 && (
-        <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: C.focus, marginTop: 8 }}>Add an image or document in the Sources panel first, then pin it here.</div>
+        <div style={{ font: "italic 500 11px Fraunces, Georgia, serif", color: C.focus, marginTop: 8 }}>Add an image or document on the Sources page first, then pin it here.</div>
       )}
 
       {kind !== "media" && !meta.fact && (
