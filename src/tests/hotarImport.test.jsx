@@ -8,7 +8,7 @@ import { mergePlaces } from "../gazetteer/merge.js";
 import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar } from "../gazetteer/hotarImport.js";
 import { resolvedFromLinks, statesFromList } from "../gazetteer/contextLinks.js";
 import { statesOfPlace, statesDuring } from "../context/historicalStates.js";
-import PlacesSection from "../components/evidence/PlacesSection.jsx";
+import PlacesSection, { SourceNote } from "../components/evidence/PlacesSection.jsx";
 import { createProject } from "../models/project.js";
 import { fakeHotar } from "./hotarFixture.js";
 
@@ -123,6 +123,10 @@ describe("the context lanes after Fill history", () => {
 });
 
 describe("Places: Fill history and look-up", () => {
+  it("a source from somebody's bundle is a link only when it is a web address", () => {
+    render(<><SourceNote source={{ title: "Good", url: "https://example.org/a", licence: "CC BY" }} /><SourceNote source={{ title: "Bad", url: "javascript:alert(1)" }} /><SourceNote source={{ title: "None", url: null }} /></>);
+    expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Good · CC BY"]); expect(screen.getByText("Bad")).toBeTruthy(); expect(screen.getByText("None")).toBeTruthy();
+  });
   const show = (library, hotar) => render(<PlacesSection library={library} project={createProject("T")} onProjectChange={() => {}} wikidata={{ searchPlace: async () => [] }} geonames={null} hotar={hotar} />);
   const open = async () => { fireEvent.click(screen.getByRole("tab", { name: "Place list" })); fireEvent.click(await screen.findByRole("button", { name: /^Cluj-Napoca/ })); return screen.findByTestId("place-detail"); };
 

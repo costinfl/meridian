@@ -206,8 +206,12 @@ const nameRows = (names) => {
 };
 const span = (from, to) => (from || to ? `${from ?? "…"} – ${to ?? "…"}` : "always");
 
-/** Where a name or a parent was read, with its licence. */
-const SourceNote = ({ source }) => (source ? <a href={source.url ?? undefined} target="_blank" rel="noreferrer" style={{ color: C.slate }}>{source.title}{source.licence ? ` · ${source.licence}` : ""}</a> : null);
+/** Where a name or a parent was read, with its licence. It may come from somebody's bundle: only a web address is a link. */
+export function SourceNote({ source }) {
+  if (!source) return null;
+  const says = `${source.title}${source.licence ? ` · ${source.licence}` : ""}`;
+  return /^https?:\/\//i.test(source.url ?? "") ? <a href={source.url} target="_blank" rel="noreferrer" style={{ color: C.slate }}>{says}</a> : <span>{says}</span>;
+}
 
 function PlaceDetail({ library, placeId, groups, project, onProjectChange, version, act, wikidata, hotar, onClose }) {
   const [d, setD] = useState(null);
