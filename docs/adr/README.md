@@ -22,6 +22,7 @@ old one rather than editing history.
 | [0006](0006-native-bundle-carries-evidence.md)                  | Native bundle carries the evidence a project references     | Accepted |
 | [0007](0007-public-services-called-from-the-browser.md)         | Public services (Wikidata, Transkribus) called from the browser | Accepted |
 | [0008](0008-archives-indexes-via-idx-finder.md)                 | Archives indexes read from Stare Civilă IDX Finder          | Proposed |
+| [0009](0009-place-history-via-hotar.md)                         | Place history read from Hotar                               | Proposed |
 
 ## Adding a record
 
