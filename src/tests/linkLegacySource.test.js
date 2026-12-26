@@ -37,7 +37,7 @@ describe("linkProjectSourceToLibrary (P2.T7)", () => {
     const { sources: afterSources, ...restAfter } = r.project;
     const { sources: beforeSources, ...restBefore } = before;
     expect(restAfter).toEqual(restBefore);
-    expect(afterSources[0]).toEqual({ ...before.sources[0], librarySourceId: r.librarySourceId });
+    expect(afterSources[0]).toEqual({ ...before.sources[0], librarySourceId: r.librarySourceId, workAt: (await library.sources.get(r.librarySourceId)).updatedAt });
     expect(afterSources[1]).toEqual(before.sources[1]);
     expect(r.warnings.join(" ")).toMatch(/text-only/);
     expect(r.copyId).toBeNull();

@@ -13,6 +13,7 @@
  * A fact goes out when it is verified or has confirmed evidence behind it (PR #52 review, a). An image is the
  * record's box cut from its page, not the whole page: the citation's PAGE names the page (PR #52 review, b).
  */
+import { referenceOf } from "../models/sources.js";
 import { factEvidence } from "./factEvidence.js";
 import { currentLinks } from "./personaLinks.js";
 import { COUPLE_FACTS, coupleFactId, coupleFactOf } from "../models/families.js";
@@ -40,11 +41,6 @@ export function readableDate(ev) {
   return y1 && y1 !== y ? `${y}–${y1}` : String(y);
 }
 
-const reference = (source) => {
-  const c = source?.callNumber ?? {};
-  return [c.fond && `fond ${c.fond}`, c.inventory && `inventory ${c.inventory}`, c.file && `file ${c.file}`].filter(Boolean).join(", ");
-};
-
 export async function gedcomEvidence(lib, project) {
   // read once (large-library performance, 2026-12-19): the same reads from one snapshot, not several per record
   const library = lib.searchIndex ? snapshotReader(await lib.searchIndex.snapshot({ includeWithdrawn: true }), { repositories: lib.repositories }) : lib;
@@ -57,7 +53,7 @@ export async function gedcomEvidence(lib, project) {
       if (!repoName.has(source.repositoryId)) repoName.set(source.repositoryId, (await library.repositories?.get?.(source.repositoryId).catch(() => null))?.name ?? "");
       repository = repoName.get(source.repositoryId);
     }
-    sources.set(source.id, { id: source.id, title: source.title ?? "", repository, reference: reference(source), citation: source.citation ?? "" });
+    sources.set(source.id, { id: source.id, title: source.title ?? "", repository, reference: referenceOf(source.callNumber), citation: source.citation ?? "" });
   };
   // the image of a citation: the box it was read in, else the record's box (a value read on the whole page)
   const noteImage = async (region, record, page, copy, source, what) => {

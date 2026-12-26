@@ -4,11 +4,11 @@ import { render, screen, fireEvent, waitFor, within, cleanup, renderHook, act } 
 import { freshStorage } from "./evidenceHelpers.js";
 import { Modal } from "../components/Modal.jsx";
 import PeoplePicker from "../components/PeoplePicker.jsx";
-import { SourcesPanel } from "../components/SourcesPanel.jsx";
+import SourcesPage from "../components/SourcesPage.jsx";
 import { ItemModal } from "../components/ItemModal.jsx";
 import TreeCheck from "../components/TreeCheck.jsx";
 import { searchPeople } from "../models/peopleSearch.js";
-import { citedBy, removeSource } from "../models/sources.js";
+import { citedBy } from "../models/sources.js";
 import { backupDue, backupKey, workChanged } from "../models/backup.js";
 import { useBackup } from "../hooks/useBackup.js";
 import { createProject, createSource, normalizeProject, createEvent } from "../models/project.js";
@@ -76,15 +76,14 @@ describe("sources", () => {
   const src = createSource({ title: "Register", type: "image", repository: "Archives", blobKey: "old", fileName: "old.png", mimeType: "image/png", librarySourceId: "L1" });
   function Host({ initial, storage, seen }) {
     const [p, setP] = useState(initial); seen.p = p;
-    return <SourcesPanel sources={p.sources} people={p.people} storage={storage} onAdd={() => {}} onClose={() => {}} citedCount={(id) => citedBy(p, id)}
-      onDelete={(id) => setP((x) => removeSource(x, id))} onUpdate={(id, patch) => setP((x) => ({ ...x, sources: x.sources.map((s) => (s.id === id ? { ...s, ...patch } : s)) }))} />;
+    return <SourcesPage project={p} storage={storage} onChange={(fn) => setP(fn)} onClose={() => {}} onOpenPerson={() => {}} />;
   }
   it("edited in the same form; a replaced file is saved beside the old one, which stays", async () => {
-    const storage = { saveBlob: vi.fn(async () => {}), deleteBlob: vi.fn() }, seen = {};
+    const storage = { saveBlob: vi.fn(async () => {}), loadBlob: async () => null, deleteBlob: vi.fn() }, seen = {};
     render(<Host initial={{ people: [], sources: [{ ...src, text: "kept" }] }} storage={storage} seen={seen} />);
-    fireEvent.click(screen.getByRole("button", { name: "Edit Register" }));
-    expect(screen.getByLabelText("Repository").value).toBe("Archives");
-    expect(screen.getByTestId("source-linked").textContent).toMatch(/keeps its own copy/);
+    fireEvent.click(screen.getByRole("button", { name: /^Register/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit…" }));
+    expect(screen.getByLabelText("Archive, or who keeps it").value).toBe("Archives");
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Register of 1850" } });
     fireEvent.change(screen.getByLabelText("File of the source"), { target: { files: [new File(["x"], "new.png", { type: "image/png" })] } });
     fireEvent.click(screen.getByRole("button", { name: "Save source" }));
@@ -98,12 +97,13 @@ describe("sources", () => {
     const e = { ...createEvent({ year: 1900, label: "Moves", sourceId: src.id }), citations: [{ sourceId: src.id, page: "1" }, { sourceId: "s2", page: "2" }], weakChecked: true };
     const p = normalizeProject({ ...createProject("T", { people: [{ id: "a", name: "A", birth: { year: 1850, sourceId: src.id }, events: [e] }, { id: "b", name: "B" }] }), sources: [src], families: [{ id: "f", partner1Id: "a", partner2Id: "b", children: [], marriage: { year: 1880, sourceId: src.id } }] });
     const ask = vi.spyOn(window, "confirm").mockReturnValue(false), seen = {};
-    render(<Host initial={p} storage={{}} seen={seen} />);
-    fireEvent.click(screen.getByRole("button", { name: "Remove Register" }));
+    render(<Host initial={p} storage={{ loadBlob: async () => null }} seen={seen} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Register/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
     expect(ask.mock.calls[0][0]).toMatch(/3 facts cite it/);   // the marriage once, though on both timelines
     expect(seen.p).toBe(p);
     ask.mockReturnValue(true);
-    fireEvent.click(screen.getByRole("button", { name: "Remove Register" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove…" }));
     expect(seen.p.sources).toEqual([]);
     expect(seen.p.people[0].birth.sourceId).toBeNull();
     expect(seen.p.people[0].events.find((x) => x.label === "Moves")).toMatchObject({ sourceId: "s2", citations: [{ sourceId: "s2", page: "2" }] });

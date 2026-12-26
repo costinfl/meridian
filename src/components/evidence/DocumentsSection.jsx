@@ -8,7 +8,8 @@ import {
 import { getPageImage, loadCopyBytes, openDocument } from "../../ingest/documents.js";
 import TextReview from "./TextReview.jsx";
 import TranskribusImport from "./TranskribusImport.jsx";
-import { proposalsByPage, recordsOfPage, snapshotReader } from "../../evidence/index.js";
+import { proposalsByPage, recordsOfPage, searchKey, snapshotReader } from "../../evidence/index.js";
+import { linkProjectSourceToLibrary } from "../../conclusions/linkLegacySource.js";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
 
 // Documents (Phase 5): link a folder or add files, scan them into the library, read their text (embedded text
@@ -175,8 +176,16 @@ export default function DocumentsSection({ storage, library, services = defaultS
   });
 
   const setSource = (copy) => run("Saving", async () => {
-    const { source } = await assignSource({ library, copyId: copy.id, title: titles[copy.id] });
-    setTitles((t) => ({ ...t, [copy.id]: "" }));
+    // a title of the one list: the work itself, or the project's source, which then gets its work (2026-12-26)
+    const key = searchKey(titles[copy.id]), own = (project?.sources ?? []).find((s) => searchKey(s.title) === key);
+    let source = null;
+    if (own && (own.librarySourceId || !(await library.sources.list()).some((s) => searchKey(s.title) === key))) {
+      const r = await linkProjectSourceToLibrary({ library, loadBlob: (k) => storage.loadBlob(k), project, sourceId: own.id });
+      if (r.librarySourceId !== own.librarySourceId) onProjectChange?.((p) => ({ ...p, sources: p.sources.map((s) => (s.id === own.id ? { ...s, ...r.patch } : s)) }));
+      source = await library.sources.get(r.librarySourceId);
+      await library.copies.update(copy.id, { sourceId: source.id });
+    } else ({ source } = await assignSource({ library, copyId: copy.id, title: titles[copy.id] }));
+    setTitles(({ [copy.id]: _done, ...t }) => t);   // eslint-disable-line no-unused-vars
     return `"${copy.fileName}" belongs to "${source.title}".`;
   });
   const resolve = (copy, action) => run("Saving", async () => {
@@ -266,6 +275,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
   return (
     <div data-testid="documents-section" style={{ marginTop: 14, paddingTop: 12, borderTop: `1px solid ${C.rule}` }}
       onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); }}>
+      <datalist id="document-source-titles">{[...new Set([...(project?.sources ?? []), ...Object.values(sources)].map((s) => s.title).filter(Boolean))].sort().map((t) => <option key={t} value={t} />)}</datalist>
       <div style={{ font: "700 12.5px Archivo, sans-serif", color: C.ink, marginBottom: 4 }}>Documents</div>
       <div style={small}>
         Register your scans and documents (PDF, DOCX, JPG, PNG, TIFF), then read their text. Reading uses the text inside the file when
@@ -319,11 +329,12 @@ export default function DocumentsSection({ storage, library, services = defaultS
                   </span>
                 </div>
                 <div style={{ ...small, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-                  {src ? <span>Source: {src.title}{src.script === "handwritten" ? (s.pages && s.withText === s.pages ? " (handwritten)" : " (handwritten: import its Transkribus export, or use Read with AI as a last resort)") : ""}</span> : (
+                  {src && titles[c.id] === undefined ? <span>Source: {src.title}{src.script === "handwritten" ? (s.pages && s.withText === s.pages ? " (handwritten)" : " (handwritten: import its Transkribus export, or use Read with AI as a last resort)") : ""} <button style={mini} disabled={!!busy} aria-label={`Change the source of ${c.fileName}`} onClick={() => setTitles((t) => ({ ...t, [c.id]: src.title }))}>Change…</button></span> : (
                     <>
-                      <span>Inbox — which source is this from?</span>
-                      <input aria-label={`Source title for ${c.fileName}`} placeholder="Source title" value={titles[c.id] ?? ""} onChange={(e) => setTitles((t) => ({ ...t, [c.id]: e.target.value }))} style={field} />
+                      <span>{src ? "Which source is this from?" : "Inbox — which source is this from?"}</span>
+                      <input aria-label={`Source title for ${c.fileName}`} placeholder="Source title" list="document-source-titles" value={titles[c.id] ?? ""} onChange={(e) => setTitles((t) => ({ ...t, [c.id]: e.target.value }))} style={field} />
                       <button style={mini} disabled={!!busy || !(titles[c.id] ?? "").trim()} onClick={() => setSource(c)}>Set source</button>
+                      {src && <button style={mini} onClick={() => setTitles(({ [c.id]: _kept, ...t }) => t)}>Cancel</button>}
                     </>
                   )}
                   {c.duplicateResolution === "pending" && (

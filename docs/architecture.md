@@ -59,7 +59,8 @@ src/
 
   components/
     ItemModal.jsx          view and edit a timeline item
-    SourcesPanel.jsx       the sources side panel
+    SourcesPage.jsx        the one list of sources; its parts in sources/ (form, detail, likely pairs), loaded when opened.
+                           Rules: conclusions/sourceList.js, sourceWords.js, joinSources.js
     ProjectManager.jsx     the Projects dialog
     Modal.jsx              shared dialog frame: Escape, ×, the question before losing changes
     PeoplePicker.jsx       find a person by name or year
