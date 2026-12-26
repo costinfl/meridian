@@ -31,6 +31,9 @@ async function checkEdge(o, edge, ignoreId, parentEdges) {
   }
 }
 
+/** Where a name or a parent was read (another project's data): { title, url, licence }, or nothing. */
+const sourceField = (s) => (s?.title ? { source: { title: String(s.title), url: s.url ?? null, licence: s.licence ?? null } } : {});
+
 export function createPlaceStore(storage) {
   const checkCoords = (c) => {
     if (c == null) return null;
@@ -45,9 +48,9 @@ export function createPlaceStore(storage) {
   }
 
   return {
-    async createPlace({ kind = "settlement", coordinates = null, geonamesId = null, wikidataId = null } = {}) {
+    async createPlace({ kind = "settlement", coordinates = null, geonamesId = null, wikidataId = null, hotarId = null } = {}) {
       const now = nowIso();
-      const place = { id: newId(), kind: requireOneOf(kind, PLACE_KINDS, "kind"), coordinates: checkCoords(coordinates), geonamesId, wikidataId, createdAt: now, updatedAt: now };
+      const place = { id: newId(), kind: requireOneOf(kind, PLACE_KINDS, "kind"), coordinates: checkCoords(coordinates), geonamesId, wikidataId, ...(hotarId ? { hotarId } : {}), createdAt: now, updatedAt: now };
       await storage.dbAdd(PLACES, place);
       return place;
     },
@@ -56,15 +59,15 @@ export function createPlaceStore(storage) {
     async updatePlace(id, patch) {
       const cur = await storage.dbGet(PLACES, id);
       if (!cur) throw notFound("Place", id);
-      const next = { ...cur, ...pick(patch, ["kind", "coordinates", "geonamesId", "wikidataId", "mergedInto"]), updatedAt: nowIso() };
+      const next = { ...cur, ...pick(patch, ["kind", "coordinates", "geonamesId", "wikidataId", "hotarId", "mergedInto"]), updatedAt: nowIso() };
       requireOneOf(next.kind, PLACE_KINDS, "kind"); next.coordinates = checkCoords(next.coordinates);
       await storage.dbPut(PLACES, next);
       return next;
     },
 
     /* ---- names ---- */
-    async addName({ placeId, name, language = "", validFrom = null, validTo = null } = {}) {
-      const rec = { id: newId(), placeId, name: requireString(name, "name"), nameKey: searchKey(name), language, ...intervalOf(validFrom, validTo), createdAt: nowIso() };
+    async addName({ placeId, name, language = "", validFrom = null, validTo = null, source = null, alt = false } = {}) {
+      const rec = { id: newId(), placeId, name: requireString(name, "name"), nameKey: searchKey(name), language, ...intervalOf(validFrom, validTo), ...sourceField(source), ...(alt ? { alt: true } : {}), createdAt: nowIso() };
       await storage.dbTransact([NAMES, PLACES], "readwrite", async (o) => {
         if (!(await o.get(PLACES, placeId))) throw notFound("Place", placeId);
         await o.add(NAMES, rec);
@@ -96,11 +99,11 @@ export function createPlaceStore(storage) {
       return n;
     },
     namesOf: (placeId) => storage.dbGetAllByIndex(NAMES, "byPlace", placeId),
-    /** Names valid at `when`, preferred language first when given. */
+    /** Names valid at `when`, preferred language first when given; an `alt` name (an older or lesser one) after the others. */
     async namesAt(placeId, when, { language } = {}) {
       const range = dayRangeOf(when);
       const names = (await storage.dbGetAllByIndex(NAMES, "byPlace", placeId)).filter((n) => validDuring(n, range));
-      return names.sort((a, b) => (language ? (b.language === language) - (a.language === language) : 0) || a.name.localeCompare(b.name));
+      return names.sort((a, b) => (language ? (b.language === language) - (a.language === language) : 0) || !!a.alt - !!b.alt || a.name.localeCompare(b.name));
     },
     async nameAt(placeId, when, opts) {
       return (await this.namesAt(placeId, when, opts))[0] ?? null;
@@ -120,10 +123,10 @@ export function createPlaceStore(storage) {
     },
 
     /* ---- hierarchy ---- */
-    async addParent({ childId, parentId, hierarchy = "civil", validFrom = null, validTo = null } = {}) {
+    async addParent({ childId, parentId, hierarchy = "civil", validFrom = null, validTo = null, source = null } = {}) {
       requireOneOf(hierarchy, HIERARCHIES, "hierarchy");
       if (childId === parentId) throw invalid("a place cannot be its own parent");
-      const edge = { id: newId(), childId, parentId, hierarchy, ...intervalOf(validFrom, validTo), createdAt: nowIso() };
+      const edge = { id: newId(), childId, parentId, hierarchy, ...intervalOf(validFrom, validTo), ...sourceField(source), createdAt: nowIso() };
       await storage.dbTransact([PARENTS, PLACES], "readwrite", async (o) => {
         if (!(await o.get(PLACES, childId))) throw notFound("Place", childId);
         if (!(await o.get(PLACES, parentId))) throw notFound("Place", parentId);

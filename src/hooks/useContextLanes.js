@@ -54,7 +54,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
     })().catch(() => {});
     return () => { alive = false; };
   }, [oldPlaces]); // eslint-disable-line react-hooks/exhaustive-deps
-  // what the lanes need of each linked place (its Wikidata item, its name), read from the gazetteer
+  // what the lanes need of each linked place (its Wikidata item, its name, the states it was in), read from the gazetteer
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -63,7 +63,7 @@ export function useContextLanes({ project, people, storage, library = null, upda
       if (alive) setRead({ links: placeLinks, auto: placeLinkAuto, map: r });
     })().catch(() => { if (alive) setRead({ links: placeLinks, auto: placeLinkAuto, map: {} }); });
     return () => { alive = false; };
-  }, [placeLinks, placeLinkAuto, gazVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [placeLinks, placeLinkAuto, gazVersion, recordsKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [histories, setHistories] = useState({});
   const [fetched, setFetched] = useState({ place: {}, state: {}, global: [] });
   const [status, setStatus] = useState(IDLE);

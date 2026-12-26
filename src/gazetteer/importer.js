@@ -128,7 +128,7 @@ export async function placeLabel(library, placeId, when = null) {
   const at = when ?? new Date().toISOString().slice(0, 10);
   // the Romanian name valid then (alphabetical among several), else any name it ever had
   const nameOf = async (id) => (await library.places.nameAt(id, at, { language: "ro" }))?.name
-    ?? (await library.places.namesOf(id)).sort((a, b) => (b.language === "ro") - (a.language === "ro") || a.name.localeCompare(b.name))[0]?.name ?? "?";
+    ?? (await library.places.namesOf(id)).sort((a, b) => (b.language === "ro") - (a.language === "ro") || !!a.alt - !!b.alt || a.name.localeCompare(b.name))[0]?.name ?? "?";
   const chain = await library.places.ancestorsAt(placeId, at).catch(() => []);
   return [await nameOf(placeId), ...(await Promise.all(chain.map((p) => nameOf(p.id))))].join(", ");
 }

@@ -36,6 +36,15 @@ ADR-0007 still hold: no server of ours, and nothing is sent but the file paths.
   one stay valid.
 - The table in `historicalStates.js` remains the offline fallback, after Hotar.
 
+### As built
+
+- The context lanes do not fetch Hotar by themselves (about 2 MB). They read the states from the place list, that is from
+  what Fill history wrote and the researcher confirmed; Wikidata and the table fill only the other years. A region's table
+  that contradicts those states is not used: a village of today's Suceava county that was in Romania in 1900 gets
+  Moldavia's.
+- A new village imported from look-up gets its history at once, except for the periods on which the sources disagree.
+  Importing a village already in the list adds only names and Hotar's id; its parents go through Fill history.
+
 ## Consequences
 
 - The evidence bundle (ADR-0006) must carry `source`; older bundles import unchanged.

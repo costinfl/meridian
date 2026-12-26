@@ -44,11 +44,41 @@ export function lineOf(state) {
   return line ? { key: line.key, label: line.label } : { key: `q:${state.qid}`, label: state.label };
 }
 
+const ENGLISH = new Map(Object.values(REGION_STATES).flat().map((s) => [s.qid, s.label]));
+const crosses = (a, b) => (a.from ?? -Infinity) < (b.to ?? Infinity) && (b.from ?? -Infinity) < (a.to ?? Infinity);
+
+/**
+ * The states your place list has for a place (its history filled from Hotar and confirmed; gazetteer/contextLinks.js)
+ * come first; `rest` fills only the years they leave open. A table of today's county that contradicts them is not that
+ * place's: a village of Suceava county that was in Romania in 1900 was never in Bukovina.
+ */
+function withKnown(known, rest) {
+  const mine = known.map((s) => ({ ...s, label: ENGLISH.get(s.qid) ?? s.label }));
+  const out = [...mine];
+  for (const s of rest) {
+    let parts = [{ ...s }];
+    for (const k of mine) parts = parts.flatMap((p) => (!crosses(p, k) ? [p] : [
+      ...((p.from ?? -Infinity) < (k.from ?? -Infinity) ? [{ ...p, to: k.from }] : []), ...((p.to ?? Infinity) > (k.to ?? Infinity) ? [{ ...p, from: k.to }] : [])]));
+    out.push(...parts);
+  }
+  return out.sort((a, b) => (a.from ?? -9999) - (b.from ?? -9999));
+}
+const contradicts = (table, known) => known.some((k) => table.some((s) => { const a = Math.max(k.from ?? -9999, s.from ?? -9999), b = Math.min(k.to ?? 9999, s.to ?? 9999); return b - a > 2 && lineOf(s).key !== lineOf(k).key; }));
+function tableFor(county, known) {
+  const region = regionOfCounty(county);
+  return [region, ...(region === "bukovina" ? ["moldavia"] : [])].filter(Boolean).map((r) => REGION_STATES[r]).find((t) => !contradicts(t, known)) ?? null;
+}
+
 /**
  * The states of a place: Wikidata's dated P17 statements when there are some, else the built-in table for its
  * county's region, else its undated (today's) country. `history` = placeHistory(qid) from wikidata.js.
+ * `known`: the states of your place list, which come before all of these.
  */
-export function statesOfPlace(history) {
+export function statesOfPlace(history, known = []) {
+  if (known?.length) {
+    const dated = (history?.states ?? []).filter((s) => s.from != null || s.to != null);
+    return withKnown(known, dated.length ? dated : tableFor(history?.county, known) ?? []);
+  }
   const states = history?.states ?? [];
   if (states.some((s) => s.from != null || s.to != null)) return states;
   const region = regionOfCounty(history?.county);

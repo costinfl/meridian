@@ -1575,3 +1575,4 @@ Template for each phase:
 | 2026-12-26 | Research log: answers | see git log | PR #66: the Evidence menu at the top on narrow screens, earlier entries pointed out (1230 tests). |
 | 2026-12-26 | Printable report | see git log | PR #66 merged and deployed. One person or a family line, on paper or as one web page (1243 tests). |
 | 2026-12-26 | Printable report: answers | see git log | PR #68: conflicts not settled said in the report, each person on a new page (1246 tests). |
+| 2026-12-26 | Place history from Hotar | see git log | ADR-0009: look-up, Fill history, Open in Hotar, sources and licences on names and parents, the States lane from the confirmed history (1265 tests). |

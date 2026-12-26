@@ -77,7 +77,7 @@ export function chipsOfBoard(people, { resolved = {}, histories = {}, thisYear }
     const h = r && r !== "none" ? histories[r.qid] : null;
     // no history (offline, or not looked up yet): a place known to be Romanian counts as Romania, so the built-in
     // national events still show
-    let states = statesOfPlace(h);
+    let states = statesOfPlace(h, r?.states);
     if (!states.length && (ROMANIAN_PLACES.has(key) || /rom[aâ]nia/i.test(`${r?.country ?? ""} ${r?.description ?? ""}`))) states = [{ qid: "Q218", label: "Romania", from: null, to: null }];
     for (const span of p.spans) {
       for (const part of statesDuring(states, span.from, span.to)) {
@@ -105,7 +105,7 @@ export function lookupsFor(people, { resolved = {}, histories = {}, thisYear } =
     if (!histories[r.qid]) { history.push(r.qid); continue; }
     const from = decadeDown(Math.min(...p.spans.map((s) => s.from))), to = decadeUp(Math.max(...p.spans.map((s) => s.to)));
     placeEvents.push({ qid: r.qid, from, to });
-    for (const span of p.spans) for (const part of statesDuring(statesOfPlace(histories[r.qid]), span.from, span.to)) {
+    for (const span of p.spans) for (const part of statesDuring(statesOfPlace(histories[r.qid], r.states), span.from, span.to)) {
       const k = part.state.qid;
       const cur = stateEvents.get(k) ?? { qid: k, from: part.from, to: part.to };
       cur.from = Math.min(cur.from, part.from); cur.to = Math.max(cur.to, part.to);

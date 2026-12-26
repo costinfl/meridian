@@ -36,7 +36,7 @@ export async function mergePlaces({ library, project, fromId, intoId, decidedBy 
   const sig = (n) => `${n.nameKey}|${n.language}|${n.validFrom ?? ""}|${n.validTo ?? ""}`;
   const have = new Set((await library.places.namesOf(intoId)).map(sig));
   for (const n of await library.places.namesOf(fromId)) if (!have.has(sig(n))) {
-    await library.places.addName({ placeId: intoId, name: n.name, language: n.language, validFrom: n.validFrom, validTo: n.validTo });
+    await library.places.addName({ placeId: intoId, name: n.name, language: n.language, validFrom: n.validFrom, validTo: n.validTo, source: n.source, alt: n.alt });
     moved.names++;
   }
   // children move under the kept place (an edge that would make a cycle stays where it was)
@@ -49,9 +49,9 @@ export async function mergePlaces({ library, project, fromId, intoId, decidedBy 
   // the merged place's own parents: the kept place takes those it lacks (dates that overlap its own are left out)
   for (const e of await library.places.parentEdgesOf(fromId)) {
     if (e.parentId === intoId) continue;
-    try { await library.places.addParent({ childId: intoId, parentId: e.parentId, hierarchy: e.hierarchy, validFrom: e.validFrom, validTo: e.validTo }); } catch { /* overlap */ }
+    try { await library.places.addParent({ childId: intoId, parentId: e.parentId, hierarchy: e.hierarchy, validFrom: e.validFrom, validTo: e.validTo, source: e.source }); } catch { /* overlap */ }
   }
-  await library.places.updatePlace(fromId, { mergedInto: intoId, wikidataId: null, geonamesId: null });
-  await library.places.updatePlace(intoId, { wikidataId: into.wikidataId ?? from.wikidataId ?? null, geonamesId: into.geonamesId ?? from.geonamesId ?? null, coordinates: into.coordinates ?? from.coordinates ?? null });
+  await library.places.updatePlace(fromId, { mergedInto: intoId, wikidataId: null, geonamesId: null, ...(from.hotarId ? { hotarId: null } : {}) });
+  await library.places.updatePlace(intoId, { wikidataId: into.wikidataId ?? from.wikidataId ?? null, geonamesId: into.geonamesId ?? from.geonamesId ?? null, coordinates: into.coordinates ?? from.coordinates ?? null, ...(into.hotarId || from.hotarId ? { hotarId: into.hotarId ?? from.hotarId } : {}) });
   return { project: next, moved };
 }

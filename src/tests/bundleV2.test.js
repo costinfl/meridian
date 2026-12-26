@@ -7,6 +7,8 @@ import { SAMPLE_PEOPLE } from "../sampleData.js";
 import { exportProjectZip, importProjectBundle, importProjectZip } from "../share.js";
 import { convertLegacyFacts, confirmLegacyVerified } from "../conclusions/legacyFacts.js";
 import { evidenceSeedsOf } from "../conclusions/evidenceSeeds.js";
+import { planHotarHistory, applyHotarHistory } from "../gazetteer/hotarImport.js";
+import { fakeHotar } from "./hotarFixture.js";
 import { currentLinks, addLink, decideLink } from "../conclusions/personaLinks.js";
 import { exportGedcom } from "../gedcom.js";
 
@@ -180,6 +182,19 @@ describe("bundle v2: evidence.json (P4.T6)", () => {
     const second = await C.library.bundle.merge(data);                                   // newer data carries the decisions
     expect(second.added.assertionDecisions).toBe(0);
     expect((await C.library.assertions.get(s.assertion.id)).status).toBe("proposed");     // the library's own state wins
+  });
+
+  it("carries where a place's names and parents were read (ADR-0009)", async () => {
+    const A = await makeStore(); const s = await scenario(A);
+    const reader = await fakeHotar().load(), collect = () => A.library.bundle.collect(evidenceSeedsOf(s.project));
+    const placeId = (await A.library.places.findByName("Ploiești"))[0].id;
+    expect((await collect()).places.map((p) => p.id)).toContain(placeId);
+    await applyHotarHistory({ library: A.library, reader, plan: await planHotarHistory({ library: A.library, reader, placeId, hotarId: "siruta:54984" }) });
+    const B = await makeStore();
+    await B.library.bundle.merge(JSON.parse(JSON.stringify(await collect())));
+    expect((await B.library.places.getPlace(placeId)).hotarId).toBe("siruta:54984");
+    expect((await B.library.places.parentEdgesOf(placeId)).find((e) => e.validFrom === "1815-09-06").source).toMatchObject({ title: "Hotar: HistoGIS", licence: "CC BY 4.0" });
+    expect((await B.library.places.namesOf(placeId)).find((n) => n.name === "Kolozsvár").source.licence).toBe("CC0 1.0");
   });
 
   it("is atomic: a bundle that fails midway leaves the library untouched", async () => {

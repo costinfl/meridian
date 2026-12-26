@@ -1,0 +1,176 @@
+import { describe, it, expect, afterEach } from "vitest";
+import React from "react";
+import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
+import { freshStorage } from "./evidenceHelpers.js";
+import { createEvidenceLibrary } from "../evidence/index.js";
+import { placeLabel } from "../gazetteer/importer.js";
+import { mergePlaces } from "../gazetteer/merge.js";
+import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar } from "../gazetteer/hotarImport.js";
+import { resolvedFromLinks, statesFromList } from "../gazetteer/contextLinks.js";
+import { statesOfPlace, statesDuring } from "../context/historicalStates.js";
+import PlacesSection from "../components/evidence/PlacesSection.jsx";
+import { createProject } from "../models/project.js";
+import { fakeHotar } from "./hotarFixture.js";
+
+afterEach(cleanup);
+const CLUJ = "siruta:54984", SALCIILE = "siruta:135155";
+
+/** The list as a Wikidata import leaves it: Cluj → Cluj County → Romania, without dates. */
+async function clujFromWikidata() {
+  const library = createEvidenceLibrary(freshStorage()), P = library.places;
+  const add = async (kind, name, wikidataId) => { const p = await P.createPlace({ kind, wikidataId }); await P.addName({ placeId: p.id, name, language: "ro" }); return p; };
+  const cluj = await add("settlement", "Cluj-Napoca", "Q100188"), county = await add("county", "Județul Cluj", "Q182624"), romania = await add("country", "România", "Q218");
+  const edge = await P.addParent({ childId: cluj.id, parentId: county.id });
+  await P.addParent({ childId: county.id, parentId: romania.id });
+  return { library, cluj, county, romania, edge };
+}
+const all = async (library) => { const out = []; for (const p of await library.places.listPlaces()) out.push(...await library.places.parentEdgesOf(p.id)); return out; };
+
+describe("filling a place's history from Hotar", () => {
+  it("planning writes nothing; the undated parent of today is proposed to begin after the known history", async () => {
+    const { library, cluj, county, edge } = await clujFromWikidata(), reader = await fakeHotar().load();
+    const plan = await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ });
+    expect(await all(library)).toHaveLength(2);
+    expect(plan.existing.filter((x) => x.ask)).toMatchObject([{ parentName: "Județul Cluj, România", action: "start", start: "1940-06-28" }]);
+    await applyHotarHistory({ library, reader, plan });
+    const label = (day) => placeLabel(library, cluj.id, day);
+    expect(await label("1830-01-01")).toBe("Cluj-Napoca, Comitatul Cluj, Transilvania, Imperiul Austriac");
+    expect(await label("1900-01-01")).toBe("Cluj-Napoca, Comitatul Cluj, Regatul Ungariei, Austro-Ungaria");
+    expect(await label("1925-01-01")).toBe("Cluj-Napoca, Regatul României");
+    expect(await label("2026-06-01")).toBe("Cluj-Napoca, Județul Cluj, România");
+    expect(await library.places.parentAt(cluj.id, "1800-01-01")).toBeNull();
+    expect((await library.places.parentEdgesOf(cluj.id)).find((e) => e.id === edge.id)).toMatchObject({ parentId: county.id, validFrom: "1940-06-28", validTo: null });
+    // the kingdom and today's republic are two places; no place was made for the municipality, which nothing leads to
+    const places = await library.places.listPlaces();
+    expect(places.filter((p) => p.kind === "country").map((p) => p.wikidataId).sort()).toEqual(["Q131964", "Q203493", "Q218", "Q28513"]);
+    expect(places.some((p) => p.hotarId === "siruta:54975")).toBe(false);
+  });
+
+  it("each parent and name carries its source, link and licence, and a second run finds nothing to add", async () => {
+    const { library, cluj } = await clujFromWikidata(), reader = await fakeHotar().load();
+    await applyHotarHistory({ library, reader, plan: await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ }) });
+    const e = (await library.places.parentEdgesOf(cluj.id)).find((x) => x.validFrom === "1815-09-06");
+    expect(e.source).toEqual({ title: "Hotar: HistoGIS", url: "https://www.costinfl.dev/hotar/#place=siruta:54984&date=1815-09-06", licence: "CC BY 4.0" });
+    expect((await library.places.namesOf(cluj.id)).find((n) => n.name === "Kolozsvár").source).toMatchObject({ title: "Hotar: Wikidata", licence: "CC0 1.0" });
+    const before = (await all(library)).length;
+    const again = await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ });
+    expect(resolveHotarPlan(again)).toMatchObject({ add: [], change: [], remove: [], blocked: [] });
+    expect(again.names).toEqual([]);
+    expect(await applyHotarHistory({ library, reader, plan: again })).toMatchObject({ added: 0, created: 0, names: 0, failed: [] });
+    expect(await all(library)).toHaveLength(before);
+  });
+
+  it("a parent you keep is not overwritten: Hotar's periods for that time are left out and said so", async () => {
+    const { library, cluj, edge } = await clujFromWikidata(), reader = await fakeHotar().load();
+    const plan = await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ });
+    const todo = resolveHotarPlan(plan, {}, { [edge.id]: "keep" });
+    expect(todo.add).toEqual([]);
+    expect(todo.blocked[0].by).toBe("Județul Cluj, România");
+    await applyHotarHistory({ library, reader, plan, actions: { [edge.id]: "keep" } });
+    expect(await all(library)).toHaveLength(2);
+  });
+
+  it("a disagreement stays empty until you choose; a new village comes with its history", async () => {
+    const library = createEvidenceLibrary(freshStorage()), reader = await fakeHotar().load();
+    const place = await importFromHotar({ library, reader, hotarId: SALCIILE });
+    expect(place).toMatchObject({ kind: "settlement", hotarId: SALCIILE });
+    expect(place.report).toMatchObject({ fresh: true, failed: [] });
+    expect(place.report.empty).toBeGreaterThanOrEqual(3);
+    expect(await placeLabel(library, place.id, "1890-01-01")).toBe("Sălciile, comuna Sălciile, plasa Podgoria-Cricov, județul Prahova, Regatul României");
+    expect(await placeLabel(library, place.id, "1900-06-01")).toBe("Sălciile, comuna Sălciile");
+    const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: SALCIILE });
+    const row = plan.rows.find((r) => r.options.length > 1 && r.from === "1899");
+    expect(await applyHotarHistory({ library, reader, plan, choices: { [row.key]: "h:plasa-podgoria-cricov" } })).toMatchObject({ failed: [] });
+    expect(await placeLabel(library, place.id, "1900-06-01")).toBe("Sălciile, comuna Sălciile, plasa Podgoria-Cricov, județul Prahova, Regatul României");
+  });
+
+  it("importing a village that is in the list already changes none of its parents", async () => {
+    const { library, cluj } = await clujFromWikidata(), reader = await fakeHotar().load();
+    await library.places.updatePlace(cluj.id, { wikidataId: "Q16898189" });
+    const before = await library.places.parentEdgesOf(cluj.id);
+    const place = await importFromHotar({ library, reader, hotarId: CLUJ });
+    expect(place).toMatchObject({ id: cluj.id, hotarId: CLUJ, report: { fresh: false, added: 0, names: 1 } });
+    expect(await library.places.parentEdgesOf(cluj.id)).toEqual(before);
+  });
+
+  it("merging keeps the sources and Hotar's id; records without a source stay as they were", async () => {
+    const { library, cluj } = await clujFromWikidata(), reader = await fakeHotar().load(), P = library.places;
+    const other = await P.createPlace({ kind: "settlement" });
+    await P.addName({ placeId: other.id, name: "Clus", language: "ro" });
+    expect((await P.namesOf(other.id))[0]).not.toHaveProperty("source");
+    await applyHotarHistory({ library, reader, plan: await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ }) });
+    await mergePlaces({ library, project: null, fromId: cluj.id, intoId: other.id });
+    expect((await P.getPlace(other.id)).hotarId).toBe(CLUJ);
+    expect((await P.parentEdgesOf(other.id)).find((e) => e.validFrom === "1815-09-06").source.title).toBe("Hotar: HistoGIS");
+  });
+});
+
+describe("the context lanes after Fill history", () => {
+  it("the confirmed states come first, the table fills the other years, and a table that contradicts them is left out", async () => {
+    const { library, cluj } = await clujFromWikidata(), reader = await fakeHotar().load();
+    expect(await statesFromList(library, cluj.id)).toEqual([]);          // undated parents say nothing about the past
+    await applyHotarHistory({ library, reader, plan: await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ }) });
+    const states = (await resolvedFromLinks(library, { placeLinks: { cluj: cluj.id } })).cluj.states;
+    expect(states.map((s) => [s.qid, s.from, s.to])).toEqual([["Q131964", 1804, 1867], ["Q28513", 1867, 1918], ["Q203493", 1919, 1940]]);
+    const all = statesOfPlace({ states: [], county: "Cluj County" }, states);
+    const at = (list, y) => statesDuring(list, y, y).map((x) => x.state.label);
+    expect([1790, 1850, 1900, 1930, 1945, 1970].map((y) => at(all, y)[0])).toEqual(["Habsburg monarchy", "Austrian Empire", "Austria-Hungary", "Kingdom of Romania", "Kingdom of Romania", "Socialist Republic of Romania"]);
+    // a village of Suceava county that was in the Old Kingdom: Moldavia's table, not Bukovina's
+    const old = statesOfPlace({ states: [], county: "Suceava County" }, [{ qid: "Q203493", label: "Regatul României", from: 1881, to: 1940 }]);
+    expect([at(old, 1850), at(old, 1900), at(old, 1970)].flat()).toEqual(["Principality of Moldavia", "Kingdom of Romania", "Socialist Republic of Romania"]);
+    expect(at(statesOfPlace({ states: [], county: "Suceava County" }), 1900)).toEqual(["Austria-Hungary"]);
+  });
+});
+
+describe("Places: Fill history and look-up", () => {
+  const show = (library, hotar) => render(<PlacesSection library={library} project={createProject("T")} onProjectChange={() => {}} wikidata={{ searchPlace: async () => [] }} geonames={null} hotar={hotar} />);
+  const open = async () => { fireEvent.click(screen.getByRole("tab", { name: "Place list" })); fireEvent.click(await screen.findByRole("button", { name: /^Cluj-Napoca/ })); return screen.findByTestId("place-detail"); };
+
+  it("shows what is added and changed, and writes only after the button", async () => {
+    const { library } = await clujFromWikidata();
+    show(library, fakeHotar());
+    const detail = await open();
+    fireEvent.click(within(detail).getByRole("button", { name: "Fill history from Hotar…" }));
+    const box = await screen.findByTestId("hotar-history");
+    const button = await within(box).findByRole("button", { name: /^Add \d+ parents, change 1/ });
+    expect(within(box).getByTestId("hotar-existing").textContent).toMatch(/Cluj-Napoca under Județul Cluj, România, always/);
+    expect(within(box).getByRole("link", { name: "Open in Hotar" }).getAttribute("href")).toBe("https://www.costinfl.dev/hotar/#place=siruta:54984");
+    expect(await all(library)).toHaveLength(2);
+    // what the list has already (today's county) is folded away
+    const covered = () => within(box).getAllByTestId("hotar-row").filter((r) => r.dataset.state === "covered").length;
+    expect(covered()).toBe(0);
+    fireEvent.click(within(box).getByRole("button", { name: /already in your list: show$/ }));
+    expect(covered()).toBeGreaterThan(0);
+    // keeping the undated parent leaves nothing to add
+    fireEvent.change(within(box).getByLabelText(/^Cluj-Napoca under/), { target: { value: "keep" } });
+    expect(within(box).getAllByTestId("hotar-row").every((r) => r.dataset.state !== "add")).toBe(true);
+    fireEvent.change(within(box).getByLabelText(/^Cluj-Napoca under/), { target: { value: "start" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^From Hotar: \d+ parents added, 1 changed, 0 removed, 1 name added\.$/));
+    expect(screen.queryByTestId("hotar-history")).toBeNull();
+    await waitFor(() => expect(screen.getByTestId("place-detail").textContent).toMatch(/HistoGIS · CC BY 4\.0/));
+    expect((await library.places.listPlaces()).some((p) => p.hotarId === "h:varmegye-kolozs")).toBe(true);
+  });
+
+  it("offline, it says so and changes nothing", async () => {
+    const { library } = await clujFromWikidata();
+    show(library, undefined);
+    fireEvent.click(within(await open()).getByRole("button", { name: "Fill history from Hotar…" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Hotar could not be reached .* Nothing was changed\./);
+    expect(await all(library)).toHaveLength(2);
+  });
+
+  it("Look up finds a village in Hotar and imports it", async () => {
+    const library = createEvidenceLibrary(freshStorage());
+    show(library, fakeHotar());
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Look up and import…" }));
+    fireEvent.change(screen.getByLabelText("Look up place"), { target: { value: "Sălciile" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    const box = screen.getByTestId("place-lookup");
+    expect((await within(box).findByText("(Hotar)")).parentElement.textContent).toMatch(/Sălciile.*județul Prahova, România/);
+    fireEvent.click(within(box).getByRole("button", { name: "Import" }));
+    await waitFor(async () => expect((await library.places.listPlaces()).some((p) => p.hotarId === SALCIILE)).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^Imported Sălciile with its history\. \d+ periods left empty: open Fill history/));
+  });
+});
