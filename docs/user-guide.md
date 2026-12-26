@@ -634,7 +634,8 @@ The data is © Arhivele Naționale ale României (descopera.arhivelenationale.ro
 - **Fill history from Hotar…** (on a place opened in the Place list) reads from [Hotar](https://www.costinfl.dev/hotar/) what the village belonged to over time: commune, plasă, county, province and state, each with its dates and its source. It covers the historical Romanian territories; what it has for each period is on Hotar's own page. The panel lists what will be added, and nothing is written until you click **Add**.
   - *Parents you already have* for the same time are listed first, when Hotar says something else: keep one as it is, let it begin later (proposed for a parent without years, such as today's county from Wikidata), or remove it. What you keep is never overwritten; Hotar's periods for that time are then left out, and the panel says so.
   - *Where Hotar's sources disagree*, the period stays empty until you choose one of them. A period no source speaks of stays empty too.
-  - Each name and parent added shows its source and licence, with a link to Hotar. They travel with the project in the evidence bundle.
+  - *Possible, not added* lists what a source gives without the year of the change, as Hotar has for many raions of 1950–1968 (*within 1952 – 1968: raionul Băbeni-Bistrița*). It is there to guide your search; nothing of it enters your list, and a parent without years is proposed to begin only after those years.
+  - Each source is named with its licence before you add anything, and each name and parent added keeps both, with a link to Hotar. They travel with the project in the evidence bundle.
   - **Open in Hotar** shows the place on Hotar's map, at the date of your earliest record there.
   - The *States* lane then follows what you confirmed, and uses Wikidata and Meridian's own table only for the other years.
   - It needs the network (about 2 MB, once per visit); only Hotar's files are fetched, and nothing about your records is sent.

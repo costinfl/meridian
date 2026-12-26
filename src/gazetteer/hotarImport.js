@@ -33,10 +33,12 @@ const sourceOf = (reader, ids, link) => {
   const list = ids.map(reader.source);
   return { title: `Hotar: ${list.map((s) => s.title).join("; ")}`, url: link, licence: [...new Set(list.map((s) => s.licence).filter(Boolean))].join("; ") || null };
 };
+/** A source as it is credited before anything is added: its title and its licence. */
+const credit = (reader, id) => { const s = reader.source(id); return `${s.title}${s.licence ? ` · ${s.licence}` : ""}`; };
 const dayIn = (from) => (!from ? null : from.length === 4 ? `${from}-07-01` : from.length === 7 ? `${from}-15` : from);
 const nameSig = (n) => `${n.name}|${n.language ?? ""}`;
 
-/** @returns {Promise<{ placeId, hotarId, names: object[], rows: object[], existing: object[] }>} */
+/** @returns {Promise<{ placeId, hotarId, names: object[], rows: object[], existing: object[], possible: object[] }>} */
 export async function planHotarHistory({ library, reader, placeId, hotarId }) {
   const entity = reader.get(hotarId);
   if (!entity) throw new Error("Hotar does not have this place");
@@ -45,8 +47,10 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
   const edges = new Map(), existing = [];
   const rows = reader.history(entity.id).map((r, i) => ({
     ...r, key: String(i), childName: unitName(reader.get(r.child)), childPlaceId: placeOf(r.child), ...intervalOf(r.from, r.to),
-    options: r.options.map((o) => ({ ...o, name: unitName(reader.get(o.id)), placeId: placeOf(o.id), titles: o.src.map((s) => reader.source(s).title), source: sourceOf(reader, o.src, hotarUrl(entity.id, dayIn(r.from ?? r.to))) })),
+    options: r.options.map((o) => ({ ...o, name: unitName(reader.get(o.id)), placeId: placeOf(o.id), titles: o.src.map((s) => credit(reader, s)), source: sourceOf(reader, o.src, hotarUrl(entity.id, dayIn(r.from ?? r.to))) })),
   }));
+  // shown, never added: the source does not say when the change was
+  const possible = reader.possible(entity.id).map((p) => ({ ...p, name: unitName(reader.get(p.id)), titles: p.src.map((s) => credit(reader, s)) }));
   for (const child of [...new Set(rows.map((r) => r.child))]) {
     const mine = rows.filter((r) => r.child === child), id = mine[0].childPlaceId;
     if (!id) continue;
@@ -58,8 +62,9 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
       for (const r of have) r.have = true;
       const over = mine.filter((r) => !r.have && intervalsOverlap(r, edge));
       if (!over.length) continue;
-      // an undated parent (Wikidata, GeoNames) hides the whole history: it is today's, so it is proposed to begin after it
-      const closed = mine.filter((r) => r.to !== null), last = closed.length ? closed.reduce((a, b) => (b.toDay > a.toDay ? b : a)).to : null;
+      // an undated parent (Wikidata, GeoNames) hides the whole history: it is today's, so it is proposed to begin after it,
+      // and after the years for which Hotar has another unit as possible
+      const closed = [...mine, ...(child === entity.id ? possible.map((p) => ({ ...p, ...intervalOf(p.from, p.to) })) : [])].filter((r) => r.to !== null), last = closed.length ? closed.reduce((a, b) => (b.toDay > a.toDay ? b : a)).to : null;
       const next = last && (last.length === 4 ? String(+last + 1) : addDays(last, 1));
       const start = next && edge.validFrom === null && intervalOf(next).fromDay <= edge.toDay ? next : null;
       const open = mine.some((r) => r.to === null && !r.today && same(r));
@@ -71,7 +76,7 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
   const own = await library.places.namesOf(placeId), have = new Set(own.map(nameSig)), spoken = new Set(own.map((n) => n.language));
   const names = entity.names.map((n) => ({ name: n.name, language: n.lang ?? "", source: sourceOf(reader, n.src ?? [], hotarUrl(entity.id)) })).filter((n) => !have.has(nameSig(n)))
     .map((n) => { const alt = spoken.has(n.language); spoken.add(n.language); return alt ? { ...n, alt } : n; });   // Hotar lists the main name of a language first
-  return { placeId, hotarId: entity.id, names, rows, existing };
+  return { placeId, hotarId: entity.id, names, rows, existing, possible };
 }
 
 /** The option taken when nothing is chosen: the only one, or the one Hotar prefers with a written reason. */

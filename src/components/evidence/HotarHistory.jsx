@@ -107,6 +107,17 @@ export default function HotarHistory({ library, place, names, hotar, when = null
               ))}
             </div>
           ))}
+          {plan.possible.length > 0 && (
+            <div data-testid="hotar-possible">
+              <div style={h4}>Possible, not added</div>
+              <div>Hotar's sources do not say when these changes were: {one.name} belonged to each for some of the time shown, perhaps not all of it.</div>
+              {plan.possible.map((p) => (
+                <div key={`${p.id} ${p.from} ${p.to}`} style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+                  <span style={{ minWidth: 150 }}>within {period(p)}</span><span style={{ color: C.ink }}>{p.name}</span><span>{p.titles.join("; ")}</span>
+                </div>
+              ))}
+            </div>
+          )}
           {todo.covered.length > 0 && <button style={{ ...mini, marginTop: 8 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide what your list has already" : `${count(todo.covered.length, "period")} already in your list: show`}</button>}
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <button style={btnStyle(true)} disabled={busy || !(todo.add.length || todo.change.length || todo.remove.length || plan.names.length)} onClick={apply}>

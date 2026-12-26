@@ -42,6 +42,15 @@ export function daysOf(claim) {
   return a < b ? { a, b } : null;
 }
 
+/** The days on which a claim only may hold, because a source does not say when the change was: [{ a, b }] (b is the first day after). */
+export function unsureDaysOf(claim) {
+  if (claim.from && claim.from === claim.to) return [];                // seen within some years: daysOf counts all of them
+  const unsure = (text) => (text && !plainDate(text) ? changeRange(text) : null), from = unsure(claim.from), to = unsure(claim.to);
+  if (!from && !to) return [];
+  if (!daysOf(claim)) return [{ a: from ? from[0] : claim.from ? changeRange(claim.from)[0] : START, b: to ? move(to[1], 1) : claim.to ? changeRange(claim.to)[0] : END }].filter((w) => w.a < w.b);
+  return [from, to].filter(Boolean).map(([a, b]) => ({ a, b: move(b, 1) }));
+}
+
 /** The start and the end of a period as dates for Meridian: a year when the source gives a year; the end is included. */
 function written(a, b, yearly) {
   const year = (day) => day.endsWith("-01-01") && yearly.has(day);
@@ -115,6 +124,22 @@ function reader(files, links) {
     })));
   }
 
+  /**
+   * What the sources give only as possible, for the place itself: [{ from, to, id, src }], "in this unit at some time within
+   * these years". It is not part of `history` and is never taken as an answer. Left out where another source is sure of it.
+   */
+  function possible(id) {
+    const mine = up.get(id) ?? [], sure = mine.map((c) => ({ id: c.parent, ...daysOf(c) })).filter((d) => d.a), out = new Map();
+    for (const c of mine) for (const w of unsureDaysOf(c)) {
+      const e = byId.get(c.parent);
+      if (!e || !unitName(e) || sure.some((d) => d.id === c.parent && d.a <= w.a && d.b >= w.b)) continue;
+      const key = `${c.parent} ${w.a} ${w.b}`, old = out.get(key);
+      out.set(key, { ...w, id: c.parent, src: [...new Set([...(old?.src ?? []), ...c.src])] });
+    }
+    const whole = new Set([...out.values()].flatMap((w) => [w.a, w.b]));   // a window from 1 January to 31 December is written in years
+    return [...out.values()].sort((x, y) => x.a.localeCompare(y.a) || x.b.localeCompare(y.b) || rank(byId.get(x.id)) - rank(byId.get(y.id))).map((w) => ({ ...written(w.a, w.b, whole), id: w.id, src: w.src }));
+  }
+
   /** The units above a place on a day in one line, nearest first ("comuna Fulga, județul Prahova, România"). */
   const where = (id, day) => { const f = above(id, day); return [...f.keys()].sort((a, b) => a - b).map((r) => [...f.get(r).keys()].map((u) => unitName(byId.get(u))).join(" / ")).join(", "); };
   const today = () => new Date().toISOString().slice(0, 10);
@@ -151,7 +176,7 @@ function reader(files, links) {
     return { sure: false, found: near.slice(0, 15).map(describe) };
   }
 
-  return { get, source, history, where, search, match, describe, level: (id) => byId.get(id)?.level };
+  return { get, source, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
 }
 
 /**
