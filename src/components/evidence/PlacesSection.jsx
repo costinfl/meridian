@@ -346,7 +346,7 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
           <span>A parish goes under its church (hierarchy “church”); a village under its commune.</span>
         </div>
       )}
-      <HotarNews library={library} hotar={hotar} version={version} Name={PlaceName} onOpen={(id) => { setFill(id); setOpen(id); }} />
+      <HotarNews library={library} hotar={hotar} version={version} act={act} Name={PlaceName} onOpen={(id) => { setFill(id); setOpen(id); }} />
       {open && <PlaceDetail key={open === fill ? `${open} fill` : open} fill={open === fill} library={library} placeId={open} groups={groups} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} hotar={hotar} onClose={(next) => { setFill(null); setOpen(typeof next === "string" ? next : null); }} />}
       {list && !list.length && <div style={small}>{q ? "No place has this name." : "The place list is empty: link places in To link (Look up imports them), or add one."}</div>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
