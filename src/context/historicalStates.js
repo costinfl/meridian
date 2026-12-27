@@ -36,6 +36,7 @@ const LINES = [
   { key: "romania", label: "Romania", qids: ["Q389004", "Q10957559", "Q958291", "Q203493", "Q2685298", "Q842794", "Q218"] },
   { key: "austria-hungary", label: "Austria-Hungary", qids: ["Q153136", "Q131964", "Q28513"] },
   { key: "hungary", label: "Hungary", qids: ["Q16056854", "Q625380", "Q600018", "Q516160", "Q171150"] },
+  { key: "bulgaria", label: "Bulgaria", qids: ["Q147909", "Q121932", "Q219"] },
   { key: "ottoman", label: "Ottoman Empire", qids: ["Q12560"] },
   { key: "russia", label: "Russia", qids: ["Q34266", "Q15180", "Q159"] },
 ];

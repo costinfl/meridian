@@ -26,9 +26,9 @@ export const CLUJ = {
 };
 
 /** Hotar's site as a stand-in: { fetchFn, calls }. */
-export function fakeSite(files = { "salciile.json": SALCIILE, "cluj.json": CLUJ }, index = {}) {
+export function fakeSite(files = { "salciile.json": SALCIILE, "cluj.json": CLUJ }, index = {}, links = {}) {
   const calls = [];
-  const all = { "index.json": { format: 1, links: "links.json", files: Object.keys(files).map((path) => ({ path, what: "units" })).concat({ path: "areas.json", what: "areas" }), ...index }, "links.json": { same: [], near: [] }, ...files };
+  const all = { "index.json": { format: 1, links: "links.json", files: Object.keys(files).map((path) => ({ path, what: "units" })).concat({ path: "areas.json", what: "areas" }), ...index }, "links.json": { same: [], near: [], ...links }, ...files };
   return { calls, fetchFn: async (url) => { const p = url.split("/data/")[1]; calls.push(p); return p in all ? { ok: true, status: 200, json: async () => structuredClone(all[p]) } : { ok: false, status: 404 }; } };
 }
 export const fakeHotar = (...a) => createHotar({ fetchFn: fakeSite(...a).fetchFn });

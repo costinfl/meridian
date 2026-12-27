@@ -2,6 +2,7 @@
 //   planHotarHistory     what Hotar knows about a place and the units above it, beside what your list has: nothing written
 //   resolveHotarPlan     pure: what will be added, changed, removed and left out, for the choices made on the plan
 //   applyHotarHistory    writes that, after the researcher confirms
+//   followHotar          ties places to the entries that took the place of theirs in Hotar: only the id is written
 //   hotarNews            which filled places have something new in Hotar: nothing written
 // Meridian allows one civil parent at a time, so nothing is replaced silently and no disagreement is decided here: a
 // period for which Hotar has several units stays empty until one is chosen.
@@ -14,8 +15,10 @@ const KIND = { village: "settlement", commune: "commune", district: "district", 
 const live = async (library) => (await library.places.listPlaces()).filter((p) => !p.mergedInto);
 
 /** The places of the list by Hotar unit: by Hotar's id, then Wikidata's; a county, region or state also by its whole name. */
-async function finder(library, own = null) {
-  const places = (await live(library)).filter((p) => p.id !== own), byName = new Map();
+async function finder(library, reader, own = null) {
+  const places = (await live(library)).filter((p) => p.id !== own), byName = new Map(), byEntry = new Map();
+  // by the id as it is, before one that Hotar has since replaced
+  for (const p of places) if (p.hotarId) { const id = reader.get(p.hotarId)?.id; if (id && (!byEntry.has(id) || p.hotarId === id)) byEntry.set(id, p); }
   for (const p of places) if (["county", "region", "country"].includes(p.kind) && !p.hotarId) for (const n of await library.places.namesOf(p.id)) {
     const k = `${p.kind}|${foldName(n.name)}`;
     byName.set(k, new Set([...(byName.get(k) ?? []), p]));
@@ -23,7 +26,7 @@ async function finder(library, own = null) {
   return (e) => {
     const kind = KIND[e.level], item = e.xref?.wikidata;
     // a town and its municipality are one item in Wikidata: a settlement of the list is never taken for a unit
-    const found = places.find((p) => p.hotarId === e.id) ?? (item ? places.find((p) => !p.hotarId && p.wikidataId === item && (p.kind === "settlement") === (kind === "settlement")) : null);
+    const found = byEntry.get(e.id) ?? (item ? places.find((p) => !p.hotarId && p.wikidataId === item && (p.kind === "settlement") === (kind === "settlement")) : null);
     if (found) return found;
     const named = byName.get(`${kind}|${foldName(unitName(e))}`);
     const one = named?.size === 1 ? [...named][0] : null;
@@ -47,7 +50,7 @@ const nameSig = (n) => `${n.name}|${n.language ?? ""}`;
 export async function planHotarHistory({ library, reader, placeId, hotarId }) {
   const entity = reader.get(hotarId);
   if (!entity) throw new Error("Hotar does not have this place");
-  const find = await finder(library, placeId);
+  const find = await finder(library, reader, placeId);
   const placeOf = (id) => (id === entity.id ? placeId : find(reader.get(id))?.id ?? null);
   const edges = new Map(), existing = [];
   const edgesOf = async (id) => { if (!edges.has(id)) edges.set(id, (await library.places.parentEdgesOf(id)).filter((e) => e.hierarchy === "civil")); return edges.get(id); };
@@ -210,13 +213,13 @@ export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
 /** Write a plan with the choices made on it. @returns {Promise<{ added, changed, removed, created, names, failed: string[] }>} */
 export async function applyHotarHistory({ library, reader, plan, choices = {}, actions = {}, picks = {} }) {
   const todo = resolveHotarPlan(plan, choices, actions, picks), report = { added: 0, changed: 0, removed: 0, created: 0, names: 0, failed: [] };
-  const made = new Map([[plan.hotarId, plan.placeId]]), find = await finder(library, plan.placeId);
+  const made = new Map([[plan.hotarId, plan.placeId]]), find = await finder(library, reader, plan.placeId);
   const items = new Set((await live(library)).map((p) => p.wikidataId).filter(Boolean));
   const ensure = async (id) => {
     if (made.has(id)) return made.get(id);
     const e = reader.get(id);
     let place = find(e);
-    if (place) { if (!place.hotarId) await library.places.updatePlace(place.id, { hotarId: e.id }); }
+    if (place) { if (place.hotarId !== e.id) await library.places.updatePlace(place.id, { hotarId: e.id }); }
     else {
       place = await library.places.createPlace({ kind: KIND[e.level], hotarId: e.id, wikidataId: items.has(e.xref?.wikidata) ? null : e.xref?.wikidata ?? null });
       report.created++;
@@ -254,13 +257,32 @@ export async function importFromHotar({ library, reader, hotarId }) {
   const e = reader.get(hotarId);
   if (!e) throw new Error("Hotar does not have this place");
   const places = await live(library), item = e.xref?.wikidata;
-  let place = places.find((p) => p.hotarId === e.id) ?? (item ? places.find((p) => !p.hotarId && p.wikidataId === item) : null);
+  let place = places.find((p) => p.hotarId === e.id) ?? places.find((p) => p.hotarId && reader.get(p.hotarId)?.id === e.id) ?? (item ? places.find((p) => !p.hotarId && p.wikidataId === item) : null);
   const fresh = !place;
   if (fresh) place = await library.places.createPlace({ kind: KIND[e.level], hotarId: e.id, wikidataId: item ?? null, coordinates: e.coord ? { lat: e.coord[0], lon: e.coord[1] } : null });
   const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: e.id });
   const report = await applyHotarHistory({ library, reader, plan: fresh ? plan : { ...plan, rows: [], existing: [], possible: [], rename: null }, actions: Object.fromEntries(plan.existing.map((x) => [x.edge.id, "keep"])) });
   const left = fresh ? resolveHotarPlan(plan, {}, Object.fromEntries(plan.existing.map((x) => [x.edge.id, "keep"]))) : null;
   return Object.assign(await library.places.getPlace(place.id), { report: { ...report, fresh, empty: left?.empty.length ?? 0, blocked: left?.blocked.length ?? 0 } });
+}
+
+/**
+ * Tie the places of the list to the entries that Hotar says took the place of theirs (or that theirs is now joined with).
+ * Only the id is written: nothing you see of a place changes. Two places that lead to one entry are left as they are.
+ * @returns {Promise<{ followed: number, doubled: { placeId, otherId }[] }>}
+ */
+export async function followHotar({ library, reader }) {
+  const out = { followed: 0, doubled: [] }, tied = (await live(library)).filter((p) => p.hotarId), holder = new Map();
+  for (const p of tied) if (reader.get(p.hotarId)?.id === p.hotarId && !holder.has(p.hotarId)) holder.set(p.hotarId, p.id);
+  for (const p of tied) {
+    const id = reader.get(p.hotarId)?.id;
+    if (!id || holder.get(id) === p.id) continue;
+    if (holder.has(id)) { out.doubled.push({ placeId: p.id, otherId: holder.get(id) }); continue; }
+    holder.set(id, p.id);
+    await library.places.updatePlace(p.id, { hotarId: id });
+    out.followed++;
+  }
+  return out;
 }
 
 /**

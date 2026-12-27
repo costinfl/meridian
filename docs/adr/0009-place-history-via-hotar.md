@@ -51,3 +51,18 @@ ADR-0007 still hold: no server of ours, and nothing is sent but the file paths.
 - Offline, or when Hotar cannot be reached, the section says so and nothing else changes.
 - If Hotar changes its file format, Meridian's reader must follow (the manifest carries `format`, now 1).
 - Licences differ by source: the attribution is shown wherever Hotar's data is shown.
+
+## Replaced ids (2026-12-27)
+
+Hotar's ids should not change, but a provisional entry (`h:sat-…`, a village known only from an old list) can later be matched with today's village. So that places tied to the old id follow, Meridian reads an optional list in Hotar's `links.json` (the ids here are only an example):
+
+```json
+"moved": [["h:sat-porcaret-comuna-pungesti-judet-vaslui", "siruta:165693", "matched by name and commune"]]
+```
+
+- Each entry is `[old id, new id, reason]`; the reason is optional. The format number stays 1: a file without the list is read as before.
+- An entry stays in the list for good. Steps may be chained (a → b, later b → c).
+- An id that Hotar still publishes is never followed.
+- **Same place only.** A village absorbed into another belongs in `joined`, not here. When an entry was split, one line per new id: Meridian then offers them, and the researcher chooses.
+- Following writes the new id only, when the researcher checks for news or fills the history. Two places of the list that lead to one entry are named and left as they are; merging is the researcher's.
+- An old id that is not listed is named as gone, and the researcher chooses its new entry.

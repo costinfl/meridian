@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
-import { hotarNews } from "../../gazetteer/hotarImport.js";
+import { followHotar, hotarNews } from "../../gazetteer/hotarImport.js";
 
 // "Check Hotar for news": which places filled from Hotar have something new there. Only on the researcher's click, and it
-// writes nothing: each place opens with its Fill history, where the changes are seen and confirmed.
+// changes nothing you see: a place whose entry has a new id in Hotar is tied to it, and each place opens with its Fill history, where the changes are seen and confirmed.
 const small = { font: "400 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.5 };
 const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
 const PAGE = 20;
@@ -25,8 +25,10 @@ export default function HotarNews({ library, hotar, version, onOpen, Name }) {
     try {
       const reader = await hotar.load();
       if (stopped()) return;
+      const ties = await followHotar({ library, reader });
+      if (stopped()) return;
       const found = await hotarNews({ library, reader, ids, stopped, onProgress: (n, of) => !ids && !stopped() && setState({ progress: `Checking ${n + 1} of ${of}…` }) });
-      if (!stopped()) setState((s) => ({ ...found, checked: ids ? s.checked : found.checked }));
+      if (!stopped()) setState((s) => ({ ...found, doubled: ties.doubled, followed: ids ? s.followed : ties.followed, checked: ids ? s.checked : found.checked }));
     } catch (e) { if (!stopped()) setState({ error: e.message }); }
   };
   // after a change of the list, the places named here are looked at again: one that was filled goes away
@@ -34,7 +36,7 @@ export default function HotarNews({ library, hotar, version, onOpen, Name }) {
   useEffect(() => {
     if (seen.current === version) return;
     seen.current = version;
-    if (state?.news) check([...state.news, ...state.kept, ...state.gone].map((x) => x.placeId));
+    if (state?.news) check([...state.news, ...state.kept, ...state.gone, ...state.doubled].map((x) => x.placeId));
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!any) return null;
   const close = () => { run.current++; setState(null); };
@@ -44,7 +46,7 @@ export default function HotarNews({ library, hotar, version, onOpen, Name }) {
       <span style={{ color: C.ink }}><Name library={library} id={x.placeId} version={version} /></span><span>{text}</span>
     </div>
   );
-  if (!state) return <div style={{ marginBottom: 6 }}><button style={mini} title="Which of your places filled from Hotar have something new there. Nothing is changed." onClick={() => check()}>Check Hotar for news</button></div>;
+  if (!state) return <div style={{ marginBottom: 6 }}><button style={mini} title="Which of your places filled from Hotar have something new there. You confirm each change." onClick={() => check()}>Check Hotar for news</button></div>;
   return (
     <div data-testid="hotar-news" style={{ ...small, border: `1px dashed ${C.rule}`, borderRadius: 4, padding: 8, margin: "0 0 8px" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
@@ -59,6 +61,13 @@ export default function HotarNews({ library, hotar, version, onOpen, Name }) {
         x.names ? count(x.names, "name") : null,
         x.rename ? `today's name is ${x.rename}` : null].filter(Boolean).join("; ")))}
       {(state.news?.length ?? 0) > shown && <button style={mini} onClick={() => setShown(shown + PAGE)}>Show more ({state.news.length - shown})</button>}
+      {state.followed > 0 && <div>{count(state.followed, "place")} followed to {state.followed === 1 ? "its" : "their"} new entry in Hotar. Nothing else about {state.followed === 1 ? "it" : "them"} was changed.</div>}
+      {state.doubled?.length > 0 && (
+        <details style={{ marginTop: 6 }}>
+          <summary>{count(state.doubled.length, "place")} that Hotar now counts as the same as another one of your list: merge them if you agree</summary>
+          {state.doubled.map((x) => row(x, <>the same entry as <Name library={library} id={x.otherId} version={version} /></>))}
+        </details>
+      )}
       {state.gone?.length > 0 && (
         <details style={{ marginTop: 6 }}>
           <summary>{count(state.gone.length, "place")} whose entry Hotar no longer has: open to choose the one that replaced it</summary>
