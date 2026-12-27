@@ -106,8 +106,9 @@ export function createPlaceStore(storage) {
       await storage.dbTransact([NAMES], "readwrite", async (o) => {
         const cur = await o.get(NAMES, id);
         if (!cur) throw notFound("PlaceName", id);
-        const next = { ...cur, ...pick(patch, ["name", "language", "validFrom", "validTo", "alt"]), ...sourceField(patch.source), ...seenField(patch.seen) };
+        const next = { ...cur, ...pick(patch, ["name", "language", "validFrom", "validTo", "alt", "kept"]), ...sourceField(patch.source), ...seenField(patch.seen) };
         if (!next.alt) delete next.alt;
+        if (Array.isArray(patch.seen) && !patch.seen.length) delete next.seen;
         next.name = requireString(next.name, "name"); next.nameKey = searchKey(next.name);
         Object.assign(next, intervalOf(next.validFrom, next.validTo));
         await o.put(NAMES, next);
@@ -115,6 +116,13 @@ export function createPlaceStore(storage) {
       });
       return out;
     },
+    /** Remove a name of a place; its last one stays. */
+    removeName: (id) => storage.dbTransact([NAMES], "readwrite", async (o) => {
+      const cur = await o.get(NAMES, id);
+      if (!cur) return;
+      if ((await o.getAllByIndex(NAMES, "byPlace", cur.placeId)).length < 2) throw invalid("a place needs a name");
+      await o.delete(NAMES, id);
+    }),
     /** Recompute nameKey of names with old script (maintenance after the keys learnt Cyrillic). */
     async rekeyNames() {
       let n = 0;
@@ -169,7 +177,7 @@ export function createPlaceStore(storage) {
       await storage.dbTransact([PARENTS, PLACES], "readwrite", async (o) => {
         const cur = await o.get(PARENTS, edgeId);
         if (!cur) throw notFound("PlaceParent", edgeId);
-        const next = { ...cur, ...pick(patch, ["parentId", "validFrom", "validTo"]) };
+        const next = { ...cur, ...pick(patch, ["parentId", "validFrom", "validTo", "kept"]) };
         Object.assign(next, intervalOf(next.validFrom, next.validTo));
         if (next.childId === next.parentId) throw invalid("a place cannot be its own parent");
         if (!(await o.get(PLACES, next.parentId))) throw notFound("Place", next.parentId);

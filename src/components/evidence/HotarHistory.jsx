@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { createHotar, hotarUrl } from "../../atlas/hotarIndex.js";
-import { planHotarHistory, resolveHotarPlan, applyHotarHistory, choiceOf, actionOf } from "../../gazetteer/hotarImport.js";
+import { planHotarHistory, resolveHotarPlan, applyHotarHistory, choiceOf, actionOf, nameActionOf } from "../../gazetteer/hotarImport.js";
 
 // Fill history (ADR-0009): what Hotar knows about a place of the list, beside what the list has. The researcher sees the
 // parents to add and those to change or remove, chooses where Hotar's sources disagree, and confirms; nothing is written
@@ -55,13 +55,14 @@ export default function HotarHistory({ library, place, names, hotar, when = null
     for (const [list, s] of [[todo.add.map((x) => x.row), "add"], [todo.empty, "empty"]]) for (const row of list) if (row.chosen && row.child !== plan.hotarId) groups.set(row.child, [...(groups.get(row.child) ?? []), { row, state: s }]);
     return [...groups.values()];
   }, [plan, todo, all]);
+  const back = todo ? todo.back.length + todo.dropped.length : 0, held = todo ? todo.held.edges.length + todo.held.names.length : 0;
   const changes = todo ? todo.change.length + todo.split.length : 0;
-  const questions = plan?.existing.filter((x) => x.ask) ?? [];
+  const questions = plan?.existing.filter((x) => x.ask && !x.stale) ?? [], stale = plan?.existing.filter((x) => x.stale) ?? [];
   const found = match?.found ?? [], one = picked && reader ? reader.describe(reader.get(picked)) : null;
   const apply = () => { setBusy(true); act("Filling the history from Hotar", async () => {
     const r = await applyHotarHistory({ library, reader, plan, choices, actions, picks });
     onClose();
-    return `From Hotar: ${count(r.added, "parent")} added, ${r.changed} changed, ${r.removed} removed, ${count(r.names, "name")} added.${r.renamed ? ` Main name: ${r.renamed}.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
+    return `From Hotar: ${count(r.added, "parent")} added, ${r.changed} changed, ${r.removed} removed, ${count(r.names, "name")} added${r.back ? `, ${r.back} taken back` : ""}.${r.renamed ? ` Main name: ${r.renamed}.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
   }); };
   return (
     <div data-testid="hotar-history" style={{ ...small, border: `1px dashed ${C.rule}`, borderRadius: 4, padding: 8, margin: "8px 0" }}>
@@ -81,6 +82,21 @@ export default function HotarHistory({ library, place, names, hotar, when = null
       ) : <div>Hotar has no place with these names here. It covers villages and towns of the historical Romanian territories.</div>)}
       {plan && (
         <>
+          {stale.length + plan.dropped.length > 0 && (
+            <div data-testid="hotar-stale">
+              <div style={h4}>Hotar no longer says this</div>
+              <div>Your list has it from Hotar, which has corrected its data since. What you added yourself is never named here.</div>
+              {[...stale.map((x) => ({ id: x.edge.id, action: actionOf(x, actions), text: `${x.childName} under ${x.parentName}, ${x.stale.map((s) => period({ from: s.validFrom, to: s.validTo })).join(", ")}` })), ...plan.dropped.map((n) => ({ id: n.id, action: nameActionOf(n, actions), text: `the name ${n.name}` }))].map((x) => (
+                <div key={x.id}>
+                  <span style={{ color: C.ink }}>{x.text}</span>:{" "}
+                  <select aria-label={`No longer in Hotar: ${x.text}`} value={x.action} onChange={(e) => setActions({ ...actions, [x.id]: e.target.value })} style={input}>
+                    <option value="back">take it back</option>
+                    <option value="hold">keep it, and do not ask again</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
           {questions.length > 0 && <div style={h4}>Already in your list, for the same time</div>}
           {questions.map((x) => (
             <div key={x.edge.id} data-testid="hotar-existing">
@@ -137,8 +153,8 @@ export default function HotarHistory({ library, place, names, hotar, when = null
           {plan.rename && <div data-testid="hotar-rename" style={{ marginTop: 8 }}>Main name: <span style={{ color: C.ink }}>{plan.rename.name}</span>, as today. {plan.rename.from.name} stays as an older name.</div>}
           {todo.covered.length > 0 && <button style={{ ...mini, marginTop: 8 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide what your list has already" : `${count(todo.covered.length, "period")} already in your list: show`}</button>}
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || changes || todo.remove.length || plan.names.length || plan.rename || plan.seen.length)} onClick={apply}>
-              Add {count(todo.add.length, "parent")}{changes ? `, change ${changes}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}{plan.rename ? ", correct the main name" : ""}{plan.seen.length ? `, note when ${count(plan.seen.length, "name")} ${plan.seen.length === 1 ? "was" : "were"} seen` : ""}
+            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || changes || todo.remove.length || plan.names.length || plan.rename || plan.seen.length || back || held)} onClick={apply}>
+              Add {count(todo.add.length, "parent")}{changes ? `, change ${changes}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{back ? `, take back ${back}` : ""}{held ? `, keep ${held}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}{plan.rename ? ", correct the main name" : ""}{plan.seen.length ? `, note when ${count(plan.seen.length, "name")} ${plan.seen.length === 1 ? "was" : "were"} seen` : ""}
             </button>
             <span>A period without a source stays empty. Each source and its licence are kept with what you add.</span>
           </div>
