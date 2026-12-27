@@ -36,11 +36,12 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
     } catch (e) { if (!stopped()) setState({ error: e.message }); }
   };
   // after a change of the list, the places named here are looked at again: one that was filled goes away
+  const named = () => [...state.news, ...state.kept, ...state.gone, ...state.doubled].map((x) => x.placeId);
   const seen = useRef(version);
   useEffect(() => {
     if (seen.current === version) return;
     seen.current = version;
-    if (state?.news) check([...state.news, ...state.kept, ...state.gone, ...state.doubled].map((x) => x.placeId));
+    if (state?.news) check(named());
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (any === null) return null;
   if (!any) return <div data-testid="hotar-hint" style={{ ...small, marginBottom: 6 }}>None of these places has its history from Hotar yet: open a village or town and click “Fill history from Hotar…”. After that, you can check here for what is new.</div>;
@@ -51,6 +52,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
     act("Updating from Hotar", async () => {
       try {
         const r = await updateFromHotar({ library, reader: await hotar.load(), ids: ready.map((x) => x.placeId), stopped: () => halt.current, onProgress: (n, of) => setFilling(`Updating ${n + 1} of ${of}…`) });
+        await check(named());                       // the list shows what is left before the update counts as done
         if (r.undo.length) setUndo({ places: r.updated.length, changes: r.undo });
         const rest = ready.length - r.updated.length - r.left;
         return `From Hotar: ${count(r.updated.length, "place")} updated, ${count(r.added, "period")} and ${count(r.names, "name")} added${r.changed ? `, ${r.changed} made room` : ""}.${rest ? ` Stopped: ${count(rest, "place")} not updated.` : ""}${r.left ? ` ${count(r.left, "place")} left for you to open.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;

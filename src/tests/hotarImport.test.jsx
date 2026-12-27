@@ -324,6 +324,7 @@ describe("Places: Fill history and look-up", () => {
     fireEvent.click(screen.getByRole("button", { name: "Update all…" }));
     fireEvent.click(screen.getByRole("button", { name: "Update 2 places" }));
     await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("From Hotar: 2 places updated, 3 periods and 1 name added, 2 made room."));
+    expect(screen.queryByRole("button", { name: "Update all…" })).toBeNull();                  // at once: the list shows what is left
     expect(await said(many)).toEqual(await said(one));
     await waitFor(() => expect(screen.getAllByTestId("hotar-news-row").filter((r) => /to choose/.test(r.textContent))).toHaveLength(2));
     expect(screen.queryByRole("button", { name: "Update all…" })).toBeNull();
