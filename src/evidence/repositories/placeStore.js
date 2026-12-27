@@ -67,6 +67,31 @@ export function createPlaceStore(storage) {
       return next;
     },
 
+    /* ---- undoing one large change of the list ---- */
+    /** The list as it is now, to compare with after a change. */
+    async captureList() { return Object.fromEntries(await Promise.all([PLACES, NAMES, PARENTS].map(async (s) => [s, new Map((await storage.dbGetAll(s)).map((r) => [r.id, r]))]))); },
+    /** What changed since `before` (captureList): [{ store, id, was, is }], null where there was or is no row. */
+    async changesSince(before) {
+      const now = await this.captureList(), out = [];
+      for (const store of [PLACES, NAMES, PARENTS]) for (const id of new Set([...before[store].keys(), ...now[store].keys()])) {
+        const was = before[store].get(id) ?? null, is = now[store].get(id) ?? null;
+        if (JSON.stringify(was) !== JSON.stringify(is)) out.push({ store, id, was, is });
+      }
+      return out;
+    },
+    /** Take these changes back, all or none: refused when one of the rows, or a name or parent of a place it added, was changed since. */
+    async undoChanges(changes) {
+      await storage.dbTransact([PLACES, NAMES, PARENTS], "readwrite", async (o) => {
+        const later = () => { throw invalid("the place list was changed since, so this cannot be undone any more"); }, mine = new Set(changes.map((c) => c.id)), added = new Set(changes.filter((c) => c.store === PLACES && !c.was).map((c) => c.id));
+        for (const c of changes) if (JSON.stringify((await o.get(c.store, c.id)) ?? null) !== JSON.stringify(c.is)) later();
+        if (added.size) {
+          for (const n of await o.getAll(NAMES)) if (added.has(n.placeId) && !mine.has(n.id)) later();
+          for (const e of await o.getAll(PARENTS)) if ((added.has(e.childId) || added.has(e.parentId)) && !mine.has(e.id)) later();
+        }
+        for (const c of changes) if (c.was) await o.put(c.store, c.was); else await o.delete(c.store, c.id);
+      });
+    },
+
     /* ---- names ---- */
     async addName({ placeId, name, language = "", validFrom = null, validTo = null, source = null, alt = false, seen = null } = {}) {
       const rec = { id: newId(), placeId, name: requireString(name, "name"), nameKey: searchKey(name), language, ...intervalOf(validFrom, validTo), ...sourceField(source), ...seenField(seen), ...(alt ? { alt: true } : {}), createdAt: nowIso() };

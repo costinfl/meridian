@@ -5,7 +5,7 @@ import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary } from "../evidence/index.js";
 import { placeLabel } from "../gazetteer/importer.js";
 import { mergePlaces } from "../gazetteer/merge.js";
-import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar, hotarNews, followHotar } from "../gazetteer/hotarImport.js";
+import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar, hotarNews, followHotar, updateFromHotar } from "../gazetteer/hotarImport.js";
 import { resolvedFromLinks, statesFromList } from "../gazetteer/contextLinks.js";
 import { statesOfPlace, statesDuring, lineOf } from "../context/historicalStates.js";
 import PlacesSection, { SourceNote } from "../components/evidence/PlacesSection.jsx";
@@ -251,7 +251,12 @@ describe("Places: Fill history and look-up", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
     await screen.findByText(/The place list is empty/);
     expect(screen.queryByRole("button", { name: "Check Hotar for news" })).toBeNull();      // nothing was filled from Hotar yet
+    expect(screen.queryByTestId("hotar-hint")).toBeNull();
     view.unmount();
+    const own = await clujFromWikidata(), view2 = show(own.library, before);
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    expect((await screen.findByTestId("hotar-hint")).textContent).toMatch(/open a village or town and click “Fill history from Hotar…”/);
+    view2.unmount();
     const old = await before.load(), cluj = await importFromHotar({ library, reader: old, hotarId: CLUJ });
     await importFromHotar({ library, reader: old, hotarId: SALCIILE });
     expect(await hotarNews({ library, reader: old })).toEqual({ checked: 2, news: [], kept: [], gone: [] });
@@ -276,9 +281,74 @@ describe("Places: Fill history and look-up", () => {
     expect([again.news, again.kept.map((k) => k.periods[0].name)]).toEqual([[], ["orașul Cluj"]]);
   });
 
+
   const village = (id, ...names) => ({ id, level: "village", type: "sat", names: names.map((name) => ({ name, lang: "ro" })) });
   const file = (source, entities, claims) => ({ sources: { [source]: { title: source, licence: "CC0 1.0" } }, entities, claims: claims.map((c) => ({ ...c, src: [source] })) });
   const comuna = { id: "h:comuna-x", level: "commune", type: "comună", names: [{ name: "X", lang: "ro" }] };
+
+  it("Update all fills the places with nothing to choose, after a summary, and leaves the others as they are", async () => {
+    const ids = ["siruta:1", "siruta:2", "siruta:3", "siruta:4", "siruta:5"], state = { id: "h:stat", level: "state", type: "stat", names: [{ name: "Statul", lang: "ro" }] }, y = { ...comuna, id: "h:comuna-y", names: [{ name: "Y", lang: "ro" }] };
+    const under = (child, parent, from = "1900", to = "1950") => ({ child, parent, from, to, fromAttested: true, toAttested: true });
+    const base = [under(ids, "h:stat")], vs = (...n) => ids.map((id, i) => village(id, n[i] ?? `Sat ${i + 1}`));
+    const before = { "a.json": file("states", [...vs("Sat 1", "Sat 2", "Sat 3", "Sat 4", "Vechi"), state], base) };
+    const after = { ...before, "b.json": file("tablou1931", [...vs("Sat 1", "Satul Unu", "Sat 3", "Sat 4", "Vechi"), comuna, state], [under(ids, "h:comuna-x", "1931-07-15", "1931-07-16"), under("h:comuna-x", "h:stat", "1931-07-15", "1931-07-16")]),
+      "c.json": file("other", [village("siruta:4", "Sat 4"), comuna, y], [under("siruta:4", "h:comuna-x", "1960-01-01", "1961-01-01"), under("siruta:4", "h:comuna-y", "1960-01-01", "1961-01-01")]), "today.json": file("wikidata", [village("siruta:5", "Nou")], []) };
+    const setup = async () => {
+      const library = createEvidenceLibrary(freshStorage()), old = await fakeHotar(before).load(), at = {};
+      for (const id of ids) at[id] = (await importFromHotar({ library, reader: old, hotarId: id })).id;
+      const [edge] = await library.places.parentEdgesOf(at["siruta:3"]);                     // the third one's parent is the researcher's own
+      await library.places.removeParent(edge.id); await library.places.addParent({ childId: edge.childId, parentId: edge.parentId, validFrom: "1900", validTo: "1950" });
+      return { library, at };
+    };
+    /** Everything the list says, by name instead of by id. */
+    const said = async ({ library }) => {
+      const places = await library.places.listPlaces(), named = new Map(), out = [];
+      for (const p of places) { const n = await library.places.namesOf(p.id); named.set(p.id, p.hotarId); out.push(...n.map((x) => `${p.hotarId} ${x.name} ${!!x.alt} ${x.seen ?? ""}`)); }
+      for (const p of places) out.push(...(await library.places.parentEdgesOf(p.id)).map((e) => `${p.hotarId} < ${named.get(e.parentId)} ${e.validFrom} ${e.validTo} ${e.source?.title}`));
+      return out.sort();
+    };
+    const reader = await fakeHotar(after).load(), one = await setup(), many = await setup(), start = await said(many);
+    const { news } = await hotarNews({ library: many.library, reader }), byId = Object.fromEntries(news.map((n) => [n.placeId, n]));
+    expect(ids.map((id) => byId[many.at[id]]?.choices)).toEqual([[], [], undefined, ["the sources disagree on some years"], ["its main name would become Nou"]]);
+    // the same as confirming each of them by itself
+    for (const id of ids.slice(0, 2)) await applyHotarHistory({ library: one.library, reader, plan: await planHotarHistory({ library: one.library, reader, placeId: one.at[id], hotarId: id }) });
+    show(many.library, fakeHotar(after));
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Update all…" }));
+    const box = screen.getByTestId("hotar-update-all");
+    expect(box.textContent).toMatch(/Update 2 places: add up to 3 periods and 1 name, with their sources\.2 longer periods that came from Hotar before make room.*2 places with something to choose stay in the list/);
+    expect(await said(many)).toEqual(start);                                                    // nothing yet
+    fireEvent.click(within(box).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByTestId("hotar-update-all")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Update all…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Update 2 places" }));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("From Hotar: 2 places updated, 3 periods and 1 name added, 2 made room."));
+    expect(await said(many)).toEqual(await said(one));
+    await waitFor(() => expect(screen.getAllByTestId("hotar-news-row").filter((r) => /to choose/.test(r.textContent))).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "Update all…" })).toBeNull();
+    // and taken back, to the last row
+    fireEvent.click(screen.getByRole("button", { name: "Undo the update" }));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("Undone: 2 places are as before the update."));
+    expect(await said(many)).toEqual(start);
+    expect(screen.queryByRole("button", { name: "Undo the update" })).toBeNull();
+    expect(await screen.findByRole("button", { name: "Update all…" })).toBeTruthy();
+    // but not over a later change: then nothing at all is taken back
+    const P = many.library.places, full = () => P.captureList(), first = await full(), done = await updateFromHotar({ library: many.library, reader, ids: ids.slice(0, 2).map((id) => many.at[id]) });
+    const unit = (await P.listPlaces()).find((p) => p.hotarId === "h:comuna-x"), later = await P.addName({ placeId: unit.id, name: "Al meu", language: "ro" }), mid = await full();
+    await expect(P.undoChanges(done.undo)).rejects.toThrow(/changed since/);
+    expect(await full()).toEqual(mid);
+    await P.undoChanges([{ store: "evPlaceNames", id: later.id, was: null, is: later }, ...done.undo]);
+    expect(await full()).toEqual(first);
+    // asked for one with something to choose, it is left alone; stopped, the places done are complete and the rest untouched
+    const all5 = await setup(), untouched = await said(all5), list = ids.map((id) => all5.at[id]);
+    expect(await updateFromHotar({ library: all5.library, reader, ids: [...list.slice(2), "no such place"] })).toMatchObject({ updated: [], left: 4, added: 0 });
+    expect(await said(all5)).toEqual(untouched);
+    let n = 0;
+    expect((await updateFromHotar({ library: all5.library, reader, ids: list, stopped: () => n++ > 0 })).updated).toEqual([list[0]]);
+    expect(resolveHotarPlan(await planHotarHistory({ library: all5.library, reader, placeId: list[0], hotarId: ids[0] })).add).toEqual([]);
+    expect(await all5.library.places.parentEdgesOf(list[1])).toHaveLength(1);
+  });
 
   it("a renamed village is called by today's name, found by the old one, and put right where it was imported by the old one", async () => {
     const old = file("rohgis", [village("siruta:1", "Porcăreț"), comuna], [{ child: "siruta:1", parent: "h:comuna-x", from: "1904-01-01", to: "1905-01-01" }]);

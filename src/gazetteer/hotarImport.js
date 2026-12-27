@@ -4,6 +4,7 @@
 //   applyHotarHistory    writes that, after the researcher confirms
 //   followHotar          ties places to the entries that took the place of theirs in Hotar: only the id is written
 //   hotarNews            which filled places have something new in Hotar: nothing written
+//   updateFromHotar      writes that for many places at once, but only where nothing is left for the researcher to choose
 // Meridian allows one civil parent at a time, so nothing is replaced silently and no disagreement is decided here: a
 // period for which Hotar has several units stays empty until one is chosen.
 import { HOTAR_SITE, foldName, hotarUrl, unitName } from "../atlas/hotarIndex.js";
@@ -286,10 +287,48 @@ export async function followHotar({ library, reader }) {
 }
 
 /**
+ * Why a plan is not for "Update all": what the researcher would have to choose, or [] when it only adds to what is there.
+ * A period that Hotar gave earlier may make room for its more exact ones, as long as nothing is lost (action "yield").
+ */
+export function choicesLeft(plan, todo = resolveHotarPlan(plan)) {
+  return [
+    plan.rename && `its main name would become ${plan.rename.name}`,
+    (todo.blocked.length > 0 || todo.change.length > 0 || todo.remove.length > 0 || plan.existing.some((x) => x.ask && actionOf(x) !== "yield")) && "your list has something else for some of the years",
+    todo.empty.length > 0 && "the sources disagree on some years",
+  ].filter(Boolean);
+}
+
+/**
+ * Fill many places from Hotar, after the researcher confirmed the summary. Each is looked at again just before it is
+ * written, since an earlier one may have changed the units they share; one with something to choose is left alone.
+ * Stopping leaves the places done so far complete. `undo`: for library.places.undoChanges.
+ * @returns {Promise<{ updated: string[], left: number, added: number, changed: number, names: number, failed: string[], undo: object[] }>}
+ */
+export async function updateFromHotar({ library, reader, ids, onProgress = () => {}, stopped = () => false }) {
+  const out = { updated: [], left: 0, added: 0, changed: 0, names: 0, failed: [], undo: [] }, before = await library.places.captureList();
+  for (const [i, id] of ids.entries()) {
+    if (stopped()) break;
+    onProgress(i, ids.length); await new Promise((done) => setTimeout(done));      // the page stays usable
+    const place = await library.places.getPlace(id);
+    if (!place || place.mergedInto || !place.hotarId || !reader.get(place.hotarId)) { out.left++; continue; }
+    const plan = await planHotarHistory({ library, reader, placeId: id, hotarId: place.hotarId });
+    if (choicesLeft(plan).length) { out.left++; continue; }
+    let r;
+    try { r = await applyHotarHistory({ library, reader, plan }); }
+    catch (e) { out.failed.push(`${plan.name}: ${e.message}`); break; }              // such as a full disk: the next would fail too
+    out.updated.push(id); out.added += r.added; out.changed += r.changed; out.names += r.names; out.failed.push(...r.failed);
+  }
+  out.undo = await library.places.changesSince(before);
+  return out;
+}
+
+/**
  * What Hotar has now that the places tied to it do not: nothing is written. Counted as Fill history would propose it.
  * @param {{ ids?: string[], onProgress?: (done: number, of: number) => void, stopped?: () => boolean }} o  ids: only these places
- * @returns {Promise<{ checked: number, news: { placeId, parents, names, rename, periods: { from, to, name }[] }[], kept: { placeId, periods }[], gone: { placeId }[] }>}
+ * @returns {Promise<{ checked: number, news: { placeId, parents, names, rename, periods: { from, to, name }[], choices: string[], adds: string[], cuts: string[] }[], kept: { placeId, periods }[], gone: { placeId }[] }>}
  *   gone: Hotar no longer has the entry it was tied to;
+ *   choices: why it is not for "Update all" (choicesLeft); adds, cuts: what it adds and which parents make room, to count
+ *   what several places share once;
  *   news: has something to add or to put right; kept: Hotar has something else for years that your list keeps, and nothing to add
  */
 export async function hotarNews({ library, reader, ids = null, onProgress = () => {}, stopped = () => false }) {
@@ -303,7 +342,7 @@ export async function hotarNews({ library, reader, ids = null, onProgress = () =
     const own = (rows) => rows.filter((r) => r.row.child === plan.hotarId), said = ({ row, option }) => ({ from: row.from, to: row.to, name: (option ?? row.options[0]).name });
     const blocked = own(todo.blocked).map(said);
     out.checked++;
-    if (todo.add.length || plan.names.length || plan.rename) out.news.push({ placeId: place.id, parents: todo.add.length, names: plan.names.length, rename: plan.rename?.name ?? null, periods: own(todo.add).map(said) });
+    if (todo.add.length || plan.names.length || plan.rename) out.news.push({ placeId: place.id, parents: todo.add.length, names: plan.names.length, rename: plan.rename?.name ?? null, periods: own(todo.add).map(said), choices: choicesLeft(plan, todo), adds: todo.add.map(({ row, option }) => `${row.child}|${row.from}|${row.to}|${option.id}`), cuts: todo.split.map((s) => s.x.edge.id) });
     else if (blocked.length) out.kept.push({ placeId: place.id, periods: blocked });
   }
   return out;
