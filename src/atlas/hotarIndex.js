@@ -61,6 +61,24 @@ function written(a, b, yearly) {
   return { from: a === START ? null : year(a) ? a.slice(0, 4) : a, to: b === END ? null : year(b) ? String(+b.slice(0, 4) - 1).padStart(4, "0") : move(b, -1) };
 }
 
+/**
+ * When a source saw what it says, by source: { [source]: "1931" | "1898–1902" | "today" }. Only for a source that describes one
+ * time (a census, a list of communes, a dictionary), which shows in its claims: they all have the same dates.
+ */
+function timesOf(claims) {
+  const dates = new Map();
+  for (const c of claims) for (const s of c.src) { const k = `${c.from ?? ""}|${c.to ?? ""}`, d = dates.get(s); if (!d) dates.set(s, { k, c, one: true }); else if (d.k !== k) d.one = false; }
+  const out = {};
+  for (const [s, { c, one }] of dates) {
+    if (!one || !c.from || !(c.fromAttested || c.from === c.to)) continue;
+    if (!c.to) { out[s] = "today"; continue; }
+    if (!(c.toAttested || c.from === c.to)) continue;
+    const d = daysOf(c), a = d.a.slice(0, 4), b = move(d.b, -1).slice(0, 4);
+    out[s] = a === b ? a : `${a}–${b}`;
+  }
+  return out;
+}
+
 const km = (p, q) => { const f = Math.PI / 180, x = (q[1] - p[1]) * f * Math.cos((p[0] + q[0]) / 2 * f), y = (q[0] - p[0]) * f; return 6371 * Math.hypot(x, y); };
 
 const TODAY = "wikidata";   // Hotar's source for the places of today
@@ -69,6 +87,17 @@ function reader(files, links) {
   // 1904 (Stejaru, once Porcăreț); the others follow as older names
   const ofToday = (f) => !!f.sources?.[TODAY];
   const data = join([...files.filter(ofToday), ...files.filter((f) => !ofToday(f))], links.same ?? []);
+  const times = timesOf(data.claims), said = new Map(), nameKey = (id, n) => `${id}|${n.lang ?? ""}|${n.name}`;
+  // who gives each name: a file of several sources that does not say which one has it says nothing about its time
+  for (const f of files) for (const e of f.entities) for (const n of e.names) {
+    const src = n.src ?? (Object.keys(f.sources).length === 1 ? Object.keys(f.sources) : []), k = nameKey(data.alias.get(e.id) ?? e.id, n);
+    said.set(k, [...(said.get(k) ?? []), ...src]);
+  }
+  /** When a name of a place was seen, as far as the sources say: ["1904", "1931", "today"]. Only the main name of a language is today's. */
+  function seen(id, n) {
+    const e = byId.get(id), main = e?.names.find((x) => x.lang === n.lang);
+    return [...new Set((said.get(nameKey(id, n)) ?? []).map((s) => times[s]).filter((t) => t && (t !== "today" || main?.name === n.name)))].sort();
+  }
   const byId = new Map(data.entities.map((e) => [e.id, e])), up = new Map(), down = new Map();
   const push = (map, k, v) => { if (map.has(k)) map.get(k).push(v); else map.set(k, [v]); };
   for (const c of data.claims) { push(up, c.child, c); push(down, c.parent, c); }
@@ -184,7 +213,7 @@ function reader(files, links) {
     return { sure: false, found: near.slice(0, 15).map(describe) };
   }
 
-  return { get, source, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
+  return { get, source, seen, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
 }
 
 /**

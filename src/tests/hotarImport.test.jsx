@@ -307,6 +307,34 @@ describe("Places: Fill history and look-up", () => {
     expect((await hotarNews({ library, reader })).news).toEqual([]);
   });
 
+  it("an older name says when it was seen, from the sources that describe one time", async () => {
+    const day = (from, to, more = { fromAttested: true, toAttested: true }) => [{ child: "siruta:1", parent: "h:comuna-x", from, to, ...more }];
+    const files = {
+      "a.json": file("tablou1931", [village("siruta:1", "Porcăreț"), comuna], day("1931-07-15", "1931-07-16")), "b.json": file("census1956", [village("siruta:1", "Porcăreț"), comuna], day("1956-02-21", "1956-02-22")),
+      "c.json": file("dictionary", [village("siruta:1", "Porcărețul"), comuna], day("1898..1902", "1898..1902", {})), "d.json": file("wikidata", [village("siruta:1", "Stejaru", "Stejarul"), comuna], day("2026-01-01", undefined, { fromAttested: true })),
+      // a source of a whole period, and a file of two sources that does not say which one has the name: no years from them
+      "e.json": file("law", [village("siruta:1", "Stejăriș"), comuna], day("1950", "1968", {})), "f.json": { ...file("x1931", [village("siruta:1", "Stejărel"), comuna], day("1931-07-15", "1931-07-16")), sources: { x1931: { title: "X" }, tablou1931: { title: "tablou1931" } } },
+    };
+    const library = createEvidenceLibrary(freshStorage()), reader = await fakeHotar(files).load(), place = await importFromHotar({ library, reader, hotarId: "siruta:1" });
+    const kept = async () => Object.fromEntries((await library.places.namesOf(place.id)).map((n) => [n.name, n.seen]));
+    const want = { Stejaru: ["today"], Stejarul: undefined, "Porcăreț": ["1931", "1956"], "Porcărețul": ["1898–1902"], "Stejăriș": undefined, "Stejărel": undefined };
+    expect(await kept()).toEqual(want);
+    await library.places.addName({ placeId: place.id, name: "La Porci", language: "ro", alt: true });
+    show(library, fakeHotar(files));
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Stejaru/ }));
+    const text = async (name) => (await screen.findAllByTestId("place-name")).map((r) => r.textContent).find((t) => t.startsWith(`${name}ro`));
+    expect([await text("Stejaru"), await text("Porcăreț"), await text("Porcărețul"), await text("Stejăriș"), await text("La Porci")].map((t) => t.match(/ro(today|always|no years given|in [\d–]+(?: and \d+)?)/)[1]))
+      .toEqual(["today", "in 1931 and 1956", "in 1898–1902", "no years given", "always"]);
+    // names imported before this was kept: not news, but noted with the next Fill history
+    const older = createEvidenceLibrary(freshStorage()), p = await importFromHotar({ library: older, reader: { ...reader, seen: () => [] }, hotarId: "siruta:1" });
+    expect((await hotarNews({ library: older, reader })).news).toEqual([]);
+    const plan = await planHotarHistory({ library: older, reader, placeId: p.id, hotarId: "siruta:1" });
+    expect(plan.seen).toHaveLength(3);
+    await applyHotarHistory({ library: older, reader, plan });
+    expect(Object.fromEntries((await older.places.namesOf(p.id)).map((n) => [n.name, n.seen]))).toEqual(want);
+  });
+
   it("a place whose entry Hotar replaced is named, and tied to the new one when you choose it", async () => {
     const claim = (child) => [{ child, parent: "h:comuna-x", from: "1931-07-15", to: "1931-07-16" }];
     const before = await fakeHotar({ "tablou/1931.json": file("tablou1931", [village("h:sat-porcaret", "Porcăreț"), comuna], claim("h:sat-porcaret")) }).load();

@@ -33,6 +33,8 @@ async function checkEdge(o, edge, ignoreId, parentEdges) {
 
 /** Where a name or a parent was read (another project's data): { title, url, licence }, or nothing. */
 const sourceField = (s) => (s?.title ? { source: { title: String(s.title), url: s.url ?? null, licence: s.licence ?? null } } : {});
+/** When a name was seen, where a source gives no period of use: short texts ("1931", "1898–1902", "today"). */
+const seenField = (s) => (Array.isArray(s) && s.length ? { seen: s.map(String) } : {});
 
 export function createPlaceStore(storage) {
   const checkCoords = (c) => {
@@ -66,8 +68,8 @@ export function createPlaceStore(storage) {
     },
 
     /* ---- names ---- */
-    async addName({ placeId, name, language = "", validFrom = null, validTo = null, source = null, alt = false } = {}) {
-      const rec = { id: newId(), placeId, name: requireString(name, "name"), nameKey: searchKey(name), language, ...intervalOf(validFrom, validTo), ...sourceField(source), ...(alt ? { alt: true } : {}), createdAt: nowIso() };
+    async addName({ placeId, name, language = "", validFrom = null, validTo = null, source = null, alt = false, seen = null } = {}) {
+      const rec = { id: newId(), placeId, name: requireString(name, "name"), nameKey: searchKey(name), language, ...intervalOf(validFrom, validTo), ...sourceField(source), ...seenField(seen), ...(alt ? { alt: true } : {}), createdAt: nowIso() };
       await storage.dbTransact([NAMES, PLACES], "readwrite", async (o) => {
         if (!(await o.get(PLACES, placeId))) throw notFound("Place", placeId);
         await o.add(NAMES, rec);
@@ -79,7 +81,7 @@ export function createPlaceStore(storage) {
       await storage.dbTransact([NAMES], "readwrite", async (o) => {
         const cur = await o.get(NAMES, id);
         if (!cur) throw notFound("PlaceName", id);
-        const next = { ...cur, ...pick(patch, ["name", "language", "validFrom", "validTo", "alt"]) };
+        const next = { ...cur, ...pick(patch, ["name", "language", "validFrom", "validTo", "alt"]), ...sourceField(patch.source), ...seenField(patch.seen) };
         if (!next.alt) delete next.alt;
         next.name = requireString(next.name, "name"); next.nameKey = searchKey(next.name);
         Object.assign(next, intervalOf(next.validFrom, next.validTo));

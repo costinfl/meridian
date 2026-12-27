@@ -92,7 +92,10 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
     }
   }
   const own = await library.places.namesOf(placeId), have = new Set(own.map(nameSig)), spoken = new Set(own.map((n) => n.language));
-  const names = entity.names.map((n) => ({ name: n.name, language: n.lang ?? "", source: sourceOf(reader, n.src ?? [], hotarUrl(entity.id)) })).filter((n) => !have.has(nameSig(n)))
+  const names0 = entity.names.map((n) => ({ name: n.name, language: n.lang ?? "", source: sourceOf(reader, n.src ?? [], hotarUrl(entity.id)), seen: reader.seen(entity.id, n) })), known = names0.filter((n) => have.has(nameSig(n)));
+  // the names you have from Hotar: when they were seen, where that is not kept yet or Hotar knows more
+  const seen = own.filter((o) => fromHotar(o)).flatMap((o) => { const n = known.find((k) => nameSig(k) === nameSig(o)); return n?.seen.length && String(n.seen) !== String(o.seen ?? []) ? [{ id: o.id, seen: n.seen, source: n.source }] : []; });
+  const names = names0.filter((n) => !have.has(nameSig(n)))
     .map((n) => { const alt = spoken.has(n.language); spoken.add(n.language); return alt ? { ...n, alt } : n; });   // Hotar lists the main name of a language first
   // what the list has for the place and for the units over a possible one, so that a chosen period never overlaps it
   const taken = {};
@@ -103,7 +106,7 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
   // a village imported before Meridian took today's name first is called by an older one: to be put right, both from Hotar
   const mainName = entity.names.find((n) => n.lang === "ro"), called = own.find((n) => n.language === "ro" && !n.alt), right = own.find((n) => n.language === "ro" && n.name === mainName?.name);
   const rename = entity.level === "village" && called && mainName && called.name !== mainName.name && fromHotar(called) && (!right || fromHotar(right)) ? { from: called, to: right ?? null, name: mainName.name } : null;
-  return { placeId, hotarId: entity.id, name: unitName(entity), names, rename, rows, existing, possible, taken };
+  return { placeId, hotarId: entity.id, name: unitName(entity), names, rename, seen, rows, existing, possible, taken };
 }
 
 /** The option taken when nothing is chosen: the only one, or the one Hotar prefers with a written reason. */
@@ -219,7 +222,7 @@ export async function applyHotarHistory({ library, reader, plan, choices = {}, a
       report.created++;
       // "județul Cluj", not "Cluj": the whole name takes the place of the short one it is made of
       const whole = unitName(e), main = e.names.find((n) => whole === n.name) ?? e.names.find((n) => n.lang === "ro") ?? e.names[0], langs = new Set();
-      for (const n of [{ ...main, name: whole, lang: main.name === whole ? main.lang : "ro" }, ...e.names.filter((n) => n !== main)]) { const alt = langs.has(n.lang); langs.add(n.lang); await library.places.addName({ placeId: place.id, name: n.name, language: n.lang ?? "", alt, source: n.src?.length ? sourceOf(reader, n.src, hotarUrl(e.id)) : { title: "Hotar", url: hotarUrl(e.id), licence: null } }); }
+      for (const n of [{ ...main, name: whole, lang: main.name === whole ? main.lang : "ro" }, ...e.names.filter((n) => n !== main)]) { const alt = langs.has(n.lang); langs.add(n.lang); await library.places.addName({ placeId: place.id, name: n.name, language: n.lang ?? "", alt, seen: reader.seen(e.id, n.name === whole ? main : n), source: n.src?.length ? sourceOf(reader, n.src, hotarUrl(e.id)) : { title: "Hotar", url: hotarUrl(e.id), licence: null } }); }
     }
     made.set(id, place.id);
     return place.id;
@@ -233,6 +236,7 @@ export async function applyHotarHistory({ library, reader, plan, choices = {}, a
   }
   await library.places.updatePlace(plan.placeId, { hotarId: plan.hotarId });
   for (const n of plan.names) { await library.places.addName({ placeId: plan.placeId, ...n, alt: n.alt && !(n.name === plan.rename?.name && n.language === "ro") }); report.names++; }
+  for (const n of plan.seen ?? []) await library.places.updateName(n.id, { seen: n.seen, source: n.source });
   if (plan.rename) { await library.places.updateName(plan.rename.from.id, { alt: true }); if (plan.rename.to) await library.places.updateName(plan.rename.to.id, { alt: false }); report.renamed = plan.rename.name; }
   for (const { row, option } of todo.add) {
     const childId = await ensure(row.child), parentId = await ensure(option.id);

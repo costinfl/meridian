@@ -137,8 +137,8 @@ export default function HotarHistory({ library, place, names, hotar, when = null
           {plan.rename && <div data-testid="hotar-rename" style={{ marginTop: 8 }}>Main name: <span style={{ color: C.ink }}>{plan.rename.name}</span>, as today. {plan.rename.from.name} stays as an older name.</div>}
           {todo.covered.length > 0 && <button style={{ ...mini, marginTop: 8 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide what your list has already" : `${count(todo.covered.length, "period")} already in your list: show`}</button>}
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || changes || todo.remove.length || plan.names.length || plan.rename)} onClick={apply}>
-              Add {count(todo.add.length, "parent")}{changes ? `, change ${changes}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}{plan.rename ? ", correct the main name" : ""}
+            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || changes || todo.remove.length || plan.names.length || plan.rename || plan.seen.length)} onClick={apply}>
+              Add {count(todo.add.length, "parent")}{changes ? `, change ${changes}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}{plan.rename ? ", correct the main name" : ""}{plan.seen.length ? `, note when ${count(plan.seen.length, "name")} ${plan.seen.length === 1 ? "was" : "were"} seen` : ""}
             </button>
             <span>A period without a source stays empty. Each source and its licence are kept with what you add.</span>
           </div>

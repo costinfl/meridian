@@ -199,13 +199,22 @@ const nameRows = (names) => {
   const rows = new Map();
   for (const n of names) {
     const key = `${n.name}|${n.validFrom ?? ""}|${n.validTo ?? ""}`;
-    const r = rows.get(key) ?? { key, name: n.name, validFrom: n.validFrom, validTo: n.validTo, languages: [], source: n.source ?? null };
+    const r = rows.get(key) ?? { key, name: n.name, validFrom: n.validFrom, validTo: n.validTo, languages: [], source: n.source ?? null, seen: [] };
+    for (const t of Array.isArray(n.seen) ? n.seen.map(String) : []) if (!r.seen.includes(t)) r.seen.push(t);
     if (n.language && !r.languages.includes(n.language)) r.languages.push(n.language);
     rows.set(key, r);
   }
   return [...rows.values()].map((r) => ({ ...r, languages: r.languages.sort((a, b) => (a === "ro" ? -1 : b === "ro" ? 1 : a.localeCompare(b))) }));
 };
 const span = (from, to) => (from || to ? `${from ?? "…"} – ${to ?? "…"}` : "always");
+
+/** When a name was in use; for one from a source that gives no years (Hotar), when it was seen. */
+const nameTime = (n) => {
+  if (n.validFrom || n.validTo) return span(n.validFrom, n.validTo);
+  const years = n.seen.filter((t) => t !== "today").sort(), all = [...years, ...(n.seen.includes("today") ? ["today"] : [])];
+  if (!all.length) return n.source ? "no years given" : "always";
+  return `${years.length ? "in " : ""}${all.length > 1 ? `${all.slice(0, -1).join(", ")} and ${all.at(-1)}` : all[0]}`;
+};
 
 /** Where a name or a parent was read, with its licence. It may come from somebody's bundle: only a web address is a link. */
 export function SourceNote({ source }) {
@@ -254,7 +263,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
       {filling && <HotarHistory library={library} place={place} names={d.names} hotar={hotar} when={when} act={act} onClose={() => setFilling(false)} />}
       <div style={h3}>Names over time</div>
       <table style={{ ...small, borderCollapse: "collapse" }}><tbody>
-        {nameRows(d.names).map((n) => <tr key={n.key} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}<LatinHint text={n.name} /></td><td style={{ paddingRight: 10 }}>{n.languages.join(", ") || "—"}</td><td>{span(n.validFrom, n.validTo)}</td><td style={{ paddingLeft: 10 }}><SourceNote source={n.source} /></td></tr>)}
+        {nameRows(d.names).map((n) => <tr key={n.key} data-testid="place-name"><td style={{ color: C.ink, paddingRight: 10 }}>{n.name}<LatinHint text={n.name} /></td><td style={{ paddingRight: 10 }}>{n.languages.join(", ") || "—"}</td><td>{nameTime(n)}</td><td style={{ paddingLeft: 10 }}><SourceNote source={n.source} /></td></tr>)}
       </tbody></table>
       <div style={{ ...small, display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 4 }}>
         <input aria-label="New name" placeholder="name" value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} style={{ ...input, width: 140 }} />
