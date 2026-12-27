@@ -100,7 +100,10 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
     const id = placeOf(child);
     taken[child] = id ? await Promise.all((await edgesOf(id)).map(async (edge) => ({ edge, name: await placeLabel(library, edge.parentId) }))) : [];
   }
-  return { placeId, hotarId: entity.id, name: unitName(entity), names, rows, existing, possible, taken };
+  // a village imported before Meridian took today's name first is called by an older one: to be put right, both from Hotar
+  const mainName = entity.names.find((n) => n.lang === "ro"), called = own.find((n) => n.language === "ro" && !n.alt), right = own.find((n) => n.language === "ro" && n.name === mainName?.name);
+  const rename = entity.level === "village" && called && mainName && called.name !== mainName.name && fromHotar(called) && (!right || fromHotar(right)) ? { from: called, to: right ?? null, name: mainName.name } : null;
+  return { placeId, hotarId: entity.id, name: unitName(entity), names, rename, rows, existing, possible, taken };
 }
 
 /** The option taken when nothing is chosen: the only one, or the one Hotar prefers with a written reason. */
@@ -229,7 +232,8 @@ export async function applyHotarHistory({ library, reader, plan, choices = {}, a
     report.changed++;
   }
   await library.places.updatePlace(plan.placeId, { hotarId: plan.hotarId });
-  for (const n of plan.names) { await library.places.addName({ placeId: plan.placeId, ...n }); report.names++; }
+  for (const n of plan.names) { await library.places.addName({ placeId: plan.placeId, ...n, alt: n.alt && !(n.name === plan.rename?.name && n.language === "ro") }); report.names++; }
+  if (plan.rename) { await library.places.updateName(plan.rename.from.id, { alt: true }); if (plan.rename.to) await library.places.updateName(plan.rename.to.id, { alt: false }); report.renamed = plan.rename.name; }
   for (const { row, option } of todo.add) {
     const childId = await ensure(row.child), parentId = await ensure(option.id);
     try { await library.places.addParent({ childId, parentId, validFrom: row.from, validTo: row.to, source: option.source }); report.added++; }
@@ -250,7 +254,7 @@ export async function importFromHotar({ library, reader, hotarId }) {
   const fresh = !place;
   if (fresh) place = await library.places.createPlace({ kind: KIND[e.level], hotarId: e.id, wikidataId: item ?? null, coordinates: e.coord ? { lat: e.coord[0], lon: e.coord[1] } : null });
   const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: e.id });
-  const report = await applyHotarHistory({ library, reader, plan: fresh ? plan : { ...plan, rows: [], existing: [], possible: [] }, actions: Object.fromEntries(plan.existing.map((x) => [x.edge.id, "keep"])) });
+  const report = await applyHotarHistory({ library, reader, plan: fresh ? plan : { ...plan, rows: [], existing: [], possible: [], rename: null }, actions: Object.fromEntries(plan.existing.map((x) => [x.edge.id, "keep"])) });
   const left = fresh ? resolveHotarPlan(plan, {}, Object.fromEntries(plan.existing.map((x) => [x.edge.id, "keep"]))) : null;
   return Object.assign(await library.places.getPlace(place.id), { report: { ...report, fresh, empty: left?.empty.length ?? 0, blocked: left?.blocked.length ?? 0 } });
 }
@@ -258,20 +262,22 @@ export async function importFromHotar({ library, reader, hotarId }) {
 /**
  * What Hotar has now that the places tied to it do not: nothing is written. Counted as Fill history would propose it.
  * @param {{ ids?: string[], onProgress?: (done: number, of: number) => void, stopped?: () => boolean }} o  ids: only these places
- * @returns {Promise<{ checked: number, news: { placeId, parents, names, periods: { from, to, name }[] }[], kept: { placeId, periods }[] }>}
- *   news: has something to add; kept: Hotar has something else for years that your list keeps, and nothing to add
+ * @returns {Promise<{ checked: number, news: { placeId, parents, names, rename, periods: { from, to, name }[] }[], kept: { placeId, periods }[], gone: { placeId }[] }>}
+ *   gone: Hotar no longer has the entry it was tied to;
+ *   news: has something to add or to put right; kept: Hotar has something else for years that your list keeps, and nothing to add
  */
 export async function hotarNews({ library, reader, ids = null, onProgress = () => {}, stopped = () => false }) {
-  const only = ids && new Set(ids), out = { checked: 0, news: [], kept: [] };
-  const places = (await live(library)).filter((p) => p.kind === "settlement" && p.hotarId && reader.get(p.hotarId) && (!only || only.has(p.id)));
+  const only = ids && new Set(ids), out = { checked: 0, news: [], kept: [], gone: [] };
+  const places = (await live(library)).filter((p) => p.kind === "settlement" && p.hotarId && (!only || only.has(p.id)));
   for (const [i, place] of places.entries()) {
     if (stopped()) break;
     if (i % 10 === 0) { onProgress(i, places.length); await new Promise((done) => setTimeout(done)); }   // the page stays usable
+    if (!reader.get(place.hotarId)) { out.checked++; out.gone.push({ placeId: place.id }); continue; }
     const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: place.hotarId }), todo = resolveHotarPlan(plan);
     const own = (rows) => rows.filter((r) => r.row.child === plan.hotarId), said = ({ row, option }) => ({ from: row.from, to: row.to, name: (option ?? row.options[0]).name });
     const blocked = own(todo.blocked).map(said);
     out.checked++;
-    if (todo.add.length || plan.names.length) out.news.push({ placeId: place.id, parents: todo.add.length, names: plan.names.length, periods: own(todo.add).map(said) });
+    if (todo.add.length || plan.names.length || plan.rename) out.news.push({ placeId: place.id, parents: todo.add.length, names: plan.names.length, rename: plan.rename?.name ?? null, periods: own(todo.add).map(said) });
     else if (blocked.length) out.kept.push({ placeId: place.id, periods: blocked });
   }
   return out;

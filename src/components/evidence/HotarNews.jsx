@@ -34,7 +34,7 @@ export default function HotarNews({ library, hotar, version, onOpen, Name }) {
   useEffect(() => {
     if (seen.current === version) return;
     seen.current = version;
-    if (state?.news) check([...state.news, ...state.kept].map((x) => x.placeId));
+    if (state?.news) check([...state.news, ...state.kept, ...state.gone].map((x) => x.placeId));
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!any) return null;
   const close = () => { run.current++; setState(null); };
@@ -56,8 +56,15 @@ export default function HotarNews({ library, hotar, version, onOpen, Name }) {
       {(state.news ?? []).slice(0, shown).map((x) => row(x, [
         x.periods.length ? says(x.periods) : null,
         x.parents > x.periods.length ? `${count(x.parents - x.periods.length, "period")} for the units above it` : null,
-        x.names ? count(x.names, "name") : null].filter(Boolean).join("; ")))}
+        x.names ? count(x.names, "name") : null,
+        x.rename ? `today's name is ${x.rename}` : null].filter(Boolean).join("; ")))}
       {(state.news?.length ?? 0) > shown && <button style={mini} onClick={() => setShown(shown + PAGE)}>Show more ({state.news.length - shown})</button>}
+      {state.gone?.length > 0 && (
+        <details style={{ marginTop: 6 }}>
+          <summary>{count(state.gone.length, "place")} whose entry Hotar no longer has: open to choose the one that replaced it</summary>
+          {state.gone.map((x) => row(x, ""))}
+        </details>
+      )}
       {state.kept?.length > 0 && (
         <details style={{ marginTop: 6 }}>
           <summary>{count(state.kept.length, "place")} where your list keeps something else for the same years</summary>

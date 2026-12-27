@@ -63,8 +63,12 @@ function written(a, b, yearly) {
 
 const km = (p, q) => { const f = Math.PI / 180, x = (q[1] - p[1]) * f * Math.cos((p[0] + q[0]) / 2 * f), y = (q[0] - p[0]) * f; return 6371 * Math.hypot(x, y); };
 
+const TODAY = "wikidata";   // Hotar's source for the places of today
 function reader(files, links) {
-  const data = join(files, links.same ?? []);
+  // `join` lists a place's names file by file: today's file first, so that its main name is today's and not the one of
+  // 1904 (Stejaru, once Porcăreț); the others follow as older names
+  const ofToday = (f) => !!f.sources?.[TODAY];
+  const data = join([...files.filter(ofToday), ...files.filter((f) => !ofToday(f))], links.same ?? []);
   const byId = new Map(data.entities.map((e) => [e.id, e])), up = new Map(), down = new Map();
   const push = (map, k, v) => { if (map.has(k)) map.get(k).push(v); else map.set(k, [v]); };
   for (const c of data.claims) { push(up, c.child, c); push(down, c.parent, c); }
@@ -149,14 +153,14 @@ function reader(files, links) {
   const today = () => new Date().toISOString().slice(0, 10);
   const describe = (e) => ({ id: e.id, name: unitName(e), level: e.level, where: where(e.id, today()) || where(e.id, "1930-07-01") || where(e.id, "1904-07-01") || where(e.id, "1900-07-01"), coordinates: e.coord ? { lat: e.coord[0], lon: e.coord[1] } : null, wikidataId: e.xref?.wikidata ?? null });
 
-  /** Villages by name, in any language: whole names first, then names that begin so. */
+  /** Villages by name, in any language and of any time: whole names first, then names that begin so. `as`: the name found, when it is not the main one. */
   function search(text, limit = 15) {
     const q = foldName(text);
     if (q.length < 2) return [];
-    names ??= data.entities.filter((e) => e.level === "village").flatMap((e) => [...new Set(e.names.map((n) => foldName(n.name)))].map((k) => [k, e]));
+    names ??= data.entities.filter((e) => e.level === "village").flatMap((e) => [...new Map(e.names.map((n) => [foldName(n.name), n.name]).reverse())].reverse().map(([k, name]) => [k, e, name]));
     const best = new Map();
-    for (const [k, e] of names) { const s = k === q ? 2 : k.startsWith(q) ? 1 : 0; if (s > (best.get(e) ?? 0)) best.set(e, s); }
-    return [...best].sort(([a, x], [b, y]) => y - x || !!b.coord - !!a.coord || a.id.localeCompare(b.id)).slice(0, limit).map(([e]) => describe(e));
+    for (const [k, e, name] of names) { const s = k === q ? 2 : k.startsWith(q) ? 1 : 0; if (s > (best.get(e)?.s ?? 0)) best.set(e, { s, name }); }
+    return [...best].sort(([a, x], [b, y]) => y.s - x.s || !!b.coord - !!a.coord || a.id.localeCompare(b.id)).slice(0, limit).map(([e, { name }]) => { const d = describe(e); return foldName(name) === foldName(d.name) ? d : { ...d, as: name }; });
   }
 
   /**

@@ -61,7 +61,7 @@ function LookUp({ library, text, wikidata, geonames, hotar, onImported }) {
     const out = [];
     try { for (const f of await wikidata.searchPlace(q)) out.push({ source: "Wikidata", id: f.qid, label: f.label, detail: [f.description, f.country].filter(Boolean).join(" · ") }); }
     catch (e) { setMsg(`Wikidata: ${e.message}`); }
-    try { for (const h of (await hotar.load()).search(q, 10)) out.push({ source: "Hotar", id: h.id, label: h.name, detail: h.where }); }
+    try { for (const h of (await hotar.load()).search(q, 10)) out.push({ source: "Hotar", id: h.id, label: h.name, as: h.as, detail: h.where }); }
     catch (e) { setMsg((m) => `${m ? `${m}; ` : ""}${e.message}`); }
     const gn = await geonames();
     if (gn) {
@@ -91,7 +91,7 @@ function LookUp({ library, text, wikidata, geonames, hotar, onImported }) {
       {res?.map((r) => (
         <div key={`${r.source}:${r.id}`} style={{ ...small, display: "flex", gap: 6, alignItems: "baseline" }}>
           <button style={mini} disabled={busy} onClick={() => take(r)}>Import</button>
-          <span style={{ color: C.ink }}>{r.label}</span><span>{r.detail}</span><span>({r.source})</span>
+          <span style={{ color: C.ink }}>{r.label}{r.as ? ` (${r.as})` : ""}</span><span>{r.detail}</span><span>({r.source})</span>
         </div>
       ))}
       {msg && <div role="status" style={small}>{msg}</div>}

@@ -253,7 +253,7 @@ describe("Places: Fill history and look-up", () => {
     view.unmount();
     const old = await before.load(), cluj = await importFromHotar({ library, reader: old, hotarId: CLUJ });
     await importFromHotar({ library, reader: old, hotarId: SALCIILE });
-    expect(await hotarNews({ library, reader: old })).toEqual({ checked: 2, news: [], kept: [] });
+    expect(await hotarNews({ library, reader: old })).toEqual({ checked: 2, news: [], kept: [], gone: [] });
     const src = ["tablou"], more = { sources: { tablou: { title: "Tablou 1931", licence: "CC0 1.0" } }, entities: [{ id: "h:oras-cluj", level: "commune", type: "oraș", names: [{ name: "Cluj", lang: "ro" }] }, CLUJ_DATA.entities.find((e) => e.id === "h:regatul-romaniei")],
       claims: [{ child: [CLUJ], parent: "h:oras-cluj", from: "1931-07-15", to: "1931-07-16", src }, { child: "h:oras-cluj", parent: "h:regatul-romaniei", from: "1931-07-15", to: "1931-07-16", src }] };
     const edges = async () => (await Promise.all((await library.places.listPlaces()).map((p) => library.places.parentEdgesOf(p.id)))).flat().length, had = await edges();
@@ -273,6 +273,57 @@ describe("Places: Fill history and look-up", () => {
     await library.places.addParent({ childId: cluj.id, parentId: mine[0].parentId, validFrom: mine[0].validFrom, validTo: mine.at(-1).validTo });
     const again = await hotarNews({ library, reader: await fakeHotar({ "cluj.json": CLUJ_DATA, "salciile.json": SALCIILE_DATA, "tablou/1931.json": more }).load() });
     expect([again.news, again.kept.map((k) => k.periods[0].name)]).toEqual([[], ["orașul Cluj"]]);
+  });
+
+  const village = (id, ...names) => ({ id, level: "village", type: "sat", names: names.map((name) => ({ name, lang: "ro" })) });
+  const file = (source, entities, claims) => ({ sources: { [source]: { title: source, licence: "CC0 1.0" } }, entities, claims: claims.map((c) => ({ ...c, src: [source] })) });
+  const comuna = { id: "h:comuna-x", level: "commune", type: "comună", names: [{ name: "X", lang: "ro" }] };
+
+  it("a renamed village is called by today's name, found by the old one, and put right where it was imported by the old one", async () => {
+    const old = file("rohgis", [village("siruta:1", "Porcăreț"), comuna], [{ child: "siruta:1", parent: "h:comuna-x", from: "1904-01-01", to: "1905-01-01" }]);
+    const now = file("wikidata", [village("siruta:1", "Stejaru", "Stejarul")], []), files = { "rohgis/1904.json": old, "wikidata/today.json": now }, reader = await fakeHotar(files).load();
+    expect(reader.search("Porcăreț").map((x) => [x.name, x.as])).toEqual([["Stejaru", "Porcăreț"]]);
+    expect(reader.search("stejaru").map((x) => [x.name, x.as])).toEqual([["Stejaru", undefined]]);
+    const library = createEvidenceLibrary(freshStorage()), ro = async (id) => (await library.places.namesAt(id, "2020", { language: "ro" })).map((n) => [n.name, !!n.alt]);
+    const fresh = await importFromHotar({ library, reader, hotarId: "siruta:1" });
+    expect(await ro(fresh.id)).toEqual([["Stejaru", false], ["Porcăreț", true], ["Stejarul", true]]);
+    expect((await hotarNews({ library, reader })).news).toEqual([]);
+    // as an earlier version left it
+    for (const n of await library.places.namesOf(fresh.id)) await library.places.updateName(n.id, { alt: n.name !== "Porcăreț" });
+    expect((await hotarNews({ library, reader })).news).toMatchObject([{ parents: 0, names: 0, rename: "Stejaru" }]);
+    show(library, fakeHotar(files));
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    const row = await screen.findByTestId("hotar-news-row");
+    expect(row.textContent).toMatch(/today's name is Stejaru/);
+    fireEvent.click(within(row).getByRole("button", { name: "Open" }));
+    expect((await screen.findByTestId("hotar-rename")).textContent).toMatch(/Main name: Stejaru, as today\. Porcăreț stays as an older name\./);
+    fireEvent.click(screen.getByRole("button", { name: /correct the main name$/ }));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/Main name: Stejaru\./));
+    expect(await ro(fresh.id)).toEqual([["Stejaru", false], ["Porcăreț", true], ["Stejarul", true]]);
+    // a main name you gave yourself is yours
+    for (const n of await library.places.namesOf(fresh.id)) await library.places.updateName(n.id, { alt: true });
+    await library.places.addName({ placeId: fresh.id, name: "Stejaru de Sus", language: "ro" });
+    expect((await hotarNews({ library, reader })).news).toEqual([]);
+  });
+
+  it("a place whose entry Hotar replaced is named, and tied to the new one when you choose it", async () => {
+    const claim = (child) => [{ child, parent: "h:comuna-x", from: "1931-07-15", to: "1931-07-16" }];
+    const before = await fakeHotar({ "tablou/1931.json": file("tablou1931", [village("h:sat-porcaret", "Porcăreț"), comuna], claim("h:sat-porcaret")) }).load();
+    const library = createEvidenceLibrary(freshStorage()), place = await importFromHotar({ library, reader: before, hotarId: "h:sat-porcaret" });
+    show(library, fakeHotar({ "wikidata/today.json": file("wikidata", [village("siruta:1", "Stejaru")], []), "tablou/1931.json": file("tablou1931", [village("siruta:1", "Porcăreț"), comuna], claim("siruta:1")) }));
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    await screen.findByText(/1 place whose entry Hotar no longer has/);
+    await waitFor(() => expect(screen.getByTestId("hotar-news-row").textContent).toMatch(/Porcăreț/));
+    fireEvent.click(within(screen.getByTestId("hotar-news-row")).getByRole("button", { name: "Open" }));
+    fireEvent.click(await screen.findByRole("button", { name: "This one" }));
+    expect(screen.getByTestId("hotar-history").textContent).not.toMatch(/Hotar no longer has/);
+    fireEvent.click(await screen.findByRole("button", { name: /^Add 0 parents, add 1 name, correct the main name/ }));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/Main name: Stejaru/));
+    expect((await library.places.getPlace(place.id)).hotarId).toBe("siruta:1");
+    expect((await library.places.nameAt(place.id, "2020", { language: "ro" })).name).toBe("Stejaru");
+    expect((await library.places.parentEdgesOf(place.id))).toHaveLength(1);
   });
 
   it("offline, it says so and changes nothing", async () => {

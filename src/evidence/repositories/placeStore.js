@@ -79,7 +79,8 @@ export function createPlaceStore(storage) {
       await storage.dbTransact([NAMES], "readwrite", async (o) => {
         const cur = await o.get(NAMES, id);
         if (!cur) throw notFound("PlaceName", id);
-        const next = { ...cur, ...pick(patch, ["name", "language", "validFrom", "validTo"]) };
+        const next = { ...cur, ...pick(patch, ["name", "language", "validFrom", "validTo", "alt"]) };
+        if (!next.alt) delete next.alt;
         next.name = requireString(next.name, "name"); next.nameKey = searchKey(next.name);
         Object.assign(next, intervalOf(next.validFrom, next.validTo));
         await o.put(NAMES, next);
