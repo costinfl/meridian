@@ -70,8 +70,8 @@ export default function HotarNews({ library, hotar, version, onOpen, Name }) {
       )}
       {state.gone?.length > 0 && (
         <details style={{ marginTop: 6 }}>
-          <summary>{count(state.gone.length, "place")} whose entry Hotar no longer has: open to choose the one that replaced it</summary>
-          {state.gone.map((x) => row(x, ""))}
+          <summary>{count(state.gone.length, "place")} whose entry Hotar no longer has: open to choose another one, or leave them as they are</summary>
+          {state.gone.map((x) => row(x, x.into?.length ? `later merged into ${x.into.join(" or ")}` : ""))}
         </details>
       )}
       {state.kept?.length > 0 && (

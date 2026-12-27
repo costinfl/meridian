@@ -313,12 +313,14 @@ describe("Places: Fill history and look-up", () => {
     const files = {
       "a.json": file("tablou1931", [village("siruta:1", "Porcăreț"), comuna], day("1931-07-15", "1931-07-16")), "b.json": file("census1956", [village("siruta:1", "Porcăreț"), comuna], day("1956-02-21", "1956-02-22")),
       "c.json": file("dictionary", [village("siruta:1", "Porcărețul"), comuna], day("1898..1902", "1898..1902", {})), "d.json": file("wikidata", [village("siruta:1", "Stejaru", "Stejarul"), comuna], day("2026-01-01", undefined, { fromAttested: true })),
+      // a law of one day: how long it possibly stayed so differs from place to place
+      "g.json": file("law1968", [village("siruta:1", "Stejaru Nou"), village("siruta:2", "Alta"), comuna], [...day("1968-12-20", "1968-12-21..1981-07-27", { fromAttested: true }), { child: "siruta:2", parent: "h:comuna-x", from: "1968-12-20", to: "1968-12-21", fromAttested: true, toAttested: true }]),
       // a source of a whole period, and a file of two sources that does not say which one has the name: no years from them
       "e.json": file("law", [village("siruta:1", "Stejăriș"), comuna], day("1950", "1968", {})), "f.json": { ...file("x1931", [village("siruta:1", "Stejărel"), comuna], day("1931-07-15", "1931-07-16")), sources: { x1931: { title: "X" }, tablou1931: { title: "tablou1931" } } },
     };
     const library = createEvidenceLibrary(freshStorage()), reader = await fakeHotar(files).load(), place = await importFromHotar({ library, reader, hotarId: "siruta:1" });
     const kept = async () => Object.fromEntries((await library.places.namesOf(place.id)).map((n) => [n.name, n.seen]));
-    const want = { Stejaru: ["today"], Stejarul: undefined, "Porcăreț": ["1931", "1956"], "Porcărețul": ["1898–1902"], "Stejăriș": undefined, "Stejărel": undefined };
+    const want = { Stejaru: ["today"], Stejarul: undefined, "Porcăreț": ["1931", "1956"], "Porcărețul": ["1898–1902"], "Stejaru Nou": ["1968"], "Stejăriș": undefined, "Stejărel": undefined };
     expect(await kept()).toEqual(want);
     await library.places.addName({ placeId: place.id, name: "La Porci", language: "ro", alt: true });
     show(library, fakeHotar(files));
@@ -331,7 +333,7 @@ describe("Places: Fill history and look-up", () => {
     const older = createEvidenceLibrary(freshStorage()), p = await importFromHotar({ library: older, reader: { ...reader, seen: () => [] }, hotarId: "siruta:1" });
     expect((await hotarNews({ library: older, reader })).news).toEqual([]);
     const plan = await planHotarHistory({ library: older, reader, placeId: p.id, hotarId: "siruta:1" });
-    expect(plan.seen).toHaveLength(3);
+    expect(plan.seen).toHaveLength(4);
     await applyHotarHistory({ library: older, reader, plan });
     expect(Object.fromEntries((await older.places.namesOf(p.id)).map((n) => [n.name, n.seen]))).toEqual(want);
   });
@@ -364,6 +366,24 @@ describe("Places: Fill history and look-up", () => {
     // and importing by the new id finds the place tied by the old one
     await library.places.updatePlace(twin.id, { hotarId: null }); await library.places.updatePlace(places["h:sat-a"], { hotarId: "h:sat-a" });
     expect((await importFromHotar({ library, reader, hotarId: "siruta:1" })).id).toBe(places["h:sat-a"]);
+  });
+
+  it("a village that Hotar counts as merged into another is told, never followed", async () => {
+    const claim = (child) => [{ child, parent: "h:comuna-x", from: "1931-07-15", to: "1931-07-16" }];
+    const old = await fakeHotar({ "a.json": file("tablou1931", [village("h:sat-a", "Bobești"), comuna], claim("h:sat-a")) }).load();
+    const now = () => fakeHotar({ "a.json": file("tablou1931", [village("siruta:1", "Iana"), comuna], claim("siruta:1")) }, {}, { moved: [["h:sat-a", "h:sat-a2", "spelling"]], absorbed: [["h:sat-a2", "siruta:1", "merged into it"]] });
+    const library = createEvidenceLibrary(freshStorage()), reader = await now().load(), place = await importFromHotar({ library, reader: old, hotarId: "h:sat-a" });
+    expect([reader.get("h:sat-a"), reader.partOf("h:sat-a").map((x) => x.name), reader.partOf("siruta:1"), reader.partOf(null)]).toEqual([null, ["Iana"], [], []]);
+    expect(await followHotar({ library, reader })).toEqual({ followed: 0, doubled: [] });
+    show(library, now());
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    await waitFor(() => expect(screen.getByTestId("hotar-news").textContent).toMatch(/Bobești.*later merged into Iana/));
+    fireEvent.click(within(screen.getByTestId("hotar-news")).getByText("Open"));
+    fireEvent.click(await screen.findByRole("button", { name: "Fill history from Hotar…" }).catch(() => screen.getByText(/part of another one/)));
+    expect(await screen.findByText(/part of another one, into which it was later merged/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "This one" })).toBeTruthy();
+    expect((await library.places.getPlace(place.id)).hotarId).toBe("h:sat-a");
   });
 
   it("a place whose entry Hotar replaced is named, and tied to the new one when you choose it", async () => {

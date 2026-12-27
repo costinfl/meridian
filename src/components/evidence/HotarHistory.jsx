@@ -75,7 +75,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
       {error ? <div role="alert">{error} Nothing was changed.</div> : !match ? <div>Reading Hotar (about 2 MB, once)…</div> : null}
       {match && !picked && (found.length ? (
         <div>
-          {place.hotarId && !reader.get(place.hotarId) ? "Hotar no longer has the entry this place was tied to. " : ""}Which one is it?
+          {match.absorbed ? <>Hotar counts this village as part of another one, into which it was later merged. Choosing it gives your place that village’s history and name of today; to keep them apart, leave it with Cancel.</> : <>{place.hotarId && !reader.get(place.hotarId) ? "Hotar no longer has the entry this place was tied to. " : ""}Which one is it?</>}
           {found.map((f) => <div key={f.id} style={{ display: "flex", gap: 6, alignItems: "baseline" }}><button style={mini} onClick={() => setPicked(f.id)}>This one</button><span style={{ color: C.ink }}>{f.name}</span><span>{f.where || f.id}</span></div>)}
         </div>
       ) : <div>Hotar has no place with these names here. It covers villages and towns of the historical Romanian territories.</div>)}

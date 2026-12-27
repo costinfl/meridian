@@ -298,7 +298,7 @@ export async function hotarNews({ library, reader, ids = null, onProgress = () =
   for (const [i, place] of places.entries()) {
     if (stopped()) break;
     if (i % 10 === 0) { onProgress(i, places.length); await new Promise((done) => setTimeout(done)); }   // the page stays usable
-    if (!reader.get(place.hotarId)) { out.checked++; out.gone.push({ placeId: place.id }); continue; }
+    if (!reader.get(place.hotarId)) { out.checked++; out.gone.push({ placeId: place.id, into: reader.partOf(place.hotarId).map((x) => x.name) }); continue; }
     const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: place.hotarId }), todo = resolveHotarPlan(plan);
     const own = (rows) => rows.filter((r) => r.row.child === plan.hotarId), said = ({ row, option }) => ({ from: row.from, to: row.to, name: (option ?? row.options[0]).name });
     const blocked = own(todo.blocked).map(said);
