@@ -120,7 +120,7 @@ Conclusions stay in the existing project object so the timeline, GEDCOM and bund
 | Entity (store) | Represents | Key fields |
 | --- | --- | --- |
 | Place (`evPlaces`) | Settlement, parish or administrative unit | kind, coordinates, GeoNames, Wikidata and Hotar ids, mergedInto (set when merged into another place) |
-| PlaceName (`evPlaceNames`) | One name of a place | placeId, name, language, valid from, valid to, optional source (title, link, licence), alt (a lesser name of its language), seen (when a source without years of use saw it: "1931", "1898–1902", "today") |
+| PlaceName (`evPlaceNames`) | One name of a place | placeId, name, language, valid from, valid to, optional source (title, link, licence), alt (a lesser name of its language), seen (when a source without years of use saw it: "1931", "1898–1902", "today"), kept (the researcher keeps it though Hotar no longer has it; also on PlaceParent) |
 | PlaceParent (`evPlaceParents`) | Position in a hierarchy at a time | childId, parentId, hierarchy (civil or church), valid from, valid to, optional source (title, link, licence) |
 
 A place has at most one parent per hierarchy at any moment (decision, 2026-11-09): overlapping parents are rejected. Where sources disagree, the researcher picks one parent or splits the dates and records the disagreement in notes; competing parent claims are not modelled.

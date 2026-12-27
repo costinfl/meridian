@@ -65,6 +65,7 @@ Hotar's ids should not change, but a provisional entry (`h:sat-…`, a village k
 - An id that Hotar still publishes is never followed.
 - **Same place only.** A village that Hotar now counts as part of another one (merged into it later) belongs in `absorbed`, a list of the same form. It is never followed: Meridian names the village that took it in, and the researcher chooses to take it or to keep the place apart. When an entry was split, one line per new id: Meridian then offers them, and the researcher chooses.
 - Following writes the new id only, when the researcher checks for news or fills the history. Two places of the list that lead to one entry are named and left as they are; merging is the researcher's.
+- What Hotar takes back is offered for removal, never removed by itself: a parent or name whose source is Hotar, and which neither the place's entry nor the entry it was filled from has any more, surely or as possible. When that entry is unknown (an id that leads to several), nothing is claimed. `kept` marks what the researcher decided to keep. The date of a list of today that moves on takes nothing back.
 - An old id that is not listed is named as gone, and the researcher chooses its new entry.
 
 ## Where Hotar writes to Meridian (2026-12-27)

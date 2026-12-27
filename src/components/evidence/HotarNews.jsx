@@ -100,6 +100,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
         x.parents > x.periods.length ? `${count(x.parents - x.periods.length, "period")} for the units above it` : null,
         x.names ? count(x.names, "name") : null,
         x.rename ? `today's name is ${x.rename}` : null,
+        x.back.length ? `Hotar no longer says ${x.back.slice(0, 3).map((b) => (b.from || b.to ? `${b.name} (${when(b)})` : b.name)).join(", ")}${x.back.length > 3 ? ` and ${x.back.length - 3} more` : ""}` : null,
         x.choices.length ? `to choose: ${x.choices.join(", and ")}` : null].filter(Boolean).join("; ")))}
       {(state.news?.length ?? 0) > shown && <button style={mini} onClick={() => setShown(shown + PAGE)}>Show more ({state.news.length - shown})</button>}
       {state.followed > 0 && <div>{count(state.followed, "place")} followed to {state.followed === 1 ? "its" : "their"} new entry in Hotar. Nothing else about {state.followed === 1 ? "it" : "them"} was changed.</div>}

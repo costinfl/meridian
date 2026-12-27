@@ -193,6 +193,32 @@ function reader(files, links) {
     return [...out.values()].sort((x, y) => x.a.localeCompare(y.a) || x.b.localeCompare(y.b) || rank(byId.get(x.id)) - rank(byId.get(y.id))).map((w) => ({ ...written(w.a, w.b, whole), id: w.id, src: w.src, began: w.began, ended: w.ended }));
   }
 
+  /** The stretches of days between two changes above a unit, each with all units surely over it then. */
+  const spans = new Map();
+  function spansOf(id) {
+    if (spans.has(id)) return spans.get(id);
+    const cuts = new Set(), seen = new Set([id]), stack = [id];
+    while (stack.length) for (const c of up.get(stack.pop()) ?? []) {
+      const d = c.days === undefined ? (c.days = daysOf(c)) : c.days;
+      if (d) { cuts.add(d.a); cuts.add(d.b); }
+      if (!seen.has(c.parent)) { seen.add(c.parent); stack.push(c.parent); }
+    }
+    const days = [...cuts].filter((a) => a !== END).sort();
+    const out = days.map((a, i) => ({ a, b: days[i + 1] ?? END, over: new Set([...above(id, a).values()].flatMap((units) => [...units.keys()])) }));
+    spans.set(id, out);
+    return out;
+  }
+  /** When `parent` was surely above `id`, at any level: [{ from, to }] as days (null: open), in order. */
+  function under(id, parent) {
+    const out = [];
+    for (const { a, b, over } of spansOf(id)) {
+      if (!over.has(parent)) continue;
+      const last = out[out.length - 1];
+      if (last?.b === a) last.b = b; else out.push({ a, b });
+    }
+    return out.map(({ a, b }) => ({ from: a === START ? null : a, to: b === END ? null : move(b, -1) }));
+  }
+
   /** The units above a place on a day in one line, nearest first ("comuna Fulga, județul Prahova, România"). */
   const where = (id, day) => { const f = above(id, day); return [...f.keys()].sort((a, b) => a - b).map((r) => [...f.get(r).keys()].map((u) => unitName(byId.get(u))).join(" / ")).join(", "); };
   const today = () => new Date().toISOString().slice(0, 10);
@@ -236,7 +262,7 @@ function reader(files, links) {
   /** The villages of today that took in the village of a replaced id; [] when the id still leads to an entry of its own. */
   const partOf = (id) => (id && !heirs(id).length ? heirs(id, [moved, absorbed]).map(describe) : []);
 
-  return { get, partOf, source, seen, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
+  return { get, partOf, source, seen, under, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
 }
 
 /**
