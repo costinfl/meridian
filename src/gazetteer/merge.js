@@ -36,7 +36,7 @@ export async function mergePlaces({ library, project, fromId, intoId, decidedBy 
   const sig = (n) => `${n.nameKey}|${n.language}|${n.validFrom ?? ""}|${n.validTo ?? ""}`;
   const have = new Set((await library.places.namesOf(intoId)).map(sig));
   for (const n of await library.places.namesOf(fromId)) if (!have.has(sig(n))) {
-    await library.places.addName({ placeId: intoId, name: n.name, language: n.language, validFrom: n.validFrom, validTo: n.validTo, source: n.source, alt: n.alt });
+    await library.places.addName({ placeId: intoId, name: n.name, language: n.language, validFrom: n.validFrom, validTo: n.validTo, source: n.source, alt: n.alt, seen: n.seen });
     moved.names++;
   }
   // children move under the kept place (an edge that would make a cycle stays where it was)

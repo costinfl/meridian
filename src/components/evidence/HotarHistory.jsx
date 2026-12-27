@@ -61,7 +61,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
   const apply = () => { setBusy(true); act("Filling the history from Hotar", async () => {
     const r = await applyHotarHistory({ library, reader, plan, choices, actions, picks });
     onClose();
-    return `From Hotar: ${count(r.added, "parent")} added, ${r.changed} changed, ${r.removed} removed, ${count(r.names, "name")} added.${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
+    return `From Hotar: ${count(r.added, "parent")} added, ${r.changed} changed, ${r.removed} removed, ${count(r.names, "name")} added.${r.renamed ? ` Main name: ${r.renamed}.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
   }); };
   return (
     <div data-testid="hotar-history" style={{ ...small, border: `1px dashed ${C.rule}`, borderRadius: 4, padding: 8, margin: "8px 0" }}>
@@ -75,7 +75,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
       {error ? <div role="alert">{error} Nothing was changed.</div> : !match ? <div>Reading Hotar (about 2 MB, once)…</div> : null}
       {match && !picked && (found.length ? (
         <div>
-          Which one is it?
+          {place.hotarId && !reader.get(place.hotarId) ? "Hotar no longer has the entry this place was tied to. " : ""}Which one is it?
           {found.map((f) => <div key={f.id} style={{ display: "flex", gap: 6, alignItems: "baseline" }}><button style={mini} onClick={() => setPicked(f.id)}>This one</button><span style={{ color: C.ink }}>{f.name}</span><span>{f.where || f.id}</span></div>)}
         </div>
       ) : <div>Hotar has no place with these names here. It covers villages and towns of the historical Romanian territories.</div>)}
@@ -134,10 +134,11 @@ export default function HotarHistory({ library, place, names, hotar, when = null
               })}
             </div>
           )}
+          {plan.rename && <div data-testid="hotar-rename" style={{ marginTop: 8 }}>Main name: <span style={{ color: C.ink }}>{plan.rename.name}</span>, as today. {plan.rename.from.name} stays as an older name.</div>}
           {todo.covered.length > 0 && <button style={{ ...mini, marginTop: 8 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide what your list has already" : `${count(todo.covered.length, "period")} already in your list: show`}</button>}
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || changes || todo.remove.length || plan.names.length)} onClick={apply}>
-              Add {count(todo.add.length, "parent")}{changes ? `, change ${changes}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}
+            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || changes || todo.remove.length || plan.names.length || plan.rename || plan.seen.length)} onClick={apply}>
+              Add {count(todo.add.length, "parent")}{changes ? `, change ${changes}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}{plan.rename ? ", correct the main name" : ""}{plan.seen.length ? `, note when ${count(plan.seen.length, "name")} ${plan.seen.length === 1 ? "was" : "were"} seen` : ""}
             </button>
             <span>A period without a source stays empty. Each source and its licence are kept with what you add.</span>
           </div>
