@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { followHotar, hotarNews, updateFromHotar } from "../../gazetteer/hotarImport.js";
 
-// "Check Hotar for news": which places filled from Hotar have something new there. Only on the researcher's click, and it
+// "Check Hotar for news": which places filled from Hotar have something new there, and which others Hotar knows. Only on the researcher's click, and it
 // changes nothing you see: a place whose entry has a new id in Hotar is tied to it, and each place opens with its Fill history, where the changes are seen and confirmed.
 // "Update all" does that for the places with nothing to choose, after a summary; the others stay in the list.
 const small = { font: "400 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.5 };
@@ -32,11 +32,11 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
       const ties = await followHotar({ library, reader });
       if (stopped()) return;
       const found = await hotarNews({ library, reader, ids, stopped, onProgress: (n, of) => !ids && !stopped() && setState({ progress: `Checking ${n + 1} of ${of}…` }) });
-      if (!stopped()) setState((s) => ({ ...found, doubled: ties.doubled, followed: ids ? s.followed : ties.followed, checked: ids ? s.checked : found.checked }));
+      if (!stopped()) setState((s) => ({ ...found, doubled: ties.doubled, followed: ids ? s.followed : ties.followed, checked: ids ? s.checked : found.checked, unknown: ids ? s.unknown : found.unknown }));
     } catch (e) { if (!stopped()) setState({ error: e.message }); }
   };
   // after a change of the list, the places named here are looked at again: one that was filled goes away
-  const named = () => [...state.news, ...state.kept, ...state.gone, ...state.doubled].map((x) => x.placeId);
+  const named = () => [...state.news, ...state.kept, ...state.gone, ...state.unsure, ...state.doubled].map((x) => x.placeId);
   const seen = useRef(version);
   useEffect(() => {
     if (seen.current === version) return;
@@ -44,9 +44,9 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
     if (state?.news) check(named());
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (any === null) return null;
-  if (!any) return <div data-testid="hotar-hint" style={{ ...small, marginBottom: 6 }}>None of these places has its history from Hotar yet: open a village or town and click “Fill history from Hotar…”. After that, you can check here for what is new.</div>;
   const close = () => { run.current++; setAsking(false); setUndo(null); setState(null); };
   const ready = (state?.news ?? []).filter((x) => !x.choices.length), total = (key) => new Set(ready.flatMap((x) => x[key])).size;
+  const fresh = ready.filter((x) => x.fresh).length;
   const updateAll = () => {
     halt.current = false; setAsking(false); setUndo(null); setFilling("Starting…");
     act("Updating from Hotar", async () => {
@@ -55,7 +55,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
         await check(named());                       // the list shows what is left before the update counts as done
         if (r.undo.length) setUndo({ places: r.updated.length, changes: r.undo });
         const rest = ready.length - r.updated.length - r.left;
-        return `From Hotar: ${count(r.updated.length, "place")} updated, ${count(r.added, "period")} and ${count(r.names, "name")} added${r.changed ? `, ${r.changed} made room` : ""}.${rest ? ` Stopped: ${count(rest, "place")} not updated.` : ""}${r.left ? ` ${count(r.left, "place")} left for you to open.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
+        return `From Hotar: ${count(r.updated.length, "place")} updated, ${count(r.added, "period")} and ${count(r.names, "name")} added${r.changed ? `, ${r.changed} changed to fit` : ""}.${rest ? ` Stopped: ${count(rest, "place")} not updated.` : ""}${r.left ? ` ${count(r.left, "place")} left for you to open.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
       } finally { setFilling(""); }
     });
   };
@@ -72,7 +72,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
       <span style={{ color: C.ink }}><Name library={library} id={x.placeId} version={version} /></span><span>{text}</span>
     </div>
   );
-  if (!state) return <div style={{ marginBottom: 6 }}><button style={mini} title="Which of your places filled from Hotar have something new there. You confirm each change." onClick={() => check()}>Check Hotar for news</button></div>;
+  if (!state) return <div style={{ marginBottom: 6 }}><button style={mini} title="Which of your villages and towns Hotar has something for. Nothing you see is changed until you confirm." onClick={() => check()}>Check Hotar for news</button>{!any && <span data-testid="hotar-hint" style={{ ...small, marginLeft: 8 }}>None of these places has its history from Hotar yet: this looks which ones Hotar knows.</span>}</div>;
   return (
     <div data-testid="hotar-news" style={{ ...small, border: `1px dashed ${C.rule}`, borderRadius: 4, padding: 8, margin: "0 0 8px" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
@@ -86,14 +86,16 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
       {undo && !filling && <div style={{ margin: "4px 0" }}>{count(undo.places, "place")} updated. <button style={mini} onClick={takeBack}>Undo the update</button></div>}
       {asking && !filling && ready.length > 0 && (
         <div data-testid="hotar-update-all" role="group" aria-label="Update all from Hotar" style={{ border: `1px solid ${C.rule}`, borderRadius: 4, padding: 8, margin: "4px 0" }}>
-          <div style={{ color: C.ink }}>Update {count(ready.length, "place")}: add up to {count(total("adds"), "period")} and {count(ready.reduce((n, x) => n + x.names, 0), "name")}, with their sources.</div>
+          <div style={{ color: C.ink }}>Update {count(ready.length, "place")}{fresh ? `, ${fresh === ready.length ? "all" : fresh} for the first time` : ""}: add up to {count(total("adds"), "period")} and {count(ready.reduce((n, x) => n + x.names, 0), "name")}, with their sources.</div>
           {total("cuts") > 0 && <div>{count(total("cuts"), "longer period")} that came from Hotar before {total("cuts") === 1 ? "makes" : "make"} room for the more exact ones. No year is lost.</div>}
-          <div>What you wrote yourself is not changed.{state.news.length > ready.length ? ` ${count(state.news.length - ready.length, "place")} with something to choose ${state.news.length - ready.length === 1 ? "stays" : "stay"} in the list, for you to open.` : ""}</div>
+          {total("dated") > 0 && <div>{count(total("dated"), "parent")} of today without years, as Wikidata gives them, {total("dated") === 1 ? "gets" : "get"} the years that Hotar has for {total("dated") === 1 ? "it" : "them"}.</div>}
+          <div>Periods and names that you added yourself with their years are not changed.{state.news.length > ready.length ? ` ${count(state.news.length - ready.length, "place")} with something to choose ${state.news.length - ready.length === 1 ? "stays" : "stay"} in the list, for you to open.` : ""}</div>
           <div>You can undo it right after, until you close these news or leave the Place list.</div>
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}><button style={btnStyle(true)} onClick={updateAll}>Update {count(ready.length, "place")}</button><button style={mini} onClick={() => setAsking(false)}>Cancel</button></div>
         </div>
       )}
       {(state.news ?? []).slice(0, shown).map((x) => row(x, [
+        x.fresh ? "not filled yet" : null,
         x.periods.length ? says(x.periods) : null,
         x.parents > x.periods.length ? `${count(x.parents - x.periods.length, "period")} for the units above it` : null,
         x.names ? count(x.names, "name") : null,
@@ -107,6 +109,13 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
           {state.doubled.map((x) => row(x, <>the same entry as <Name library={library} id={x.otherId} version={version} /></>))}
         </details>
       )}
+      {state.unsure?.length > 0 && (
+        <details style={{ marginTop: 6 }}>
+          <summary>{count(state.unsure.length, "place")} not filled yet that Hotar has by name only: open to say which one it is</summary>
+          {state.unsure.map((x) => row(x, ""))}
+        </details>
+      )}
+      {state.unknown > 0 && <div>{count(state.unknown, "place")} that Hotar does not have.</div>}
       {state.gone?.length > 0 && (
         <details style={{ marginTop: 6 }}>
           <summary>{count(state.gone.length, "place")} whose entry Hotar no longer has: open to choose another one, or leave them as they are</summary>
