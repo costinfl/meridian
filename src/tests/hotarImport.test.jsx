@@ -5,12 +5,12 @@ import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary } from "../evidence/index.js";
 import { placeLabel } from "../gazetteer/importer.js";
 import { mergePlaces } from "../gazetteer/merge.js";
-import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar } from "../gazetteer/hotarImport.js";
+import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar, hotarNews } from "../gazetteer/hotarImport.js";
 import { resolvedFromLinks, statesFromList } from "../gazetteer/contextLinks.js";
 import { statesOfPlace, statesDuring } from "../context/historicalStates.js";
 import PlacesSection, { SourceNote } from "../components/evidence/PlacesSection.jsx";
 import { createProject } from "../models/project.js";
-import { fakeHotar, CLUJ as CLUJ_DATA } from "./hotarFixture.js";
+import { fakeHotar, CLUJ as CLUJ_DATA, SALCIILE as SALCIILE_DATA } from "./hotarFixture.js";
 
 afterEach(cleanup);
 const CLUJ = "siruta:54984", SALCIILE = "siruta:135155";
@@ -242,6 +242,37 @@ describe("Places: Fill history and look-up", () => {
     await other.places.removeParent(old.id);
     await other.places.addParent({ childId: c.id, parentId: old.parentId, validFrom: old.validFrom, validTo: old.validTo });
     expect((await planHotarHistory({ library: other, reader, placeId: c.id, hotarId: CLUJ })).existing.find((e) => e.ask)).toMatchObject({ action: "keep", yields: true });
+  });
+
+  it("Check Hotar for news names the filled places with something new, and opens them to be confirmed", async () => {
+    const library = createEvidenceLibrary(freshStorage()), before = fakeHotar({ "cluj.json": CLUJ_DATA, "salciile.json": SALCIILE_DATA });
+    const view = show(library, before);
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    await screen.findByText(/The place list is empty/);
+    expect(screen.queryByRole("button", { name: "Check Hotar for news" })).toBeNull();      // nothing was filled from Hotar yet
+    view.unmount();
+    const old = await before.load(), cluj = await importFromHotar({ library, reader: old, hotarId: CLUJ });
+    await importFromHotar({ library, reader: old, hotarId: SALCIILE });
+    expect(await hotarNews({ library, reader: old })).toEqual({ checked: 2, news: [], kept: [] });
+    const src = ["tablou"], more = { sources: { tablou: { title: "Tablou 1931", licence: "CC0 1.0" } }, entities: [{ id: "h:oras-cluj", level: "commune", type: "oraș", names: [{ name: "Cluj", lang: "ro" }] }, CLUJ_DATA.entities.find((e) => e.id === "h:regatul-romaniei")],
+      claims: [{ child: [CLUJ], parent: "h:oras-cluj", from: "1931-07-15", to: "1931-07-16", src }, { child: "h:oras-cluj", parent: "h:regatul-romaniei", from: "1931-07-15", to: "1931-07-16", src }] };
+    const edges = async () => (await Promise.all((await library.places.listPlaces()).map((p) => library.places.parentEdgesOf(p.id)))).flat().length, had = await edges();
+    show(library, fakeHotar({ "cluj.json": CLUJ_DATA, "salciile.json": SALCIILE_DATA, "tablou/1931.json": more }));
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    const row = await screen.findByTestId("hotar-news-row");
+    expect(row.textContent).toMatch(/1931-07-15 orașul Cluj; 1 period for the units above it/);
+    expect(screen.getByTestId("hotar-news").textContent).toMatch(/1 place has something new, of 2 checked/);
+    expect(await edges()).toBe(had);
+    fireEvent.click(within(row).getByRole("button", { name: "Open" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Add 2 parents, change 1/ }));
+    await waitFor(() => expect(screen.getByTestId("hotar-news").textContent).toMatch(/Nothing new to add: 2 places checked/));
+    // what your list keeps instead is told apart
+    const mine = (await library.places.parentEdgesOf(cluj.id)).filter((e) => e.validFrom >= "1919" && e.validFrom < "1950").sort((a, b) => a.fromDay - b.fromDay);
+    for (const e of mine) await library.places.removeParent(e.id);
+    await library.places.addParent({ childId: cluj.id, parentId: mine[0].parentId, validFrom: mine[0].validFrom, validTo: mine.at(-1).validTo });
+    const again = await hotarNews({ library, reader: await fakeHotar({ "cluj.json": CLUJ_DATA, "salciile.json": SALCIILE_DATA, "tablou/1931.json": more }).load() });
+    expect([again.news, again.kept.map((k) => k.periods[0].name)]).toEqual([[], ["orașul Cluj"]]);
   });
 
   it("offline, it says so and changes nothing", async () => {

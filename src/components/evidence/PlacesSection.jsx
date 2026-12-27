@@ -1,10 +1,11 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { collectPlaceTexts, suggestPlaces, linkPlaceGroup, linkTreePlace, skipPlaceText, linkedPlacesBySource, searchGazetteer, placeUsage } from "../../gazetteer/linking.js";
 import { importFromWikidata, importFromGeoNames, createManualPlace, placeLabel } from "../../gazetteer/importer.js";
 import { importFromHotar } from "../../gazetteer/hotarImport.js";
 import { hotarUrl } from "../../atlas/hotarIndex.js";
 import HotarHistory, { hotarFor } from "./HotarHistory.jsx";
+import HotarNews from "./HotarNews.jsx";
 import { mergePlaces } from "../../gazetteer/merge.js";
 import { createGeoNames, getGeoNamesUsername } from "../../gazetteer/geonames.js";
 import { settingsCache } from "../../context/wikidata.js";
@@ -213,12 +214,15 @@ export function SourceNote({ source }) {
   return /^https?:\/\//i.test(source.url ?? "") ? <a href={source.url} target="_blank" rel="noreferrer" style={{ color: C.slate }}>{says}</a> : <span>{says}</span>;
 }
 
-function PlaceDetail({ library, placeId, groups, project, onProjectChange, version, act, wikidata, hotar, onClose }) {
+function PlaceDetail({ library, placeId, groups, project, onProjectChange, version, act, wikidata, hotar, fill = false, onClose }) {
   const [d, setD] = useState(null);
   const [nm, setNm] = useState({ name: "", language: "ro", validFrom: "", validTo: "" });
   const [par, setPar] = useState({ parent: null, hierarchy: "civil", validFrom: "", validTo: "" });
   const [into, setInto] = useState(null);
-  const [filling, setFilling] = useState(false);
+  const [filling, setFilling] = useState(fill);        // opened from Hotar's news: with its Fill history
+  const box = useRef(null);
+  const ready = !!d?.place;
+  useEffect(() => { if (fill && ready) box.current?.scrollIntoView?.({ block: "start" }); }, [fill, ready]);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -234,7 +238,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
   const used = placeUsage(groups, project, placeId);
   const when = used.records.map((o) => o.when).filter((w) => /^\d{4}-\d\d-\d\d$/.test(w ?? "")).sort()[0] ?? null;   // your earliest record there
   return (
-    <div data-testid="place-detail" style={{ border: `1px solid ${C.rule}`, borderRadius: 4, padding: 10, margin: "8px 0", background: "#fff" }}>
+    <div data-testid="place-detail" ref={box} style={{ scrollMarginTop: 8, border: `1px solid ${C.rule}`, borderRadius: 4, padding: 10, margin: "8px 0", background: "#fff" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline", flexWrap: "wrap" }}>
         <strong style={{ font: "700 14px Fraunces, Georgia, serif", color: C.ink }}><PlaceName library={library} id={placeId} version={version} /></strong>
         <span style={small}>{place.kind}</span>
@@ -302,6 +306,7 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
   const [q, setQ] = useState("");
   const [list, setList] = useState(null);
   const [open, setOpen] = useState(null);
+  const [fill, setFill] = useState(null);       // the place opened from Hotar's news
   const [adding, setAdding] = useState(null);   // "lookup" | "hand"
   const [hand, setHand] = useState({ name: "", kind: "settlement", parent: null, hierarchy: "civil" });
   const [shown, setShown] = useState(PAGE);
@@ -332,7 +337,8 @@ function PlaceList({ library, groups, project, onProjectChange, version, act, wi
           <span>A parish goes under its church (hierarchy “church”); a village under its commune.</span>
         </div>
       )}
-      {open && <PlaceDetail key={open} library={library} placeId={open} groups={groups} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} hotar={hotar} onClose={(next) => setOpen(typeof next === "string" ? next : null)} />}
+      <HotarNews library={library} hotar={hotar} version={version} Name={PlaceName} onOpen={(id) => { setFill(id); setOpen(id); }} />
+      {open && <PlaceDetail key={open === fill ? `${open} fill` : open} fill={open === fill} library={library} placeId={open} groups={groups} project={project} onProjectChange={onProjectChange} version={version} act={act} wikidata={wikidata} hotar={hotar} onClose={(next) => { setFill(null); setOpen(typeof next === "string" ? next : null); }} />}
       {list && !list.length && <div style={small}>{q ? "No place has this name." : "The place list is empty: link places in To link (Look up imports them), or add one."}</div>}
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {(list ?? []).slice(0, shown).map((p) => (

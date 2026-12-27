@@ -2,6 +2,7 @@
 //   planHotarHistory     what Hotar knows about a place and the units above it, beside what your list has: nothing written
 //   resolveHotarPlan     pure: what will be added, changed, removed and left out, for the choices made on the plan
 //   applyHotarHistory    writes that, after the researcher confirms
+//   hotarNews            which filled places have something new in Hotar: nothing written
 // Meridian allows one civil parent at a time, so nothing is replaced silently and no disagreement is decided here: a
 // period for which Hotar has several units stays empty until one is chosen.
 import { HOTAR_SITE, foldName, hotarUrl, unitName } from "../atlas/hotarIndex.js";
@@ -252,4 +253,26 @@ export async function importFromHotar({ library, reader, hotarId }) {
   const report = await applyHotarHistory({ library, reader, plan: fresh ? plan : { ...plan, rows: [], existing: [], possible: [] }, actions: Object.fromEntries(plan.existing.map((x) => [x.edge.id, "keep"])) });
   const left = fresh ? resolveHotarPlan(plan, {}, Object.fromEntries(plan.existing.map((x) => [x.edge.id, "keep"]))) : null;
   return Object.assign(await library.places.getPlace(place.id), { report: { ...report, fresh, empty: left?.empty.length ?? 0, blocked: left?.blocked.length ?? 0 } });
+}
+
+/**
+ * What Hotar has now that the places tied to it do not: nothing is written. Counted as Fill history would propose it.
+ * @param {{ ids?: string[], onProgress?: (done: number, of: number) => void, stopped?: () => boolean }} o  ids: only these places
+ * @returns {Promise<{ checked: number, news: { placeId, parents, names, periods: { from, to, name }[] }[], kept: { placeId, periods }[] }>}
+ *   news: has something to add; kept: Hotar has something else for years that your list keeps, and nothing to add
+ */
+export async function hotarNews({ library, reader, ids = null, onProgress = () => {}, stopped = () => false }) {
+  const only = ids && new Set(ids), out = { checked: 0, news: [], kept: [] };
+  const places = (await live(library)).filter((p) => p.kind === "settlement" && p.hotarId && reader.get(p.hotarId) && (!only || only.has(p.id)));
+  for (const [i, place] of places.entries()) {
+    if (stopped()) break;
+    if (i % 10 === 0) { onProgress(i, places.length); await new Promise((done) => setTimeout(done)); }   // the page stays usable
+    const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: place.hotarId }), todo = resolveHotarPlan(plan);
+    const own = (rows) => rows.filter((r) => r.row.child === plan.hotarId), said = ({ row, option }) => ({ from: row.from, to: row.to, name: (option ?? row.options[0]).name });
+    const blocked = own(todo.blocked).map(said);
+    out.checked++;
+    if (todo.add.length || plan.names.length) out.news.push({ placeId: place.id, parents: todo.add.length, names: plan.names.length, periods: own(todo.add).map(said) });
+    else if (blocked.length) out.kept.push({ placeId: place.id, periods: blocked });
+  }
+  return out;
 }
