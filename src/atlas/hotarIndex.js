@@ -63,20 +63,18 @@ function written(a, b, yearly) {
 
 /**
  * When a source saw what it says, by source: { [source]: "1931" | "1898–1902" | "today" }. Only for a source that describes one
- * time (a census, a list of communes, a dictionary), which shows in its claims: they all have the same dates.
+ * time (a census, a list of communes, a dictionary), which shows in its claims: what they surely say is about the same days.
  */
 function timesOf(claims) {
-  const dates = new Map();
-  for (const c of claims) for (const s of c.src) { const k = `${c.from ?? ""}|${c.to ?? ""}`, d = dates.get(s); if (!d) dates.set(s, { k, c, one: true }); else if (d.k !== k) d.one = false; }
-  const out = {};
-  for (const [s, { c, one }] of dates) {
-    if (!one || !c.from || !(c.fromAttested || c.from === c.to)) continue;
-    if (!c.to) { out[s] = "today"; continue; }
-    if (!(c.toAttested || c.from === c.to)) continue;
-    const d = daysOf(c), a = d.a.slice(0, 4), b = move(d.b, -1).slice(0, 4);
-    out[s] = a === b ? a : `${a}–${b}`;
+  const times = new Map();
+  for (const c of claims) {
+    // the days it surely saw: a law or census of one day may say of each place how much longer it possibly was so
+    const days = daysOf(c), one = c.from && c.from === c.to, seen = days && (one || (c.fromAttested && (!c.to || c.toAttested || !plainDate(c.to))));
+    const k = !seen ? null : !c.to ? "today" : `${days.a.slice(0, 4)}|${move(days.b, -1).slice(0, 4)}|${days.a}|${days.b}`;
+    for (const s of c.src) if (!times.has(s)) times.set(s, k); else if (times.get(s) !== k) times.set(s, null);
   }
-  return out;
+  const text = (k) => { const [a, b] = k.split("|"); return !b || a === b ? a : `${a}–${b}`; };
+  return Object.fromEntries([...times].filter(([, k]) => k).map(([s, k]) => [s, text(k)]));
 }
 
 const km = (p, q) => { const f = Math.PI / 180, x = (q[1] - p[1]) * f * Math.cos((p[0] + q[0]) / 2 * f), y = (q[0] - p[0]) * f; return 6371 * Math.hypot(x, y); };
@@ -108,16 +106,17 @@ function reader(files, links) {
   const now = (id) => byId.get(data.alias.get(id) ?? id) ?? null;
   // Hotar's replaced ids (links.json `moved`: [old id, new id, reason]), from which an old id is followed to its entry of
   // today, over several steps if need be. An id that Hotar still has is never moved.
-  const moved = new Map();
-  for (const [from, to] of Array.isArray(links.moved) ? links.moved.filter(Array.isArray) : []) if (typeof from === "string" && typeof to === "string" && from !== to) push(moved, from, to);
+  const moved = new Map(), absorbed = new Map();
+  // `absorbed` has the same form, for a village that is only a part of the new entry (merged into it later): never followed, only told.
+  for (const [list, map] of [[links.moved, moved], [links.absorbed, absorbed]]) for (const [from, to] of Array.isArray(list) ? list.filter(Array.isArray) : []) if (typeof from === "string" && typeof to === "string" && from !== to) push(map, from, to);
   /** The entries of today that an id leads to: one as a rule, several where Hotar split it, none where it is gone. */
-  function heirs(id) {
+  function heirs(id, maps = [moved]) {
     const found = new Set(), stack = [id], done = new Set();
     while (stack.length) {
       const x = stack.pop(), e = now(x);
       if (done.has(x)) continue;
       done.add(x);
-      if (e) found.add(e); else stack.push(...[...(moved.get(x) ?? [])].reverse());   // in Hotar's order
+      if (e) found.add(e); else stack.push(...maps.flatMap((m) => m.get(x) ?? []).reverse());   // in Hotar's order
     }
     return [...found];
   }
@@ -218,6 +217,8 @@ function reader(files, links) {
     if (known) return { sure: true, found: [describe(known)] };
     const several = hotarId ? heirs(hotarId) : [];
     if (several.length) return { sure: false, found: several.map(describe) };
+    const into = partOf(hotarId);
+    if (into.length) return { sure: false, absorbed: true, found: into };
     const items = byItem.get(wikidataId) ?? [], keys = new Set(own.map(foldName));
     const same = (e) => e.names.some((n) => keys.has(foldName(n.name)));
     if (kind === "settlement") {
@@ -232,7 +233,10 @@ function reader(files, links) {
     return { sure: false, found: near.slice(0, 15).map(describe) };
   }
 
-  return { get, source, seen, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
+  /** The villages of today that took in the village of a replaced id; [] when the id still leads to an entry of its own. */
+  const partOf = (id) => (id && !heirs(id).length ? heirs(id, [moved, absorbed]).map(describe) : []);
+
+  return { get, partOf, source, seen, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
 }
 
 /**
