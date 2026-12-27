@@ -105,7 +105,24 @@ function reader(files, links) {
   for (const e of data.entities) if (e.xref?.wikidata) push(byItem, e.xref.wikidata, e);
   const rank = (e) => LEVELS.indexOf(e?.level);
   let names = null;
-  const get = (id) => byId.get(data.alias.get(id) ?? id) ?? null;
+  const now = (id) => byId.get(data.alias.get(id) ?? id) ?? null;
+  // Hotar's replaced ids (links.json `moved`: [old id, new id, reason]), from which an old id is followed to its entry of
+  // today, over several steps if need be. An id that Hotar still has is never moved.
+  const moved = new Map();
+  for (const [from, to] of Array.isArray(links.moved) ? links.moved.filter(Array.isArray) : []) if (typeof from === "string" && typeof to === "string" && from !== to) push(moved, from, to);
+  /** The entries of today that an id leads to: one as a rule, several where Hotar split it, none where it is gone. */
+  function heirs(id) {
+    const found = new Set(), stack = [id], done = new Set();
+    while (stack.length) {
+      const x = stack.pop(), e = now(x);
+      if (done.has(x)) continue;
+      done.add(x);
+      if (e) found.add(e); else stack.push(...[...(moved.get(x) ?? [])].reverse());   // in Hotar's order
+    }
+    return [...found];
+  }
+  /** The entry of an id, also of one that Hotar replaced; null when it is gone, or when several took its place. */
+  const get = (id) => { const e = now(id); if (e) return e; const all = heirs(id); return all.length === 1 ? all[0] : null; };
   const source = (id) => { const s = data.sources[id]; return { title: s?.credit ? `${s.title} (${s.credit})` : s?.title ?? id, url: s?.url ?? null, licence: s?.licence ?? null }; };
 
   /** The units above `id` on a day, by level rank: Map(rank → Map(unit id → { src, preferred, seen })). */
@@ -199,6 +216,8 @@ function reader(files, links) {
   function match({ hotarId = null, wikidataId = null, kind = "settlement", names: own = [], coordinates = null }) {
     const known = hotarId && get(hotarId);
     if (known) return { sure: true, found: [describe(known)] };
+    const several = hotarId ? heirs(hotarId) : [];
+    if (several.length) return { sure: false, found: several.map(describe) };
     const items = byItem.get(wikidataId) ?? [], keys = new Set(own.map(foldName));
     const same = (e) => e.names.some((n) => keys.has(foldName(n.name)));
     if (kind === "settlement") {

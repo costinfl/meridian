@@ -5,9 +5,9 @@ import { freshStorage } from "./evidenceHelpers.js";
 import { createEvidenceLibrary } from "../evidence/index.js";
 import { placeLabel } from "../gazetteer/importer.js";
 import { mergePlaces } from "../gazetteer/merge.js";
-import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar, hotarNews } from "../gazetteer/hotarImport.js";
+import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar, hotarNews, followHotar } from "../gazetteer/hotarImport.js";
 import { resolvedFromLinks, statesFromList } from "../gazetteer/contextLinks.js";
-import { statesOfPlace, statesDuring } from "../context/historicalStates.js";
+import { statesOfPlace, statesDuring, lineOf } from "../context/historicalStates.js";
 import PlacesSection, { SourceNote } from "../components/evidence/PlacesSection.jsx";
 import { createProject } from "../models/project.js";
 import { fakeHotar, CLUJ as CLUJ_DATA, SALCIILE as SALCIILE_DATA } from "./hotarFixture.js";
@@ -115,6 +115,7 @@ describe("the context lanes after Fill history", () => {
     const all = statesOfPlace({ states: [], county: "Cluj County" }, states);
     const at = (list, y) => statesDuring(list, y, y).map((x) => x.state.label);
     expect([1790, 1850, 1900, 1930, 1945, 1970].map((y) => at(all, y)[0])).toEqual(["Habsburg monarchy", "Austrian Empire", "Austria-Hungary", "Kingdom of Romania", "Kingdom of Romania", "Socialist Republic of Romania"]);
+    expect(new Set(["Q147909", "Q121932", "Q219"].map((qid) => lineOf({ qid }).key))).toEqual(new Set(["bulgaria"]));
     // a village of Suceava county that was in the Old Kingdom: Moldavia's table, not Bukovina's
     const old = statesOfPlace({ states: [], county: "Suceava County" }, [{ qid: "Q203493", label: "Regatul României", from: 1881, to: 1940 }]);
     expect([at(old, 1850), at(old, 1900), at(old, 1970)].flat()).toEqual(["Principality of Moldavia", "Kingdom of Romania", "Socialist Republic of Romania"]);
@@ -333,6 +334,36 @@ describe("Places: Fill history and look-up", () => {
     expect(plan.seen).toHaveLength(3);
     await applyHotarHistory({ library: older, reader, plan });
     expect(Object.fromEntries((await older.places.namesOf(p.id)).map((n) => [n.name, n.seen]))).toEqual(want);
+  });
+
+  it("a replaced id is followed to its new entry: over several steps, to one entry only, never for an id Hotar still has", async () => {
+    const claim = (child) => [{ child, parent: "h:comuna-y", from: "1931-07-15", to: "1931-07-16" }], y = { ...comuna, id: "h:comuna-y" };
+    const before = { "tablou/1931.json": file("tablou1931", [village("h:sat-a", "Porcăreț"), village("h:sat-b", "Bobești"), village("h:sat-c", "Cucești"), comuna], ["h:sat-a", "h:sat-b", "h:sat-c"].map((child) => ({ child, parent: "h:comuna-x", from: "1931-07-15", to: "1931-07-16" }))) };
+    const after = { "tablou/1931.json": file("tablou1931", [village("siruta:1", "Porcăreț"), village("siruta:2", "Bobești"), village("siruta:3", "Cucești de Sus"), village("siruta:4", "Cucești de Jos"), y], claim(["siruta:1", "siruta:2"])) };
+    const moved = [["h:sat-a", "h:sat-a2", "matched"], ["h:sat-a2", "siruta:1", "matched"], ["h:comuna-x", "h:comuna-y"], ["h:sat-c", "siruta:3"], ["h:sat-c", "siruta:4"], ["siruta:2", "siruta:1"], ["h:loop", "h:loop2"], ["h:loop2", "h:loop"], "nonsense", ["h:sat-b"]];
+    const hotar = () => fakeHotar(after, {}, { moved }), reader = await hotar().load(), of = (id) => reader.get(id)?.id ?? null;
+    expect(["h:sat-a", "h:sat-a2", "h:comuna-x", "siruta:2", "h:sat-c", "h:sat-b", "h:loop"].map(of)).toEqual(["siruta:1", "siruta:1", "h:comuna-y", "siruta:2", null, null, null]);
+    expect(reader.match({ hotarId: "h:sat-c", names: ["Cucești"] })).toMatchObject({ sure: false, found: [{ id: "siruta:3" }, { id: "siruta:4" }] });
+    const library = createEvidenceLibrary(freshStorage()), old = await fakeHotar(before).load(), places = {};
+    for (const id of ["h:sat-a", "h:sat-b", "h:sat-c"]) places[id] = (await importFromHotar({ library, reader: old, hotarId: id })).id;
+    const units = (await library.places.listPlaces()).length, tie = async (id) => (await library.places.getPlace(places[id])).hotarId;
+    // the same history under new ids: nothing to add, and no second commune
+    const plan = await planHotarHistory({ library, reader, placeId: places["h:sat-a"], hotarId: "h:sat-a" });
+    expect([plan.hotarId, resolveHotarPlan(plan).add]).toEqual(["siruta:1", []]);
+    show(library, hotar());
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    await screen.findByText(/2 places followed to their new entry in Hotar/);          // the village and its commune
+    expect(screen.getByTestId("hotar-news").textContent).toMatch(/2 places whose entry Hotar no longer has/);
+    expect([await tie("h:sat-a"), await tie("h:sat-b"), await tie("h:sat-c")]).toEqual(["siruta:1", "h:sat-b", "h:sat-c"]);
+    expect(await library.places.listPlaces()).toHaveLength(units);
+    // a village of the list that Hotar now counts as another one of it: told, and left as it is
+    const twin = await library.places.createPlace({ kind: "settlement", hotarId: "h:sat-a2" });
+    expect(await followHotar({ library, reader })).toEqual({ followed: 0, doubled: [{ placeId: twin.id, otherId: places["h:sat-a"] }] });
+    expect((await library.places.getPlace(twin.id)).hotarId).toBe("h:sat-a2");
+    // and importing by the new id finds the place tied by the old one
+    await library.places.updatePlace(twin.id, { hotarId: null }); await library.places.updatePlace(places["h:sat-a"], { hotarId: "h:sat-a" });
+    expect((await importFromHotar({ library, reader, hotarId: "siruta:1" })).id).toBe(places["h:sat-a"]);
   });
 
   it("a place whose entry Hotar replaced is named, and tied to the new one when you choose it", async () => {
