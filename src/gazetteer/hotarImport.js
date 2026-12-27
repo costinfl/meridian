@@ -4,7 +4,7 @@
 //   applyHotarHistory    writes that, after the researcher confirms
 // Meridian allows one civil parent at a time, so nothing is replaced silently and no disagreement is decided here: a
 // period for which Hotar has several units stays empty until one is chosen.
-import { foldName, hotarUrl, unitName } from "../atlas/hotarIndex.js";
+import { HOTAR_SITE, foldName, hotarUrl, unitName } from "../atlas/hotarIndex.js";
 import { intervalOf, intervalsOverlap } from "../evidence/domain/validity.js";
 import { fromJdn } from "../evidence/domain/fuzzyDate.js";
 import { addDays, placeLabel } from "./importer.js";
@@ -36,6 +36,9 @@ const sourceOf = (reader, ids, link) => {
 };
 /** A source as it is credited before anything is added: its title and its licence. */
 const credit = (reader, id) => { const s = reader.source(id); return `${s.title}${s.licence ? ` · ${s.licence}` : ""}`; };
+const CHOSEN = "the years were chosen by the researcher";
+/** A parent that Hotar gave, with Hotar's own years. */
+const fromHotar = (edge) => !!edge.source?.url?.startsWith(HOTAR_SITE) && !edge.source.title?.includes(CHOSEN);
 const dayIn = (from) => (!from ? null : from.length === 4 ? `${from}-07-01` : from.length === 7 ? `${from}-15` : from);
 const nameSig = (n) => `${n.name}|${n.language ?? ""}`;
 
@@ -52,6 +55,12 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
     options: r.options.map((o) => ({ ...o, name: unitName(reader.get(o.id)), placeId: placeOf(o.id), titles: o.src.map((s) => credit(reader, s)), source: sourceOf(reader, o.src, hotarUrl(entity.id, dayIn(r.from ?? r.to))) })),
   }));
   const rows = rowsOf(entity.id);
+  /** Is a place above this row's unit all through the row's time? Then the row says the same as that parent, more exactly. */
+  const leadsTo = (row, parentId) => {
+    const reached = new Set([defaultOption(row)]);
+    for (const r of rows) if (reached.has(r.child) && r.fromDay <= row.fromDay && r.toDay >= row.toDay) { const id = defaultOption(r); if (id) { if (r.options.find((o) => o.id === id).placeId === parentId) return true; reached.add(id); } }
+    return false;
+  };
   // never added by itself: the source does not say when the change was. `above`: the units over it, needed once it is chosen
   const possible = reader.possible(entity.id).map((p, i) => ({
     ...p, ...intervalOf(p.from, p.to), key: `p${i}`, name: unitName(reader.get(p.id)), placeId: placeOf(p.id), titles: p.src.map((s) => credit(reader, s)),
@@ -75,7 +84,10 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
       const open = mine.some((r) => r.to === null && !r.today && same(r));
       // a question only where Hotar says something else for the time (not the same parent, not merely today's)
       const ask = over.some((r) => !r.today && !same(r));
-      existing.push({ ask, edge, child, childName: mine[0].childName, parentName: await placeLabel(library, edge.parentId), start, action: !ask || edge.validFrom !== null ? "keep" : open ? "remove" : start ? "start" : "keep" });
+      // Hotar knows more than when this parent was added (or than you do): it can make room for those periods only. That is
+      // proposed when nothing is lost: the parent came from Hotar, and is still above the more exact unit.
+      const yields = ask && (edge.validFrom !== null || fromHotar(edge)), exact = yields && fromHotar(edge) && over.every((r) => r.today || same(r) || leadsTo(r, edge.parentId));
+      existing.push({ ask, edge, child, childName: mine[0].childName, parentName: await placeLabel(library, edge.parentId), start, yields, action: exact ? "yield" : !ask || edge.validFrom !== null ? "keep" : open ? "remove" : start ? "start" : "keep" });
     }
   }
   const own = await library.places.namesOf(placeId), have = new Set(own.map(nameSig)), spoken = new Set(own.map((n) => n.language));
@@ -117,23 +129,37 @@ function chosenYears(p, { from, to }) {
 /**
  * @param {object} plan     from planHotarHistory
  * @param {object} choices  { [row.key]: unit id | "" (leave the period empty) }
- * @param {object} actions  { [edge.id]: "keep" | "start" | "remove" }
+ * @param {object} actions  { [edge.id]: "keep" | "start" | "yield" (make room for Hotar's periods) | "remove" }
  * @param {object} picks    { [possible.key]: { from, to } } the possible periods the researcher takes over, with their years
- * @returns {{ add, change, remove, empty, covered, blocked, picked }} rows (add: { row, option }) and existing parents;
+ * @returns {{ add, change, split, remove, empty, covered, blocked, picked }} rows (add: { row, option }) and existing parents;
+ *   split: [{ x, parts }] what stays of a parent that makes room;
  *   picked: { [possible.key]: { error } | { parts, by } } (by: what the list or Hotar surely has in the part left out)
  */
 export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
-  const out = { add: [], change: [], remove: [], empty: [], covered: [], blocked: [], picked: {} }, stays = new Map();
+  const out = { add: [], change: [], split: [], remove: [], empty: [], covered: [], blocked: [], picked: {} }, stays = new Map();
+  const yielding = new Map(), stay = (child, span, x) => stays.set(child, [...(stays.get(child) ?? []), { ...span, parentId: x.edge.parentId, parentName: x.parentName }]);
   for (const x of plan.existing) {
     const action = actionOf(x, actions);
+    if (action === "yield") { yielding.set(x.child, [...(yielding.get(x.child) ?? []), x]); continue; }
     if (action === "remove") { out.remove.push(x); continue; }
     if (action === "start") out.change.push(x);
-    const span = action === "start" ? intervalOf(x.start, x.edge.validTo) : x.edge;
-    stays.set(x.child, [...(stays.get(x.child) ?? []), { ...span, parentId: x.edge.parentId, parentName: x.parentName }]);
+    stay(x.child, action === "start" ? intervalOf(x.start, x.edge.validTo) : x.edge, x);
   }
+  /** The parents of a unit that make room: only for periods that will really be added, so that no year is left without one. */
+  const makeRoom = (child) => {
+    const solid = stays.get(child) ?? [], mine = plan.rows.filter((r) => r.child === child && !r.have && !r.today);
+    for (const x of yielding.get(child) ?? []) {
+      const cuts = mine.filter((r) => { const o = r.options.find((k) => k.id === choiceOf(r, choices)); return o && o.placeId !== x.edge.parentId && intervalsOverlap(r, x.edge) && !solid.some((s) => intervalsOverlap(s, r)); });
+      const parts = freeParts(x.edge, cuts);
+      if (cuts.length) out.split.push({ x, parts });
+      for (const p of parts) stay(child, p, x);
+    }
+    yielding.delete(child);
+  };
   const used = new Set([plan.hotarId]);                  // only the units that the choices lead to
   for (const row of plan.rows) {
     if (!used.has(row.child)) continue;
+    if (yielding.has(row.child)) makeRoom(row.child);     // rows come lowest unit first: what leads here is known
     const option = row.options.find((o) => o.id === choiceOf(row, choices));
     if (!option) { out.empty.push(row); continue; }
     if (row.have) { used.add(option.id); out.covered.push(row); continue; }
@@ -145,8 +171,9 @@ export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
   }
   // the possible periods taken over: never over what the list keeps or what Hotar is sure of
   const doing = new Map(plan.existing.map((x) => [x.edge.id, { x, action: actionOf(x, actions) }]));
+  const parted = new Map(out.split.map((s) => [s.x.edge.id, s.parts]));
   const taken = (child) => [
-    ...(plan.taken?.[child] ?? []).flatMap(({ edge, name }) => { const d = doing.get(edge.id); return d?.action === "remove" ? [] : [{ ...(d?.action === "start" ? intervalOf(d.x.start, edge.validTo) : edge), name }]; }),
+    ...(plan.taken?.[child] ?? []).flatMap(({ edge, name }) => { const d = doing.get(edge.id); if (parted.has(edge.id)) return parted.get(edge.id).map((p) => ({ ...p, name })); return d?.action === "remove" ? [] : [{ ...(d?.action === "start" ? intervalOf(d.x.start, edge.validTo) : edge), name }]; }),
     ...out.add.filter((a) => a.row.child === child).map((a) => ({ fromDay: a.row.fromDay, toDay: a.row.toDay, name: a.option.name }))];
   const add = (row, span, option, has) => freeParts(span, has).map((part, i) => {
     const one = { ...row, ...part, key: `${row.key}/${i}`, of: row.key, from: part.validFrom, to: part.validTo, chosen: true };
@@ -157,7 +184,7 @@ export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
     if (!picks[p.key]) continue;
     let span;
     try { span = chosenYears(p, picks[p.key]); } catch (e) { out.picked[p.key] = { error: e.message }; continue; }
-    const has = taken(plan.hotarId), option = { id: p.id, name: p.name, placeId: p.placeId, titles: p.titles, source: { ...p.source, title: `${p.source.title}; the years were chosen by the researcher, the source allows ${p.from ?? "…"} – ${p.to ?? "…"}` } };
+    const has = taken(plan.hotarId), option = { id: p.id, name: p.name, placeId: p.placeId, titles: p.titles, source: { ...p.source, title: `${p.source.title}; ${CHOSEN}, the source allows ${p.from ?? "…"} – ${p.to ?? "…"}` } };
     const parts = add({ key: p.key, child: plan.hotarId, childName: plan.name, options: [option] }, span, option, has);
     out.picked[p.key] = { parts, by: [...new Set(has.filter((t) => intervalsOverlap(t, span)).map((t) => t.name))] };
     if (!parts.length) continue;
@@ -195,6 +222,11 @@ export async function applyHotarHistory({ library, reader, plan, choices = {}, a
   };
   for (const x of todo.remove) { await library.places.removeParent(x.edge.id); report.removed++; }
   for (const x of todo.change) { await library.places.updateParent(x.edge.id, { validFrom: x.start }); report.changed++; }
+  for (const { x: { edge }, parts: [first, ...rest] } of todo.split) {
+    if (first) await library.places.updateParent(edge.id, { validFrom: first.validFrom, validTo: first.validTo }); else await library.places.removeParent(edge.id);
+    for (const p of rest) await library.places.addParent({ childId: edge.childId, parentId: edge.parentId, validFrom: p.validFrom, validTo: p.validTo, source: edge.source ?? null });
+    report.changed++;
+  }
   await library.places.updatePlace(plan.placeId, { hotarId: plan.hotarId });
   for (const n of plan.names) { await library.places.addName({ placeId: plan.placeId, ...n }); report.names++; }
   for (const { row, option } of todo.add) {

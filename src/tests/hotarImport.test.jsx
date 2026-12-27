@@ -218,6 +218,32 @@ describe("Places: Fill history and look-up", () => {
     expect(r.add.filter((x) => x.row.child === "h:raion-b").map((x) => [x.option.id, x.row.from, x.row.to])).toEqual([["h:regiune-y", "1960", "1967"]]);
   });
 
+  it("a parent from Hotar makes room when Hotar knows more, and no year is lost", async () => {
+    const library = createEvidenceLibrary(freshStorage()), before = await fakeHotar({ "cluj.json": CLUJ_DATA }).load();
+    const cluj = await importFromHotar({ library, reader: before, hotarId: CLUJ });
+    const src = ["tablou"], more = { sources: { tablou: { title: "Tablou 1931", licence: "CC0 1.0" } }, entities: [{ id: "h:oras-cluj", level: "commune", type: "oraș", names: [{ name: "Cluj", lang: "ro" }] }, { id: "h:regatul-romaniei", level: "state", type: "stat", names: [{ name: "Regatul României", lang: "ro" }], xref: { wikidata: "Q203493" } }],
+      claims: [{ child: [CLUJ], parent: "h:oras-cluj", from: "1931-07-15", to: "1931-07-16", src }, { child: "h:oras-cluj", parent: "h:regatul-romaniei", from: "1931-07-15", to: "1931-07-16", src }] };
+    const hotar = fakeHotar({ "cluj.json": CLUJ_DATA, "tablou/1931.json": more }), reader = await hotar.load(), plan = await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ });
+    const x = plan.existing.find((e) => e.ask);
+    expect([x.parentName, x.action]).toEqual(["Regatul României", "yield"]);
+    expect(resolveHotarPlan(plan, {}, { [x.edge.id]: "keep" })).toMatchObject({ add: [], split: [], blocked: [{ by: "Regatul României" }] });
+    show(library, hotar);
+    fireEvent.click(within(await open()).getByRole("button", { name: "Fill history from Hotar…" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Add 2 parents, change 1/ }));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^From Hotar: 2 parents added, 1 changed, 0 removed/));
+    const names = new Map(await Promise.all((await library.places.listPlaces()).map(async (p) => [p.id, p.hotarId])));
+    const edges = (await library.places.parentEdgesOf(cluj.id)).filter((e) => e.validFrom >= "1919" && e.validFrom < "1950").sort((a, b) => a.fromDay - b.fromDay);
+    expect(edges.map((e) => [names.get(e.parentId), e.validFrom, e.validTo])).toEqual([["h:regatul-romaniei", x.edge.validFrom, "1931-07-14"], ["h:oras-cluj", "1931-07-15", "1931-07-15"], ["h:regatul-romaniei", "1931-07-16", x.edge.validTo]]);
+    expect(edges[2].source).toEqual(x.edge.source);
+    const again = resolveHotarPlan(await planHotarHistory({ library, reader, placeId: cluj.id, hotarId: CLUJ }));
+    expect([again.add, again.split, again.blocked]).toEqual([[], [], []]);
+    // a parent the researcher dated is asked about, and kept unless told otherwise
+    const other = createEvidenceLibrary(freshStorage()), c = await importFromHotar({ library: other, reader: before, hotarId: CLUJ }), old = (await other.places.parentEdgesOf(c.id)).find((e) => e.validFrom === x.edge.validFrom);
+    await other.places.removeParent(old.id);
+    await other.places.addParent({ childId: c.id, parentId: old.parentId, validFrom: old.validFrom, validTo: old.validTo });
+    expect((await planHotarHistory({ library: other, reader, placeId: c.id, hotarId: CLUJ })).existing.find((e) => e.ask)).toMatchObject({ action: "keep", yields: true });
+  });
+
   it("offline, it says so and changes nothing", async () => {
     const { library } = await clujFromWikidata();
     show(library, undefined);

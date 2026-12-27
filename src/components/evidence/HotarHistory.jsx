@@ -55,6 +55,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
     for (const [list, s] of [[todo.add.map((x) => x.row), "add"], [todo.empty, "empty"]]) for (const row of list) if (row.chosen && row.child !== plan.hotarId) groups.set(row.child, [...(groups.get(row.child) ?? []), { row, state: s }]);
     return [...groups.values()];
   }, [plan, todo, all]);
+  const changes = todo ? todo.change.length + todo.split.length : 0;
   const questions = plan?.existing.filter((x) => x.ask) ?? [];
   const found = match?.found ?? [], one = picked && reader ? reader.describe(reader.get(picked)) : null;
   const apply = () => { setBusy(true); act("Filling the history from Hotar", async () => {
@@ -86,6 +87,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
               <span style={{ color: C.ink }}>{x.childName}</span> under {x.parentName}, {x.edge.validFrom || x.edge.validTo ? period({ from: x.edge.validFrom, to: x.edge.validTo }) : "always"}:{" "}
               <select aria-label={`${x.childName} under ${x.parentName}`} value={actionOf(x, actions)} onChange={(e) => setActions({ ...actions, [x.edge.id]: e.target.value })} style={input}>
                 <option value="keep">keep it as it is</option>
+                {x.yields && <option value="yield">make room for Hotar's periods</option>}
                 {x.start && <option value="start">let it begin in {x.start}</option>}
                 <option value="remove">remove it</option>
               </select>
@@ -134,8 +136,8 @@ export default function HotarHistory({ library, place, names, hotar, when = null
           )}
           {todo.covered.length > 0 && <button style={{ ...mini, marginTop: 8 }} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Hide what your list has already" : `${count(todo.covered.length, "period")} already in your list: show`}</button>}
           <div style={{ marginTop: 8, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || todo.change.length || todo.remove.length || plan.names.length)} onClick={apply}>
-              Add {count(todo.add.length, "parent")}{todo.change.length ? `, change ${todo.change.length}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}
+            <button style={btnStyle(true)} disabled={busy || Object.values(todo.picked).some((r) => r.error) || !(todo.add.length || changes || todo.remove.length || plan.names.length)} onClick={apply}>
+              Add {count(todo.add.length, "parent")}{changes ? `, change ${changes}` : ""}{todo.remove.length ? `, remove ${todo.remove.length}` : ""}{plan.names.length ? `, add ${count(plan.names.length, "name")}` : ""}
             </button>
             <span>A period without a source stays empty. Each source and its licence are kept with what you add.</span>
           </div>
