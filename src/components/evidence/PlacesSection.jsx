@@ -4,7 +4,7 @@ import { collectPlaceTexts, suggestPlaces, linkPlaceGroup, linkTreePlace, skipPl
 import { importFromWikidata, importFromGeoNames, createManualPlace, placeLabel } from "../../gazetteer/importer.js";
 import { importFromHotar } from "../../gazetteer/hotarImport.js";
 import { hotarUrl } from "../../atlas/hotarIndex.js";
-import HotarHistory, { hotarFor } from "./HotarHistory.jsx";
+import HotarHistory, { JoinedNote, hotarFor } from "./HotarHistory.jsx";
 import HotarNews from "./HotarNews.jsx";
 import { mergePlaces } from "../../gazetteer/merge.js";
 import { createGeoNames, getGeoNamesUsername } from "../../gazetteer/geonames.js";
@@ -61,7 +61,7 @@ function LookUp({ library, text, wikidata, geonames, hotar, onImported }) {
     const out = [];
     try { for (const f of await wikidata.searchPlace(q)) out.push({ source: "Wikidata", id: f.qid, label: f.label, detail: [f.description, f.country].filter(Boolean).join(" · ") }); }
     catch (e) { setMsg(`Wikidata: ${e.message}`); }
-    try { for (const h of (await hotar.load()).search(q, 10)) out.push({ source: "Hotar", id: h.id, label: h.name, as: h.as, detail: h.where }); }
+    try { const r = await hotar.load(); for (const h of r.search(q, 10)) { const to = r.joined(h.id); out.push({ source: "Hotar", id: h.id, label: h.name, as: h.as, detail: [h.where, to && (to.year ? `joined ${to.name} in ${to.year}` : `later part of ${to.name}`)].filter(Boolean).join("; ") }); } }
     catch (e) { setMsg((m) => `${m ? `${m}; ` : ""}${e.message}`); }
     const gn = await geonames();
     if (gn) {
@@ -260,6 +260,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
         {!filling && place.kind !== "parish" && <button style={mini} title="What it belonged to over time, from dated and sourced data; you confirm before anything is written" onClick={() => setFilling(true)}>Fill history from Hotar…</button>}
         <button style={mini} onClick={onClose}>Close</button>
       </div>
+      <JoinedNote library={library} place={place} name={(d.names.find((n) => n.language === "ro" && !n.alt) ?? d.names[0])?.name ?? "it"} hotar={hotar} onOpen={onClose} />
       {filling && <HotarHistory library={library} place={place} names={d.names} hotar={hotar} when={when} act={act} onClose={() => setFilling(false)} />}
       <div style={h3}>Names over time</div>
       <table style={{ ...small, borderCollapse: "collapse" }}><tbody>

@@ -11,6 +11,9 @@ export const FORMAT = 1;
 /** The map and the place's history on Hotar, on a day (YYYY-MM-DD). */
 export const hotarUrl = (id, day = null) => `${HOTAR_SITE}#place=${id}${day ? `&date=${day}` : ""}`;
 
+/** Can Hotar have this entry as a village that later joined another one? Only what it knows from old lists and maps; never a village of today. */
+export const mayHaveJoined = (id) => /^(h|rohgis):/.test(id ?? "");
+
 export class HotarError extends Error { constructor(kind, message) { super(message); this.kind = kind; } }   // unreachable | format
 
 export const foldName = (s) => String(s ?? "").replace(/[âÂ]/g, "i").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -84,6 +87,8 @@ function reader(files, links) {
   // `join` lists a place's names file by file: today's file first, so that its main name is today's and not the one of
   // 1904 (Stejaru, once Porcăreț); the others follow as older names
   const ofToday = (f) => !!f.sources?.[TODAY];
+  // a name read with a space at its end would not be the one that the place list keeps
+  for (const f of files) for (const e of f.entities ?? []) if (e.names?.some((n) => n.name !== n.name?.trim())) e.names = e.names.map((n) => ({ ...n, name: String(n.name ?? "").trim() })).filter((n) => n.name);
   const data = join([...files.filter(ofToday), ...files.filter((f) => !ofToday(f))], links.same ?? []);
   const times = timesOf(data.claims), said = new Map(), nameKey = (id, n) => `${id}|${n.lang ?? ""}|${n.name}`;
   // who gives each name: a file of several sources that does not say which one has it says nothing about its time
@@ -109,6 +114,9 @@ function reader(files, links) {
   const moved = new Map(), absorbed = new Map();
   // `absorbed` has the same form, for a village that is only a part of the new entry (merged into it later): never followed, only told.
   for (const [list, map] of [[links.moved, moved], [links.absorbed, absorbed]]) for (const [from, to] of Array.isArray(list) ? list.filter(Array.isArray) : []) if (typeof from === "string" && typeof to === "string" && from !== to) push(map, from, to);
+  // `joined`: [village, the village it later joined, source], of an entry that Hotar still has. Told, never followed.
+  const joinedTo = new Map();
+  for (const x of Array.isArray(links.joined) ? links.joined.filter(Array.isArray) : []) { const [from, to] = [now(x[0]), now(x[1])]; if (from && to && from !== to && !joinedTo.has(from.id)) joinedTo.set(from.id, { to, source: typeof x[2] === "string" ? x[2] : null }); }
   /** The entries of today that an id leads to: one as a rule, several where Hotar split it, none where it is gone. */
   function heirs(id, maps = [moved]) {
     const found = new Set(), stack = [id], done = new Set();
@@ -224,6 +232,25 @@ function reader(files, links) {
   const today = () => new Date().toISOString().slice(0, 10);
   const describe = (e) => ({ id: e.id, name: unitName(e), level: e.level, where: where(e.id, today()) || where(e.id, "1930-07-01") || where(e.id, "1904-07-01") || where(e.id, "1900-07-01"), coordinates: e.coord ? { lat: e.coord[0], lon: e.coord[1] } : null, wikidataId: e.xref?.wikidata ?? null });
 
+  const yearOf = (source) => /^(?:Law|Decree) \d+\/(\d{4})$/.exec(source ?? "")?.[1] ?? null;
+  /** The villages that later joined this one, by name: [{ id, name, where, day, year, source }]. `where`: their commune on `day`, when one is known. */
+  function joinedBy(id) {
+    const into = get(id)?.id, commune = LEVELS.indexOf("commune");
+    return [...joinedTo].filter(([, x]) => into && x.to.id === into).map(([from, { source }]) => {
+      const day = ["1931-07-15", "1904-07-01", "1956-02-21"].find((d) => above(from, d).has(commune)) ?? null;
+      return { id: from, name: unitName(byId.get(from)), where: day ? where(from, day) : "", day, year: yearOf(source), source };
+    }).sort((a, b) => a.name.localeCompare(b.name, "ro"));
+  }
+  /**
+   * The village that this one later joined: { id, name, where, year, source }, or null. The year only from a law or decree,
+   * whose name has it; an article says that it happened, not when.
+   */
+  function joined(id) {
+    const e = get(id), found = e ? joinedTo.get(e.id) : null, into = e ? [] : partOf(id);
+    if (found) return { id: found.to.id, name: unitName(found.to), where: describe(found.to).where, year: yearOf(found.source), source: found.source };
+    return into.length === 1 ? { id: into[0].id, name: into[0].name, where: into[0].where, year: null, source: null } : null;
+  }
+
   /** Villages by name, in any language and of any time: whole names first, then names that begin so. `as`: the name found, when it is not the main one. */
   function search(text, limit = 15) {
     const q = foldName(text);
@@ -262,7 +289,7 @@ function reader(files, links) {
   /** The villages of today that took in the village of a replaced id; [] when the id still leads to an entry of its own. */
   const partOf = (id) => (id && !heirs(id).length ? heirs(id, [moved, absorbed]).map(describe) : []);
 
-  return { get, partOf, source, seen, under, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
+  return { get, partOf, joined, joinedBy, source, seen, under, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
 }
 
 /**
