@@ -76,11 +76,23 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
     return freeParts(edge, said).filter((p) => !now.some((s) => p.toDay + 1 === s.fromDay));
   };
   const rows = rowsOf(entity.id), widthOf = (id) => LEVELS.indexOf(reader.get(id).level);
-  /** Is a place above this row's unit all through the row's time? Then the row says the same as that parent, more exactly. */
-  const leadsTo = (row, parentId) => {
-    const reached = new Set([defaultOption(row)]);
-    for (const r of rows) if (reached.has(r.child) && r.fromDay <= row.fromDay && r.toDay >= row.toDay) { const id = defaultOption(r); if (id) { if (r.options.find((o) => o.id === id).placeId === parentId) return true; reached.add(id); } }
-    return false;
+  /**
+   * Is a place above this row's unit in all the years that the row shares with a parent? Then the row says the same as that
+   * parent, more exactly. The way there may change with the years: a commune that went from one county to another.
+   */
+  const leadsTo = (row, edge) => {
+    const shared = (a, b) => freeParts(a, freeParts(a, [b]));
+    const found = [], seen = new Set(), climb = (unit, spans) => {
+      for (const r of rows) if (r.child === unit) for (const span of spans) {
+        const id = defaultOption(r), parts = id ? shared(span, r) : [];
+        if (!parts.length || seen.has(`${r.key}|${span.fromDay}|${span.toDay}`)) continue;
+        seen.add(`${r.key}|${span.fromDay}|${span.toDay}`);
+        if (r.options.find((o) => o.id === id).placeId === edge.parentId) found.push(...parts); else climb(id, parts);
+      }
+    };
+    const span = shared(row, edge), option = defaultOption(row);
+    if (option) climb(option, span);
+    return !!option && span.every((s) => !freeParts(s, found).length);
   };
   // never added by itself: the source does not say when the change was. `above`: the units over it, needed once it is chosen
   const possible = reader.possible(entity.id).map((p, i) => ({
@@ -112,6 +124,12 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
       const stale = await unsaid(edge, child);
       if (stale.length) { existing.push({ ask: true, stale, remains: freeParts(edge, stale), edge, child, childName: mine[0].childName, parentName: await placeLabel(library, edge.parentId, dayIn(stale[0].validFrom ?? stale[0].validTo)), start: null, action: "back" }); continue; }
       const agrees = maybe.filter((p) => p.placeId === edge.parentId);
+      // Hotar now has the same parent for longer than when this one was filled (a day of a list became the years between
+      // two lists): the longer period takes its place, if it can be added
+      // (also when the list has the parent twice, because Hotar had two entries that it now counts as one)
+      const unit = !edge.kept && fromHotar(edge) && edge.validFrom !== null ? reader.get((await library.places.getPlace(edge.parentId))?.hotarId)?.id : null;
+      const longer = unit && mine.find((r) => !r.today && r.options.length === 1 && r.options[0].id === unit && r.fromDay <= edge.fromDay && r.toDay >= edge.toDay && (r.fromDay < edge.fromDay || r.toDay > edge.toDay || r.options[0].placeId !== edge.parentId));
+      if (longer) { (longer.instead ??= []).push(edge); continue; }
       /** Only a wider unit (the state) in years for which Hotar finds this very parent possible: it is no other answer, only a less exact one. */
       const wider = (r) => agrees.some((p) => p.fromDay <= r.fromDay && p.toDay >= r.toDay && r.options.every((o) => widthOf(o.id) > widthOf(p.id)));
       const same = (r) => r.options.some((o) => o.placeId === edge.parentId);
@@ -142,7 +160,7 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
       const ask = over.some((r) => !r.today && !same(r));
       // Hotar knows more than when this parent was added (or than you do): it can make room for those periods only. That is
       // proposed when nothing is lost: the parent came from Hotar, and is still above the more exact unit.
-      const yields = ask && (edge.validFrom !== null || fromHotar(edge)), exact = yields && fromHotar(edge) && over.every((r) => r.today || same(r) || leadsTo(r, edge.parentId));
+      const yields = ask && (edge.validFrom !== null || fromHotar(edge)), exact = yields && fromHotar(edge) && over.every((r) => r.today || same(r) || leadsTo(r, edge));
       // a parent of today without years, as Wikidata and GeoNames give it, for which Hotar has the years: nothing to choose
       const imported = edge.validFrom === null && edge.validTo === null && !edge.source && (await Promise.all([edge.childId, edge.parentId].map((p) => library.places.getPlace(p)))).every((p) => p?.wikidataId || p?.geonamesId);
       const current = mine.find((r) => r.to === null && same(r)), dates = imported && (backed || (open && mine.some((r) => r.toDay + 1 === current.fromDay)));
@@ -206,11 +224,12 @@ function chosenYears(p, { from, to }) {
  * @param {object} picks    { [possible.key]: { from, to } } the possible periods the researcher takes over, with their years
  * @returns {{ add, change, split, remove, empty, covered, blocked, picked }} rows (add: { row, option }) and existing parents;
  *   split: [{ x, parts }] what stays of a parent that makes room; back: the same for one that Hotar no longer has;
+ *   instead: parents that a longer period of `add` replaces;
  *   dropped: names taken back; held: { edges, names } kept from now on;
  *   picked: { [possible.key]: { error } | { parts, by } } (by: what the list or Hotar surely has in the part left out)
  */
 export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
-  const out = { add: [], change: [], split: [], remove: [], back: [], dropped: [], held: { edges: [], names: [] }, empty: [], covered: [], blocked: [], picked: {} }, stays = new Map();
+  const out = { add: [], change: [], split: [], instead: [], remove: [], back: [], dropped: [], held: { edges: [], names: [] }, empty: [], covered: [], blocked: [], picked: {} }, stays = new Map();
   const yielding = new Map(), stay = (child, span, x) => stays.set(child, [...(stays.get(child) ?? []), { ...span, edgeId: x.edge.id, parentId: x.edge.parentId, parentName: x.parentName }]);
   for (const n of plan.dropped ?? []) (nameActionOf(n, actions) === "back" ? out.dropped : out.held.names).push(n);
   for (const x of plan.existing) {
@@ -246,7 +265,7 @@ export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
     if (!clash || clash.parentId === option.placeId) used.add(option.id);
     // `within`: your list has the more exact parent all through it (one with nothing else to ask is not in `existing`)
     if (!clash && row.within && !plan.existing.some((x) => x.edge.id === row.within)) out.covered.push(row);
-    else if (!clash) out.add.push({ row, option });
+    else if (!clash) { out.add.push({ row, option }); out.instead.push(...(row.instead ?? [])); }
     else if (freed.length) { used.add(option.id); freed.forEach((p, i) => out.add.push({ row: { ...row, ...p, key: `${row.key}/f${i}`, of: row.key, from: p.validFrom, to: p.validTo }, option })); }
     else if (row.today || clash.parentId === option.placeId || row.within === clash.edgeId) out.covered.push(row);
     else out.blocked.push({ row, by: clash.parentName });
@@ -304,6 +323,7 @@ export async function applyHotarHistory({ library, reader, plan, choices = {}, a
   };
   for (const x of todo.remove) { await library.places.removeParent(x.edge.id); report.removed++; }
   for (const x of todo.change) { await library.places.updateParent(x.edge.id, { validFrom: x.start }); report.changed++; }
+  for (const edge of todo.instead) await library.places.removeParent(edge.id);
   for (const x of todo.held.edges) await library.places.updateParent(x.edge.id, { kept: true });
   for (const n of todo.held.names) await library.places.updateName(n.id, { kept: true });
   for (const { x: { edge, stale }, parts: [first, ...rest] } of [...todo.back, ...todo.split]) {

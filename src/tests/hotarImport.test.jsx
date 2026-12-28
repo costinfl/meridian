@@ -460,6 +460,41 @@ describe("Places: Fill history and look-up", () => {
     expect((await hotarNews({ library: b.library, reader: now })).news.flatMap((n) => n.back)).toEqual([]);
   });
 
+  it("a period that Hotar makes longer takes the place of the shorter one: the updated place is as one filled today", async () => {
+    const V = "siruta:11", STATE = "h:stat", unit = (id, level, type, name) => ({ id, level, type, names: [{ name, lang: "ro" }] });
+    const units = [village(V, "Lunca"), comuna, unit("h:judet-a", "county", "județ", "A"), unit("h:judet-b", "county", "județ", "B"), unit(STATE, "state", "stat", "Statul")];
+    const state = [V, "h:judet-a", "h:judet-b"].map((child) => ({ child, parent: STATE, from: "1950", to: "2000" }));
+    // before: the commune on the days of two lists, the second time as an entry of its own; the state in between
+    const day = (child, parent, from, to) => ({ child, parent, from, to, fromAttested: true, toAttested: true });
+    const before = { "a.json": file("law", [...units, { ...comuna, id: "h:comuna-old" }], [...state, day(V, "h:comuna-x", "1968-12-20", "1968-12-21"), day("h:comuna-x", "h:judet-a", "1968-12-20", "1968-12-21"), day(V, "h:comuna-old", "1981-07-27", "1981-07-28"), day("h:comuna-old", "h:judet-b", "1981-07-27", "1981-07-28")]) };
+    // now: one commune all the time, which went from one county to another
+    const after = { "a.json": file("law", [...units, { ...comuna, id: "h:comuna-old" }], [...state, day(V, "h:comuna-x", "1968-12-20", "1989-04-25"), day("h:comuna-x", "h:judet-a", "1968-12-20", "1981-01-23"), day("h:comuna-x", "h:judet-b", "1981-01-23", "1989-04-25")]) };
+    const old = await fakeHotar(before).load(), now = await fakeHotar(after, {}, { same: [["h:comuna-x", "h:comuna-old"]] }).load();
+    const setup = async (reader) => { const library = createEvidenceLibrary(freshStorage()); return { library, id: (await importFromHotar({ library, reader, hotarId: V })).id }; };
+    const edges = async ({ library, id }) => (await Promise.all((await library.places.parentEdgesOf(id)).map(async (e) => `${e.validFrom} ${e.validTo} ${now.get((await library.places.getPlace(e.parentId)).hotarId)?.id ?? "mine"}`))).sort();
+    const at = (x, d) => placeLabel(x.library, x.id, d), a = await setup(old), fresh = await setup(now), start = await a.library.places.captureList();
+    expect(await at(a, "1975-01-01")).toBe("Lunca, Statul");
+    const news = (await hotarNews({ library: a.library, reader: now })).news;
+    expect(news.map((n) => [n.periods, n.choices, n.back])).toEqual([[[{ from: "1968-12-20", to: "1989-04-24", name: "comuna X" }], [], []]]);
+    const done = await updateFromHotar({ library: a.library, reader: now, ids: [a.id] });
+    expect([done.updated, done.failed]).toEqual([[a.id], []]);
+    expect(await edges(a)).toEqual(await edges(fresh));
+    expect([await at(a, "1975-01-01"), await at(a, "1985-01-01"), await at(a, "1995-01-01")]).toEqual(["Lunca, comuna X, județul A, Statul", "Lunca, comuna X, județul B, Statul", "Lunca, Statul"]);
+    expect((await hotarNews({ library: a.library, reader: now })).news).toEqual([]);
+    await a.library.places.undoChanges(done.undo);
+    expect(await a.library.places.captureList()).toEqual(start);
+    // a parent of your own within these years: nothing is replaced or removed, it is a question
+    const b = await setup(old), own = await b.library.places.createPlace({ kind: "commune" });
+    await b.library.places.addName({ placeId: own.id, name: "A mea", language: "ro" });
+    const wide = (await b.library.places.parentEdgesOf(b.id)).find((e) => e.validFrom === "1968-12-21");
+    await b.library.places.updateParent(wide.id, { validFrom: "1973" });
+    await b.library.places.addParent({ childId: b.id, parentId: own.id, validFrom: "1970", validTo: "1972" });
+    const mine = await edges(b), asked = (await hotarNews({ library: b.library, reader: now })).news;
+    expect(asked.map((n) => n.choices.length > 0)).not.toContain(false);
+    await applyHotarHistory({ library: b.library, reader: now, plan: await planHotarHistory({ library: b.library, reader: now, placeId: b.id, hotarId: V }) });
+    expect(await edges(b)).toEqual(mine);
+  });
+
   it("an old village says which one it later joined, with the source; nothing in the list changes, and today's villages read nothing", async () => {
     const claims = ["h:sat-a", "rohgis:1", "siruta:1"].map((child) => ({ child, parent: "h:comuna-x", from: "1956-02-21", to: "1956-02-22" }));
     const files = { "a.json": file("census1956", [village("h:sat-a", "Boboteni"), village("rohgis:1", "Datcu"), village("siruta:1", "Hangu"), comuna], claims) };
