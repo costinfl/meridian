@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { unitsOn, check } from "../atlas/resolve.js";
-import { createHotar, daysOf, hotarUrl } from "../atlas/hotarIndex.js";
+import { unitsOn, check, holds } from "../atlas/resolve.js";
+import { createHotar, daysOf, unsureDaysOf, hotarUrl } from "../atlas/hotarIndex.js";
 import { SALCIILE, fakeSite, fakeHotar } from "./hotarFixture.js";
 
 const at = (day) => Object.fromEntries(Object.entries(unitsOn(SALCIILE, "siruta:135155", day)).map(([level, units]) => [level, units.map((u) => u.id.replace(/^h:/, "") + (u.certain ? "" : "?"))]));
@@ -35,6 +35,17 @@ describe("Hotar's files", () => {
     expect(daysOf({ from: "1877", to: "1930" })).toEqual({ a: "1877-01-01", b: "1930-01-01" });
     expect(daysOf({ from: "1844~", to: "1874" })).toEqual({ a: "1847-01-01", b: "1874-01-01" });
     expect(daysOf({ from: "1898..1902", to: "1898..1902" })).toEqual({ a: "1898-01-01", b: "1903-01-01" });
+    // a census day at the end of an unsure beginning is sure; a range with a day or a month is only possible (Meridian issue 91)
+    const census = { from: "1940-09-13..1941-01-31", to: "1941-02-01..1944" }, only = { from: "1946..1950-09-05", to: "1946..1950-09-05" };
+    expect(daysOf(census)).toEqual({ a: "1941-01-31", b: "1941-02-01" });
+    expect(unsureDaysOf(census).map((w) => [w.a, w.b])).toEqual([["1940-09-13", "1941-01-31"], ["1941-02-01", "1945-01-01"]]);
+    expect([daysOf(only), daysOf({ from: "1950-09..1952-08", to: "1950-09..1952-08" })]).toEqual([null, null]);
+    expect(unsureDaysOf(only)).toEqual([{ a: "1946-01-01", b: "1950-09-06", began: false, ended: false }]);
+    // the same answer as Hotar's own rule on every day
+    for (const claim of [census, only]) for (const day of ["1940-09-12", "1940-09-13", "1941-01-30", "1941-01-31", "1941-02-01", "1944-12-31", "1945-01-01", "1946-01-01", "1948-01-01", "1950-09-05", "1950-09-06"]) {
+      const inside = (d) => !!d && day >= d.a && day < d.b;
+      expect([claim.from, day, inside(daysOf(claim)) ? "certain" : unsureDaysOf(claim).some(inside) ? "possible" : null]).toEqual([claim.from, day, holds(claim, day)]);
+    }
     expect(daysOf({ to: "1892-11-01" }).b).toBe("1892-11-01");
     expect(daysOf({ from: "1844~", to: "1845" })).toBeNull();
     expect(hotarUrl("siruta:135155", "1892-11-01")).toBe("https://www.costinfl.dev/hotar/#place=siruta:135155&date=1892-11-01");
@@ -52,7 +63,8 @@ describe("a place's history", () => {
   it("a disagreement of the sources is kept as one, with all its units", async () => {
     const rows = await history("siruta:135155");
     expect(rows).toContainEqual(["siruta:135146", "1899", "1902", "h:plasa-campu-prahova or h:plasa-podgoria-cricov"]);
-    expect(rows).toContainEqual(["siruta:135146", "1952", "1968-01-31", "h:raion-cricov or h:raion-mizil"]);
+    // a source that names raion Cricov without dates does not disagree: it is only possible, some time in these years
+    expect(rows).toContainEqual(["siruta:135146", "1952", "1968-01-31", "h:raion-mizil"]);
   });
 
   it("a gap stays a gap: no parent for the years no source speaks of", async () => {

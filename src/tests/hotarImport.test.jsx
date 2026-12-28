@@ -75,7 +75,7 @@ describe("filling a place's history from Hotar", () => {
     const place = await importFromHotar({ library, reader, hotarId: SALCIILE });
     expect(place).toMatchObject({ kind: "settlement", hotarId: SALCIILE });
     expect(place.report).toMatchObject({ fresh: true, failed: [] });
-    expect(place.report.empty).toBeGreaterThanOrEqual(3);
+    expect(place.report.empty).toBe(1);                                  // the plasă of 1899 to 1902
     expect(await placeLabel(library, place.id, "1890-01-01")).toBe("Sălciile, comuna Sălciile, plasa Podgoria-Cricov, județul Prahova, Regatul României");
     expect(await placeLabel(library, place.id, "1900-06-01")).toBe("Sălciile, comuna Sălciile");
     const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: SALCIILE });
@@ -687,6 +687,6 @@ describe("Places: Fill history and look-up", () => {
     expect((await within(box).findByText("(Hotar)")).parentElement.textContent).toMatch(/Sălciile.*județul Prahova, România/);
     fireEvent.click(within(box).getByRole("button", { name: "Import" }));
     await waitFor(async () => expect((await library.places.listPlaces()).some((p) => p.hotarId === SALCIILE)).toBe(true));
-    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^Imported Sălciile with its history\. \d+ periods left empty: open Fill history/));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^Imported Sălciile with its history\. 1 period left empty: open Fill history/));
   });
 });

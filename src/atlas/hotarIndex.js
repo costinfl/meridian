@@ -33,15 +33,24 @@ const inYears = (text) => /^\d{4}(~|\.\.\d{4})?$/.test(text ?? "");
 const plainDate = (text) => /^\d{4}(-\d\d){0,2}$/.test(text);
 
 /**
+ * A source of some years that saw what it says, such as the dictionary of 1898 to 1902: the same years as beginning and as end.
+ * With a day or a month in it ("1946..1950-09-05"), a range is about when the change was, and the claim is only possible.
+ */
+const seenWithin = (claim) => !!claim.from && claim.from === claim.to && inYears(claim.from);
+
+/** The first day on which a claim with an unsure beginning surely holds. */
+const sureFrom = (text) => { const last = changeRange(text)[1]; return /\.\.\d{4}-\d\d-\d\d$/.test(text) ? last : move(last, 1); };
+
+/**
  * The days on which a claim surely holds: { a, b } (b is the first day after), or null. A plain date ("1919") is taken
  * at its beginning on both sides, so one unit ends in 1918 and the next begins in 1919. An unsure one ("1844~",
- * "1778..1800") leaves the unsure years out, up to the day after them. A source that only saw the unit within some years ("1898..1902" on both
+ * "1778..1800") leaves the unsure years out, up to the day after them; one up to a day ("1940-09-13..1941-01-31") is sure on that day, when a census saw it. A source that only saw the unit within some years ("1898..1902" on both
  * sides) counts for all of them.
  */
 export function daysOf(claim) {
   const from = claim.from ? changeRange(claim.from) : null, to = claim.to ? changeRange(claim.to) : null;
-  if (from && claim.from === claim.to) return { a: from[0], b: move(from[1], 1) };
-  const a = !from ? START : plainDate(claim.from) ? from[0] : move(from[1], 1), b = to ? to[0] : END;
+  if (seenWithin(claim)) return { a: from[0], b: move(from[1], 1) };
+  const a = !from ? START : plainDate(claim.from) ? from[0] : sureFrom(claim.from), b = to ? to[0] : END;
   return a < b ? { a, b } : null;
 }
 
@@ -50,12 +59,11 @@ export function daysOf(claim) {
  * the first day after). `began`: it surely holds from the first of these days, only its end is unsure; `ended`: until the last.
  */
 export function unsureDaysOf(claim) {
-  if (claim.from && claim.from === claim.to) return [];                // seen within some years: daysOf counts all of them
+  if (seenWithin(claim)) return [];                // seen within some years: daysOf counts all of them
   const unsure = (text) => (text && !plainDate(text) ? changeRange(text) : null), from = unsure(claim.from), to = unsure(claim.to);
   if (!from && !to) return [];
   if (!daysOf(claim)) return [{ began: !!claim.from && !from, ended: !!claim.to && !to, a: from ? from[0] : claim.from ? changeRange(claim.from)[0] : START, b: to ? move(to[1], 1) : claim.to ? changeRange(claim.to)[0] : END }].filter((w) => w.a < w.b);
-  const window = ([a, b], more) => ({ a, b: move(b, 1), ...more });
-  return [...(from ? [window(from, { began: false, ended: true })] : []), ...(to ? [window(to, { began: true, ended: false })] : [])];
+  return [...(from ? [{ a: from[0], b: sureFrom(claim.from), began: false, ended: true }] : []), ...(to ? [{ a: to[0], b: move(to[1], 1), began: true, ended: false }] : [])].filter((w) => w.a < w.b);
 }
 
 /** The start and the end of a period as dates for Meridian: a year when the source gives a year; the end is included. */
@@ -72,7 +80,7 @@ function timesOf(claims) {
   const times = new Map();
   for (const c of claims) {
     // the days it surely saw: a law or census of one day may say of each place how much longer it possibly was so
-    const days = daysOf(c), one = c.from && c.from === c.to, seen = days && (one || (c.fromAttested && (!c.to || c.toAttested || !plainDate(c.to))));
+    const days = daysOf(c), one = seenWithin(c), seen = days && (one || (c.fromAttested && (!c.to || c.toAttested || !plainDate(c.to))));
     const k = !seen ? null : !c.to ? "today" : `${days.a.slice(0, 4)}|${move(days.b, -1).slice(0, 4)}|${days.a}|${days.b}`;
     for (const s of c.src) if (!times.has(s)) times.set(s, k); else if (times.get(s) !== k) times.set(s, null);
   }
