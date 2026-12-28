@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
-import { createHotar, hotarUrl } from "../../atlas/hotarIndex.js";
+import { createHotar, hotarUrl, mayHaveJoined } from "../../atlas/hotarIndex.js";
 import { planHotarHistory, resolveHotarPlan, applyHotarHistory, choiceOf, actionOf, nameActionOf } from "../../gazetteer/hotarImport.js";
 
 // Fill history (ADR-0009): what Hotar knows about a place of the list, beside what the list has. The researcher sees the
@@ -17,6 +17,25 @@ export const hotarFor = () => (shared ??= createHotar(import.meta.env?.VITEST ? 
 
 const period = (r) => (r.from === r.to && r.from ? r.from : `${r.from ?? "…"} – ${r.to ?? "…"}`);
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+const Joined = ({ to }) => (
+  <div data-testid="hotar-joined" style={small}>
+    Later part of <strong style={{ color: C.ink }}>{to.name}</strong>{to.where ? ` (${to.where})` : ""}{to.year ? `: joined it in ${to.year}` : to.source ? "; the year is not given" : ""}. From Hotar{to.source ? `: ${to.source}` : ""}.{" "}
+    <a href={hotarUrl(to.id)} target="_blank" rel="noreferrer" style={{ color: C.slate }}>Open {to.name} in Hotar</a>
+  </div>
+);
+/** The village that a place of the list later joined, as Hotar has it. Only shown; says nothing when Hotar cannot be read. */
+export function JoinedNote({ place, hotar }) {
+  const [to, setTo] = useState(null), id = place.hotarId;
+  useEffect(() => {
+    setTo(null);
+    if (!hotar || !mayHaveJoined(id)) return undefined;                // nothing is read for a village of today
+    let alive = true;
+    hotar.load().then((r) => alive && setTo(r.joined(id))).catch(() => {});
+    return () => { alive = false; };
+  }, [hotar, id]);
+  return to ? <Joined to={to} /> : null;
+}
 
 export default function HotarHistory({ library, place, names, hotar, when = null, act, onClose }) {
   const [reader, setReader] = useState(null);
@@ -74,6 +93,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
         <button style={mini} onClick={onClose}>Cancel</button>
       </div>
       {error ? <div role="alert">{error} Nothing was changed.</div> : !match ? <div>Reading Hotar (about 2 MB, once)…</div> : null}
+      {one && one.id !== place.hotarId && reader.joined(one.id) && <Joined to={reader.joined(one.id)} />}
       {match && !picked && (found.length ? (
         <div>
           {match.absorbed ? <>Hotar counts this village as part of another one, into which it was later merged. Choosing it gives your place that village’s history and name of today; to keep them apart, leave it with Cancel.</> : <>{place.hotarId && !reader.get(place.hotarId) ? "Hotar no longer has the entry this place was tied to. " : ""}Which one is it?</>}

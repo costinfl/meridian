@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import React from "react";
 import { render, screen, fireEvent, waitFor, cleanup, within } from "@testing-library/react";
 import { freshStorage } from "./evidenceHelpers.js";
@@ -457,6 +457,40 @@ describe("Places: Fill history and look-up", () => {
     await b.library.places.addName({ placeId: other.id, name: "Lunca", language: "ro" });
     await mergePlaces({ library: b.library, project: createProject(), fromId: b.id, intoId: other.id });
     expect((await hotarNews({ library: b.library, reader: now })).news.flatMap((n) => n.back)).toEqual([]);
+  });
+
+  it("an old village says which one it later joined, with the source; nothing in the list changes, and today's villages read nothing", async () => {
+    const claims = ["h:sat-a", "rohgis:1", "siruta:1"].map((child) => ({ child, parent: "h:comuna-x", from: "1956-02-21", to: "1956-02-22" }));
+    const files = { "a.json": file("census1956", [village("h:sat-a", "Boboteni"), village("rohgis:1", "Datcu"), village("siruta:1", "Hangu"), comuna], claims) };
+    const joined = [["h:sat-a", "siruta:1", "Law 2/1968"], ["rohgis:1", "siruta:1", "Romanian Wikipedia, Hangu"], ["siruta:1", "siruta:1", "itself"], ["h:none", "siruta:1"], ["h:comuna-x", "h:none"], "nonsense"], absorbed = [["h:sat-half", "siruta:1", "part"]];
+    const hotar = () => fakeHotar(files, {}, { joined, absorbed }), reader = await hotar().load();
+    expect(["h:sat-a", "rohgis:1", "h:sat-half", "siruta:1", "h:none", "h:comuna-x", null].map((id) => { const j = reader.joined(id); return j && [j.id, j.name, j.year, j.source]; })).toEqual([["siruta:1", "Hangu", "1968", "Law 2/1968"], ["siruta:1", "Hangu", null, "Romanian Wikipedia, Hangu"], ["siruta:1", "Hangu", null, null], null, null, null, null]);
+    expect((await fakeHotar(files).load()).joined("h:sat-a")).toBeNull();                      // a file without the list
+    const library = createEvidenceLibrary(freshStorage()), at = {};
+    for (const id of ["h:sat-a", "siruta:1"]) at[id] = (await importFromHotar({ library, reader, hotarId: id })).id;
+    const start = await library.places.captureList(), lazy = hotar(), loads = vi.fn(() => lazy.load());
+    show(library, { load: loads });
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Hangu/ }));
+    await screen.findByTestId("place-detail");
+    expect(loads).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Boboteni/ }));
+    const note = await screen.findByTestId("hotar-joined");
+    expect(note.textContent).toMatch(/^Later part of Hangu.*: joined it in 1968\. From Hotar: Law 2\/1968\./);
+    expect(within(note).getByRole("link").href).toMatch(/#place=siruta:1$/);
+    expect(await library.places.captureList()).toEqual(start);
+    // and in Look up, before it is imported
+    fireEvent.click(screen.getByRole("button", { name: /Look up/ }));
+    fireEvent.change(screen.getByLabelText("Look up place"), { target: { value: "Datcu" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect((await screen.findByText(/later part of Hangu$/)).textContent).toBe("later part of Hangu");
+    cleanup();
+    // offline, the place opens without the note
+    show(library, { load: () => Promise.reject(new Error("offline")) });
+    fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Boboteni/ }));
+    await screen.findByTestId("place-detail");
+    expect([screen.queryByTestId("hotar-joined"), screen.queryByRole("alert")]).toEqual([null, null]);
   });
 
   it("a renamed village is called by today's name, found by the old one, and put right where it was imported by the old one", async () => {
