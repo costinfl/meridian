@@ -135,7 +135,7 @@ describe("backup reminder", () => {
     expect(result.current.due).toBe(false);
     const changed = { ...one, name: "Uno", updatedAt: "2026-12-02T00:00:00.000Z" };
     await act(async () => rerender({ p: changed }));
-    expect(result.current.due).toBe(true);
+    await waitFor(() => expect(result.current.due).toBe(true));   // the saved state may still be being read
     await act(async () => rerender({ p: two }));
     await waitFor(() => expect(result.current.due).toBe(false));
     await act(async () => rerender({ p: changed }));
