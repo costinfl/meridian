@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Merge of the pull request that shows which village an old one joined (PR #85, answered). Ask what comes next.
-- **Last updated:** 2026-12-28 (the village an old one joined)
+- **Next action:** Review and merge of the pull request for periods that Hotar makes longer. Ask what comes next.
+- **Last updated:** 2026-12-28 (periods that Hotar makes longer)
 
 ## Phase overview
 
@@ -374,6 +374,7 @@ Run on 2026-11-02 at commit `8bd5f41` (docs-only changes since `243bf1c`), Node 
 | 2026-12-27 | What Hotar has taken back: answer (PR #79) | *Take it back* is the starting choice; the researcher confirms with the button | Hotar usually takes something back because it was wrong | *Keep it* first |
 | 2026-12-28 | The village an old one joined | Your request. Hotar's list `joined` is read and shown on the place, in Look up and in Fill history; nothing is stored or merged. Hotar's files are read only for entries that can be in the list (`h:`, `rohgis:`) | 1,060 villages of old records are not on today's map | Keeping it with the place (it would go stale when Hotar corrects it) |
 | 2026-12-28 | The village an old one joined: answer (PR #85) | A village of today lists those that joined it, on a button. Also fixed: names are trimmed when read from Hotar, so that one with a stray space is not named as taken back | (a) yes; found while checking Hotar's issue 86 | Listing them without a button (it would read Hotar's files at each opening) |
+| 2026-12-28 | Periods that Hotar makes longer | The longer period replaces the shorter one of the same parent from Hotar; the way from commune to state may lead through several counties. Checked: a village filled from an older version and updated has the same periods as one filled today | Hotar's communes became certain for 1968 to 1989 (Meridian issue 88); places filled before would not have got it | Adding the missing years as further periods (three entries for one commune) |
 | 2026-12-19 | GEDCOM import ids | An imported person's id is `imp_<xref>_<hash>`, the hash (FNV-1a, base 36) of the HEAD SOUR and the person's name, birth and death dates; families use the same ids. Old `imp_<xref>` ids match on re-import when name, birth and death years agree, or for the whole file when most colliding people agree (some edited since) | A second file with overlapping xrefs (I1, I2, …) was dropped as "already here" and its families pointed at the wrong people (found in the GEDCOM 7.0 work: "Imported 8 people (3 already here)") | A hash of the whole HEAD (date and file name change on every export, so a re-export would duplicate everyone); a random id per import (re-import no longer idempotent); asking the user which file it is |
 | 2026-12-15 | Day and month dates start | Reviewer decisions: births, deaths and events get an optional day and month (roles, groups, eras keep years; the board stays year-based); the date is kept as written with its calendar (Julian guessed before 1919, changeable) and both calendars are shown; an attached record's precise date in the fact's year is offered with one click (**Use the record's date**), and Add to timeline from stamps and notes keeps it. No database change (project JSON) | Reviewer answers 2026-12-15 | Gregorian only; days on roles and groups; fill the date automatically |
 | 2026-12-15 | Doubtful words review | Reviewer answers on PR #22: (a) keep tinting pages flagged needs review; (b) show how many doubtful words a page has: Documents (**N doubtful words**, opens the page with the most) and Search results (a badge per hit), counting the words still unchanged | Reviewer answers on PR #22 | Skip the tint on needs-review pages; no counts |
@@ -1615,3 +1616,4 @@ Template for each phase:
 | 2026-12-27 | Update all from Hotar | see git log | PR #75 merged and deployed; Hotar fixed the joined communes (its issue 1). Update all in the news list, also for villages never filled (1299 tests). |
 | 2026-12-27 | What Hotar has taken back | see git log | PR #76 merged and deployed. Hotar's issues 77 and 78 checked and closed, its issue 2 answered. The news check names what Hotar no longer says (1300 tests). |
 | 2026-12-28 | The village an old one joined | see git log | PR #79 merged and deployed. Hotar's issues 80 to 84, 86 and 87 checked and closed; its issues 4 and 5 (79 lost names) reported and fixed. The place says which village it later joined (1301 tests). |
+| 2026-12-28 | Periods that Hotar makes longer | see git log | PR #85 merged and deployed. Hotar's issue 88 checked (1302 tests). |
