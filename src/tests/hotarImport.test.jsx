@@ -416,7 +416,8 @@ describe("Places: Fill history and look-up", () => {
     const S1 = "siruta:11", STATE = "h:stat", unit = (id, level, type, name) => ({ id, level, type, names: [{ name, lang: "ro" }] });
     const base = (today) => file("ohm", [village(S1, "Lunca"), unit(STATE, "state", "stat", "Statul")], [{ child: S1, parent: STATE, from: "1900", to: "1950" }, { child: S1, parent: STATE, from: today, fromAttested: true }]);
     const seen = (names, claims) => file("tablou", [village(S1, ...names), comuna], claims);
-    const wrong = seen(["Lunca", "Gresit"], [{ child: S1, parent: "h:comuna-x", from: "1931-07-15", to: "1931-07-16" }]), right = seen(["Lunca"], []);
+    const wrong = seen(["Lunca", " Gresit"],                            // (a stray space, as a few names in Hotar have)
+       [{ child: S1, parent: "h:comuna-x", from: "1931-07-15", to: "1931-07-16" }]), right = seen(["Lunca"], []);
     const site = (tablou, today = "2026-12-01") => fakeHotar({ "ohm.json": base(today), "tablou/1931.json": tablou });
     const old = await site(wrong).load(), now = await site(right).load();
     const setup = async () => { const library = createEvidenceLibrary(freshStorage()), p = await importFromHotar({ library, reader: old, hotarId: S1 }); return { library, id: p.id }; };
@@ -474,6 +475,18 @@ describe("Places: Fill history and look-up", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Hangu/ }));
     await screen.findByTestId("place-detail");
     expect(loads).not.toHaveBeenCalled();
+    // the other way round, on a button: the villages that joined it, and the one of them in your list
+    fireEvent.click(screen.getByRole("button", { name: "Villages that joined it" }));
+    const by = await screen.findByTestId("hotar-joined-by");
+    expect([by.textContent.startsWith("2 villages later joined Hangu"), ...within(by).getAllByRole("listitem").map((x) => x.textContent)]).toEqual([true, "Boboteni, in 1968 (Law 2/1968); in 1956: comuna X In your list", "Datcu, year not given (Romanian Wikipedia, Hangu); in 1956: comuna X"]);
+    fireEvent.click(within(by).getByRole("button", { name: "Open Boboteni in your list" }));
+    expect(await screen.findByTestId("hotar-joined")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Villages that joined it" })).toBeNull();
+    expect([reader.joinedBy("h:sat-a"), reader.joinedBy("h:none")]).toEqual([[], []]);
+    fireEvent.click(screen.getByRole("button", { name: /^Hangu/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Villages that joined it" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Hide" }));
+    expect(screen.queryByTestId("hotar-joined-by")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Boboteni/ }));
     const note = await screen.findByTestId("hotar-joined");
     expect(note.textContent).toMatch(/^Later part of Hangu.*: joined it in 1968\. From Hotar: Law 2\/1968\./);
@@ -491,6 +504,8 @@ describe("Places: Fill history and look-up", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^Boboteni/ }));
     await screen.findByTestId("place-detail");
     expect([screen.queryByTestId("hotar-joined"), screen.queryByRole("alert")]).toEqual([null, null]);
+    fireEvent.click(screen.getByRole("button", { name: "Villages that joined it" }));
+    await screen.findByText(/offline/);
   });
 
   it("a renamed village is called by today's name, found by the old one, and put right where it was imported by the old one", async () => {

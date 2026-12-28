@@ -87,6 +87,8 @@ function reader(files, links) {
   // `join` lists a place's names file by file: today's file first, so that its main name is today's and not the one of
   // 1904 (Stejaru, once Porcăreț); the others follow as older names
   const ofToday = (f) => !!f.sources?.[TODAY];
+  // a name read with a space at its end would not be the one that the place list keeps
+  for (const f of files) for (const e of f.entities ?? []) if (e.names?.some((n) => n.name !== n.name?.trim())) e.names = e.names.map((n) => ({ ...n, name: String(n.name ?? "").trim() })).filter((n) => n.name);
   const data = join([...files.filter(ofToday), ...files.filter((f) => !ofToday(f))], links.same ?? []);
   const times = timesOf(data.claims), said = new Map(), nameKey = (id, n) => `${id}|${n.lang ?? ""}|${n.name}`;
   // who gives each name: a file of several sources that does not say which one has it says nothing about its time
@@ -230,13 +232,22 @@ function reader(files, links) {
   const today = () => new Date().toISOString().slice(0, 10);
   const describe = (e) => ({ id: e.id, name: unitName(e), level: e.level, where: where(e.id, today()) || where(e.id, "1930-07-01") || where(e.id, "1904-07-01") || where(e.id, "1900-07-01"), coordinates: e.coord ? { lat: e.coord[0], lon: e.coord[1] } : null, wikidataId: e.xref?.wikidata ?? null });
 
+  const yearOf = (source) => /^(?:Law|Decree) \d+\/(\d{4})$/.exec(source ?? "")?.[1] ?? null;
+  /** The villages that later joined this one, by name: [{ id, name, where, day, year, source }]. `where`: their commune on `day`, when one is known. */
+  function joinedBy(id) {
+    const into = get(id)?.id, commune = LEVELS.indexOf("commune");
+    return [...joinedTo].filter(([, x]) => into && x.to.id === into).map(([from, { source }]) => {
+      const day = ["1931-07-15", "1904-07-01", "1956-02-21"].find((d) => above(from, d).has(commune)) ?? null;
+      return { id: from, name: unitName(byId.get(from)), where: day ? where(from, day) : "", day, year: yearOf(source), source };
+    }).sort((a, b) => a.name.localeCompare(b.name, "ro"));
+  }
   /**
    * The village that this one later joined: { id, name, where, year, source }, or null. The year only from a law or decree,
    * whose name has it; an article says that it happened, not when.
    */
   function joined(id) {
     const e = get(id), found = e ? joinedTo.get(e.id) : null, into = e ? [] : partOf(id);
-    if (found) return { id: found.to.id, name: unitName(found.to), where: describe(found.to).where, year: /^(?:Law|Decree) \d+\/(\d{4})$/.exec(found.source ?? "")?.[1] ?? null, source: found.source };
+    if (found) return { id: found.to.id, name: unitName(found.to), where: describe(found.to).where, year: yearOf(found.source), source: found.source };
     return into.length === 1 ? { id: into[0].id, name: into[0].name, where: into[0].where, year: null, source: null } : null;
   }
 
@@ -278,7 +289,7 @@ function reader(files, links) {
   /** The villages of today that took in the village of a replaced id; [] when the id still leads to an entry of its own. */
   const partOf = (id) => (id && !heirs(id).length ? heirs(id, [moved, absorbed]).map(describe) : []);
 
-  return { get, partOf, joined, source, seen, under, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
+  return { get, partOf, joined, joinedBy, source, seen, under, history, possible, where, search, match, describe, level: (id) => byId.get(id)?.level };
 }
 
 /**

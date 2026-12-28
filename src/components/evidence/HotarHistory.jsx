@@ -24,17 +24,50 @@ const Joined = ({ to }) => (
     <a href={hotarUrl(to.id)} target="_blank" rel="noreferrer" style={{ color: C.slate }}>Open {to.name} in Hotar</a>
   </div>
 );
-/** The village that a place of the list later joined, as Hotar has it. Only shown; says nothing when Hotar cannot be read. */
-export function JoinedNote({ place, hotar }) {
-  const [to, setTo] = useState(null), id = place.hotarId;
+/** The villages that later joined this one. Those in your list can be opened there. */
+function JoinedBy({ list, name, mine, onOpen, onClose }) {
+  return (
+    <div data-testid="hotar-joined-by" style={small}>
+      {list.length ? <><strong style={{ color: C.ink }}>{count(list.length, "village")} later joined {name}</strong>, as Hotar has it:{" "}</> : <>Hotar has no village that later joined {name}.{" "}</>}
+      <button style={mini} onClick={onClose}>Hide</button>
+      <ul style={{ margin: "2px 0 0", paddingLeft: 16 }}>
+        {list.map((v) => (
+          <li key={v.id}>
+            <a href={hotarUrl(v.id, v.day)} target="_blank" rel="noreferrer" style={{ color: C.slate }}>{v.name}</a>
+            {v.year ? `, in ${v.year}` : ", year not given"}{v.source ? ` (${v.source})` : ""}{v.day ? `; in ${v.day.slice(0, 4)}: ${v.where}` : ""}
+            {mine.has(v.id) && <>{" "}<button style={mini} aria-label={`Open ${v.name} in your list`} onClick={() => onOpen(mine.get(v.id))}>In your list</button></>}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/**
+ * The village that a place of the list later joined, as Hotar has it; for any other village a button for those that joined it.
+ * Only shown. The first says nothing when Hotar cannot be read; the button reads Hotar only when it is pressed.
+ */
+export function JoinedNote({ library, place, name, hotar, onOpen }) {
+  const [to, setTo] = useState(null), [by, setBy] = useState(null), [state, setState] = useState(""), id = place.hotarId;
   useEffect(() => {
-    setTo(null);
+    setTo(null); setBy(null); setState("");
     if (!hotar || !mayHaveJoined(id)) return undefined;                // nothing is read for a village of today
     let alive = true;
     hotar.load().then((r) => alive && setTo(r.joined(id))).catch(() => {});
     return () => { alive = false; };
   }, [hotar, id]);
-  return to ? <Joined to={to} /> : null;
+  if (to) return <Joined to={to} />;
+  if (!hotar || !id || place.kind !== "settlement") return null;
+  const list = async () => {
+    setState("Reading Hotar (about 2 MB, once)…");
+    try {
+      const r = await hotar.load(), places = await library.places.listPlaces();
+      const mine = new Map(places.filter((p) => p.hotarId && !p.mergedInto && p.id !== place.id).map((p) => [r.get(p.hotarId)?.id, p.id]));
+      setBy({ list: r.joinedBy(id), mine }); setState("");
+    } catch (e) { setState(e.message); }
+  };
+  if (by) return <JoinedBy {...by} name={name} onOpen={onOpen} onClose={() => setBy(null)} />;
+  return <div style={{ ...small, marginTop: 4 }}><button style={mini} disabled={state.endsWith("…")} title="Old villages that are part of this one today, from Hotar; only shown" onClick={list}>Villages that joined it</button>{state && <span role="status"> {state}</span>}</div>;
 }
 
 export default function HotarHistory({ library, place, names, hotar, when = null, act, onClose }) {

@@ -260,7 +260,7 @@ function PlaceDetail({ library, placeId, groups, project, onProjectChange, versi
         {!filling && place.kind !== "parish" && <button style={mini} title="What it belonged to over time, from dated and sourced data; you confirm before anything is written" onClick={() => setFilling(true)}>Fill history from Hotar…</button>}
         <button style={mini} onClick={onClose}>Close</button>
       </div>
-      <JoinedNote place={place} hotar={hotar} />
+      <JoinedNote library={library} place={place} name={(d.names.find((n) => n.language === "ro" && !n.alt) ?? d.names[0])?.name ?? "it"} hotar={hotar} onOpen={onClose} />
       {filling && <HotarHistory library={library} place={place} names={d.names} hotar={hotar} when={when} act={act} onClose={() => setFilling(false)} />}
       <div style={h3}>Names over time</div>
       <table style={{ ...small, borderCollapse: "collapse" }}><tbody>
