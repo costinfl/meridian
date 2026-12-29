@@ -121,15 +121,17 @@ export async function planHotarHistory({ library, reader, placeId, hotarId }) {
     // where Hotar's sources say that the parent possibly was the same, since they have it before and after
     const maybe = reader.possible(child).map((p) => ({ ...intervalOf(p.from, p.to), placeId: placeOf(p.id), id: p.id }));
     for (const edge of await edgesOf(id)) {
-      const stale = await unsaid(edge, child);
-      if (stale.length) { existing.push({ ask: true, stale, remains: freeParts(edge, stale), edge, child, childName: mine[0].childName, parentName: await placeLabel(library, edge.parentId, dayIn(stale[0].validFrom ?? stale[0].validTo)), start: null, action: "back" }); continue; }
-      const agrees = maybe.filter((p) => p.placeId === edge.parentId);
+      const stale = await unsaid(edge, child), remains = freeParts(edge, stale);
+      // "1950" that Hotar now dates September 1950 was not taken back, its beginning is only more exact
+      const dated = stale.length === 1 && remains.length === 1 && /^\d{4}$/.test(edge.validFrom ?? "") && stale[0].fromDay === edge.fromDay && stale[0].toDay < intervalOf(edge.validFrom, edge.validFrom).toDay ? remains[0] : null;
       // Hotar now has the same parent for longer than when this one was filled (a day of a list became the years between
-      // two lists): the longer period takes its place, if it can be added
+      // two lists), or with a more exact beginning: Hotar's period takes its place, if it can be added
       // (also when the list has the parent twice, because Hotar had two entries that it now counts as one)
-      const unit = !edge.kept && fromHotar(edge) && edge.validFrom !== null ? reader.get((await library.places.getPlace(edge.parentId))?.hotarId)?.id : null;
-      const longer = unit && mine.find((r) => !r.today && r.options.length === 1 && r.options[0].id === unit && r.fromDay <= edge.fromDay && r.toDay >= edge.toDay && (r.fromDay < edge.fromDay || r.toDay > edge.toDay || r.options[0].placeId !== edge.parentId));
+      const unit = !edge.kept && fromHotar(edge) && edge.validFrom !== null ? reader.get((await library.places.getPlace(edge.parentId))?.hotarId)?.id : null, span = dated ?? edge;
+      const longer = unit && (dated || !stale.length) && mine.find((r) => !r.today && r.options.length === 1 && r.options[0].id === unit && r.fromDay <= span.fromDay && r.toDay >= span.toDay && (dated || r.fromDay < edge.fromDay || r.toDay > edge.toDay || r.options[0].placeId !== edge.parentId));
       if (longer) { (longer.instead ??= []).push(edge); continue; }
+      if (stale.length) { existing.push({ ask: true, stale, remains, edge, child, childName: mine[0].childName, parentName: await placeLabel(library, edge.parentId, dayIn(stale[0].validFrom ?? stale[0].validTo)), start: null, action: "back" }); continue; }
+      const agrees = maybe.filter((p) => p.placeId === edge.parentId);
       /** Only a wider unit (the state) in years for which Hotar finds this very parent possible: it is no other answer, only a less exact one. */
       const wider = (r) => agrees.some((p) => p.fromDay <= r.fromDay && p.toDay >= r.toDay && r.options.every((o) => widthOf(o.id) > widthOf(p.id)));
       const same = (r) => r.options.some((o) => o.placeId === edge.parentId);

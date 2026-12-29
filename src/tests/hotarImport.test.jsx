@@ -495,6 +495,33 @@ describe("Places: Fill history and look-up", () => {
     expect(await edges(b)).toEqual(mine);
   });
 
+  it("a year that Hotar now dates to the month is not taken back: no question, and the place is as one filled today", async () => {
+    const V = "siruta:11", unit = (id, level, type, name) => ({ id, level, type, names: [{ name, lang: "ro" }] });
+    const units = [village(V, "Lunca"), unit("h:raion-a", "district", "raion", "A"), unit("h:raion-b", "district", "raion", "B"), unit("h:stat", "state", "stat", "Statul")];
+    const data = (one, two, end) => ({ "a.json": file("law", units, [{ child: V, parent: "h:stat", from: "1948", to: "1968" }, { child: V, parent: "h:raion-a", from: one, to: two }, { child: V, parent: "h:raion-b", from: two, to: end }, ...["a", "b"].map((x) => ({ child: `h:raion-${x}`, parent: "h:stat", from: "1948", to: "1968" }))]) });
+    const old = await fakeHotar(data("1950", "1952", "1960")).load(), now = await fakeHotar(data("1950-09", "1952-09", "1960-12")).load();
+    const setup = async (reader) => { const library = createEvidenceLibrary(freshStorage()); return { library, id: (await importFromHotar({ library, reader, hotarId: V })).id }; };
+    const edges = async ({ library, id }) => (await Promise.all((await library.places.parentEdgesOf(id)).map(async (e) => `${e.validFrom} ${e.validTo} ${(await library.places.getPlace(e.parentId)).hotarId}`))).sort();
+    const a = await setup(old), start = await a.library.places.captureList();
+    const news = (await hotarNews({ library: a.library, reader: now })).news;
+    expect(news.map((n) => [n.choices, n.back])).toEqual([[[], []]]);
+    const done = await updateFromHotar({ library: a.library, reader: now, ids: [a.id] });
+    expect([done.updated, done.failed]).toEqual([[a.id], []]);
+    expect(await edges(a)).toEqual(await edges(await setup(now)));
+    expect(await edges(a)).toEqual(["1948 1950-08-31 h:stat", "1950-09-01 1952-08-31 h:raion-a", "1952-09-01 1960-11-30 h:raion-b", "1960-12-01 1967 h:stat"]);
+    expect((await hotarNews({ library: a.library, reader: now })).news).toEqual([]);
+    await a.library.places.undoChanges(done.undo);
+    expect(await a.library.places.captureList()).toEqual(start);
+    // more than the rest of that year is gone: that is taken back, and still a question
+    const b = await setup(old), later = await fakeHotar(data("1951-03", "1952-09", "1960-12")).load();
+    expect((await hotarNews({ library: b.library, reader: later })).news[0].choices).toContain("whether to take back what Hotar no longer says");
+    // and what you decided to keep is not replaced
+    const c = await setup(old), mine = (await c.library.places.parentEdgesOf(c.id)).find((e) => e.validFrom === "1950");
+    await c.library.places.updateParent(mine.id, { kept: true });
+    await updateFromHotar({ library: c.library, reader: now, ids: [c.id] });
+    expect((await c.library.places.parentEdgesOf(c.id)).find((e) => e.id === mine.id)).toMatchObject({ validFrom: "1950", validTo: "1951" });
+  });
+
   it("an old village says which one it later joined, with the source; nothing in the list changes, and today's villages read nothing", async () => {
     const claims = ["h:sat-a", "rohgis:1", "siruta:1"].map((child) => ({ child, parent: "h:comuna-x", from: "1956-02-21", to: "1956-02-22" }));
     const files = { "a.json": file("census1956", [village("h:sat-a", "Boboteni"), village("rohgis:1", "Datcu"), village("siruta:1", "Hangu"), comuna], claims) };
