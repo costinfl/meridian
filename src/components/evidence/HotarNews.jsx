@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
-import { followHotar, hotarNews, updateFromHotar } from "../../gazetteer/hotarImport.js";
+import { followHotar, hotarNews, updateFromHotar, TAKE_BACK } from "../../gazetteer/hotarImport.js";
 
 // "Check Hotar for news": which places filled from Hotar have something new there, and which others Hotar knows. Only on the researcher's click, and it
 // changes nothing you see: a place whose entry has a new id in Hotar is tied to it, and each place opens with its Fill history, where the changes are seen and confirmed.
@@ -18,6 +18,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
   const [state, setState] = useState(null);      // { progress } | { error } | { checked, news, kept }
   const [shown, setShown] = useState(PAGE);
   const [asking, setAsking] = useState(false);   // the summary of Update all is open
+  const [back, setBack] = useState(false);       // take back at all of them what Hotar no longer says: only when chosen in the summary
   const [filling, setFilling] = useState("");    // its progress
   const [undo, setUndo] = useState(null);        // the last Update all, to take back: { places, changes }
   const run = useRef(0), halt = useRef(false);
@@ -45,17 +46,18 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (any === null) return null;
   const close = () => { run.current++; setAsking(false); setUndo(null); setState(null); };
-  const ready = (state?.news ?? []).filter((x) => !x.choices.length), total = (key) => new Set(ready.flatMap((x) => x[key])).size;
+  const sure = (state?.news ?? []).filter((x) => !x.choices.length), gone = (state?.news ?? []).filter((x) => x.choices.length === 1 && x.choices[0] === TAKE_BACK);
+  const ready = back ? [...sure, ...gone] : sure, total = (key) => new Set(ready.flatMap((x) => x[key])).size;
   const fresh = ready.filter((x) => x.fresh).length;
   const updateAll = () => {
-    halt.current = false; setAsking(false); setUndo(null); setFilling("Starting…");
+    halt.current = false; setAsking(false); setBack(false); setUndo(null); setFilling("Starting…");
     act("Updating from Hotar", async () => {
       try {
-        const r = await updateFromHotar({ library, reader: await hotar.load(), ids: ready.map((x) => x.placeId), stopped: () => halt.current, onProgress: (n, of) => setFilling(`Updating ${n + 1} of ${of}…`) });
+        const r = await updateFromHotar({ library, reader: await hotar.load(), ids: ready.map((x) => x.placeId), back, stopped: () => halt.current, onProgress: (n, of) => setFilling(`Updating ${n + 1} of ${of}…`) });
         await check(named());                       // the list shows what is left before the update counts as done
         if (r.undo.length) setUndo({ places: r.updated.length, changes: r.undo });
         const rest = ready.length - r.updated.length - r.left;
-        return `From Hotar: ${count(r.updated.length, "place")} updated, ${count(r.added, "period")} and ${count(r.names, "name")} added${r.changed ? `, ${r.changed} changed to fit` : ""}.${rest ? ` Stopped: ${count(rest, "place")} not updated.` : ""}${r.left ? ` ${count(r.left, "place")} left for you to open.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
+        return `From Hotar: ${count(r.updated.length, "place")} updated, ${count(r.added, "period")} and ${count(r.names, "name")} added${r.changed ? `, ${r.changed} changed to fit` : ""}${r.back ? `, ${r.back} taken back` : ""}.${rest ? ` Stopped: ${count(rest, "place")} not updated.` : ""}${r.left ? ` ${count(r.left, "place")} left for you to open.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
       } finally { setFilling(""); }
     });
   };
@@ -77,21 +79,31 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
     <div data-testid="hotar-news" style={{ ...small, border: `1px dashed ${C.rule}`, borderRadius: 4, padding: 8, margin: "0 0 8px" }}>
       <div style={{ display: "flex", gap: 8, alignItems: "baseline" }}>
         <strong style={{ color: C.ink }}>News from Hotar</strong>
-        <span role="status" style={{ flex: 1 }}>{state.progress ?? (state.error ? "" : state.news.length ? `${count(state.news.length, "place has", "places have")} something new, of ${state.checked} checked. Open one to see it and confirm${ready.length > 1 ? ", or update together those with nothing to choose" : ""}.` : `Nothing new to add: ${count(state.checked, "place")} checked.`)}</span>
+        <span role="status" style={{ flex: 1 }}>{state.progress ?? (state.error ? "" : state.news.length ? `${count(state.news.length, "place has", "places have")} something new, of ${state.checked} checked. Open one to see it and confirm${sure.length + gone.length > 1 ? ", or update together those with nothing to choose" : ""}.` : `Nothing new to add: ${count(state.checked, "place")} checked.`)}</span>
         <button style={mini} disabled={!!filling} onClick={close}>{state.progress ? "Stop" : "Close"}</button>
       </div>
       {state.error && <div role="alert">{state.error} Nothing was changed.</div>}
       {filling ? <div style={{ display: "flex", gap: 8, alignItems: "baseline", margin: "4px 0" }}><span role="status">{filling}</span><button style={mini} onClick={() => { halt.current = true; }}>Stop</button></div>
-        : ready.length > 1 && !asking && <button style={{ ...mini, margin: "4px 0" }} onClick={() => setAsking(true)}>Update all…</button>}
+        : sure.length + gone.length > 1 && !asking && <button style={{ ...mini, margin: "4px 0" }} onClick={() => { setBack(false); setAsking(true); }}>Update all…</button>}
       {undo && !filling && <div style={{ margin: "4px 0" }}>{count(undo.places, "place")} updated. <button style={mini} onClick={takeBack}>Undo the update</button></div>}
-      {asking && !filling && ready.length > 0 && (
+      {asking && !filling && sure.length + gone.length > 0 && (
         <div data-testid="hotar-update-all" role="group" aria-label="Update all from Hotar" style={{ border: `1px solid ${C.rule}`, borderRadius: 4, padding: 8, margin: "4px 0" }}>
-          <div style={{ color: C.ink }}>Update {count(ready.length, "place")}{fresh ? `, ${fresh === ready.length ? "all" : fresh} for the first time` : ""}: add up to {count(total("adds"), "period")} and {count(ready.reduce((n, x) => n + x.names, 0), "name")}, with their sources.</div>
+          {ready.length ? <div style={{ color: C.ink }}>Update {count(ready.length, "place")}{fresh ? `, ${fresh === ready.length ? "all" : fresh} for the first time` : ""}: add up to {count(total("adds"), "period")} and {count(ready.reduce((n, x) => n + x.names, 0), "name")}, with their sources.</div> : <div style={{ color: C.ink }}>Each place with news has something to choose. What Hotar no longer says can be taken back for all of them together:</div>}
           {total("cuts") > 0 && <div>{count(total("cuts"), "longer period")} that came from Hotar before {total("cuts") === 1 ? "makes" : "make"} room for the more exact ones. No year is lost.</div>}
           {total("dated") > 0 && <div>{count(total("dated"), "parent")} of today without years, as Wikidata gives them, {total("dated") === 1 ? "gets" : "get"} the years that Hotar has for {total("dated") === 1 ? "it" : "them"}.</div>}
           <div>Periods and names that you added yourself with their years are not changed.{state.news.length > ready.length ? ` ${count(state.news.length - ready.length, "place")} with something to choose ${state.news.length - ready.length === 1 ? "stays" : "stay"} in the list, for you to open.` : ""}</div>
+          {gone.length > 0 && (
+            <div data-testid="hotar-back-all" style={{ margin: "4px 0" }}>
+              <label style={{ color: C.ink }}><input type="checkbox" checked={back} onChange={(e) => setBack(e.target.checked)} /> Also take back what Hotar no longer says, at {count(gone.length, "place")}</label>
+              <details>
+                <summary>What would be taken back</summary>
+                {gone.map((x) => <div key={x.placeId}><Name library={library} id={x.placeId} version={version} />: {x.back.map((b) => (b.from || b.to ? `${b.name} (${when(b)})` : b.name)).join(", ")}</div>)}
+              </details>
+              <div>These came from Hotar, which has corrected them. To keep one of them, leave this off and open the place.</div>
+            </div>
+          )}
           <div>You can undo it right after, until you close these news or leave the Place list.</div>
-          <div style={{ display: "flex", gap: 8, marginTop: 6 }}><button style={btnStyle(true)} onClick={updateAll}>Update {count(ready.length, "place")}</button><button style={mini} onClick={() => setAsking(false)}>Cancel</button></div>
+          <div style={{ display: "flex", gap: 8, marginTop: 6 }}><button style={btnStyle(ready.length > 0)} disabled={!ready.length} onClick={updateAll}>Update {count(ready.length, "place")}</button><button style={mini} onClick={() => setAsking(false)}>Cancel</button></div>
         </div>
       )}
       {(state.news ?? []).slice(0, shown).map((x) => row(x, [
