@@ -64,7 +64,7 @@ describe("a place's history", () => {
     const rows = await history("siruta:135155");
     expect(rows).toContainEqual(["siruta:135146", "1899", "1902", "h:plasa-campu-prahova or h:plasa-podgoria-cricov"]);
     // a source that names raion Cricov without dates does not disagree: it is only possible, some time in these years
-    expect(rows).toContainEqual(["siruta:135146", "1952", "1968-01-31", "h:raion-mizil"]);
+    expect(rows).toContainEqual(["siruta:135146", "1952-09-01", "1968-01-31", "h:raion-mizil"]);
   });
 
   it("a gap stays a gap: no parent for the years no source speaks of", async () => {
