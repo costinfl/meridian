@@ -9,6 +9,7 @@ import { planHotarHistory, resolveHotarPlan, applyHotarHistory, importFromHotar,
 import { resolvedFromLinks, statesFromList } from "../gazetteer/contextLinks.js";
 import { statesOfPlace, statesDuring, lineOf } from "../context/historicalStates.js";
 import PlacesSection, { SourceNote } from "../components/evidence/PlacesSection.jsx";
+import HotarNews from "../components/evidence/HotarNews.jsx";
 import { createProject } from "../models/project.js";
 import { fakeHotar, CLUJ as CLUJ_DATA, SALCIILE as SALCIILE_DATA } from "./hotarFixture.js";
 
@@ -520,6 +521,42 @@ describe("Places: Fill history and look-up", () => {
     await c.library.places.updateParent(mine.id, { kept: true });
     await updateFromHotar({ library: c.library, reader: now, ids: [c.id] });
     expect((await c.library.places.parentEdgesOf(c.id)).find((e) => e.id === mine.id)).toMatchObject({ validFrom: "1950", validTo: "1951" });
+  });
+
+  it("Update all takes back what Hotar no longer says only when you tick it; the rest of the period makes room for more exact days", async () => {
+    const V = ["siruta:11", "siruta:12"], unit = (id, level, type, name) => ({ id, level, type, names: [{ name, lang: "ro" }] });
+    const units = [village(V[0], "Lunca"), village(V[1], "Valea"), unit("h:varmegye-a", "county", "comitat", "A"), unit("h:jaras-a", "district", "járás", "J"), unit("h:stat", "state", "stat", "Statul"), unit("h:regat", "state", "stat", "Regatul")];
+    const claim = (child, parent, from, to) => ({ child, parent, from, to }), day = (d) => [d, d.replace("12-30", "12-31")];
+    const before = { "a.json": file("law", units, [claim(V, "h:varmegye-a", "1876", "1921"), claim("h:varmegye-a", "h:stat", "1876", "1919"), claim("h:varmegye-a", "h:regat", "1919", "1921"), claim(V, "h:regat", "1921", "1930")]) };
+    // now: the county ended in 1918 or 1919, and a census saw the district
+    const after = { "a.json": file("law", units, [claim(V, "h:varmegye-a", "1876", "1918-12-01..1919-12-31"), claim(V, "h:jaras-a", ...day("1900-12-30")), claim("h:jaras-a", "h:varmegye-a", ...day("1900-12-30")), claim("h:varmegye-a", "h:stat", "1876", "1919"), claim(V, "h:regat", "1919", "1930")]) };
+    const old = await fakeHotar(before).load(), hotar = fakeHotar(after), now = await hotar.load(), library = createEvidenceLibrary(freshStorage());
+    for (const hotarId of V) await importFromHotar({ library, reader: old, hotarId });
+    const places = (await library.places.listPlaces()).filter((p) => V.includes(p.hotarId)).sort((x, y) => x.hotarId.localeCompare(y.hotarId)), at = (d) => Promise.all(places.map((p) => placeLabel(library, p.id, d))), start = await library.places.captureList();
+    const news = (await hotarNews({ library, reader: now })).news;
+    expect(news.map((n) => n.choices)).toEqual([["whether to take back what Hotar no longer says"], ["whether to take back what Hotar no longer says"]]);
+    // without your word nothing happens
+    expect(await updateFromHotar({ library, reader: now, ids: places.map((p) => p.id) })).toMatchObject({ updated: [], left: 2 });
+    expect(await library.places.captureList()).toEqual(start);
+    let done;
+    render(<HotarNews library={library} hotar={hotar} version={0} act={(label, fn) => { done = fn(); }} onOpen={() => {}} Name={({ id }) => <span>{places.find((p) => p.id === id)?.hotarId}</span>} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Update all…" }));
+    const box = screen.getByRole("checkbox", { name: /Also take back what Hotar no longer says, at 2 places/ });
+    expect(box.checked).toBe(false);
+    expect(screen.getByRole("button", { name: "Update 0 places" }).disabled).toBe(true);
+    expect(screen.getByTestId("hotar-back-all").textContent).toMatch(/siruta:11: .*A.*\(1920\)/);
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Update 2 places" }));
+    await waitFor(() => expect(done).toBeTruthy());
+    expect(await done).toMatch(/^From Hotar: 2 places updated.*2 taken back/);
+    expect(await at("1900-12-30")).toEqual([expect.stringContaining("Lunca, "), expect.stringContaining("Valea, ")]);
+    for (const label of await at("1900-12-30")) expect(label).toMatch(/J, .*A, Statul$/);
+    for (const label of await at("1890-06-01")) expect(label).toMatch(/A, Statul$/);
+    for (const label of await at("1920-06-01")) expect(label).toMatch(/^(Lunca|Valea), Regatul$/);
+    fireEvent.click(await screen.findByRole("button", { name: "Undo the update" }));
+    await done;
+    await waitFor(async () => expect(await library.places.captureList()).toEqual(start));
   });
 
   it("an old village says which one it later joined, with the source; nothing in the list changes, and today's villages read nothing", async () => {
