@@ -301,7 +301,7 @@ function reader(files, links) {
 }
 
 /**
- * Hotar's data, read when first needed (about 2 MB compressed) and kept for the session.
+ * Hotar's data, read when first needed (about 4 MB compressed) and kept for the session.
  * @param {{ base?: string, fetchFn?: typeof fetch }} [o]
  */
 export function createHotar({ base = HOTAR_SITE, fetchFn = (...a) => globalThis.fetch(...a) } = {}) {

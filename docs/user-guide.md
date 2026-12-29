@@ -645,7 +645,7 @@ The data is © Arhivele Naționale ale României (descopera.arhivelenationale.ro
   - Hotar gives names without years of use, so the place says **when each was seen**: *in 1931 and 1956*, *in 1898–1902*, *today*, or *no years given*. It is not a period: the name may be older, or have stayed longer. If you know the years, add the name with them. For names you already have, the next Fill history notes when they were seen.
   - **Open in Hotar** shows the place on Hotar's map, at the date of your earliest record there.
   - The *States* lane then follows what you confirmed, and uses Wikidata and Meridian's own table only for the other years.
-  - It needs the network (about 2 MB, once per visit); only Hotar's files are fetched, and nothing about your records is sent.
+  - It needs the network (about 4 MB, once per visit); only Hotar's files are fetched, and nothing about your records is sent.
 - **GeoNames** has many villages Wikidata lacks. It needs your own free account: sign up at geonames.org, enable "free web services" on your account page, and enter the user name in **Settings & tools → GeoNames account** (kept on this device only; only place names are sent).
 
 ### Name variants
