@@ -532,7 +532,7 @@ describe("Places: Fill history and look-up", () => {
     const after = { "a.json": file("law", units, [claim(V, "h:varmegye-a", "1876", "1918-12-01..1919-12-31"), claim(V, "h:jaras-a", ...day("1900-12-30")), claim("h:jaras-a", "h:varmegye-a", ...day("1900-12-30")), claim("h:varmegye-a", "h:stat", "1876", "1919"), claim(V, "h:regat", "1919", "1930")]) };
     const old = await fakeHotar(before).load(), hotar = fakeHotar(after), now = await hotar.load(), library = createEvidenceLibrary(freshStorage());
     for (const hotarId of V) await importFromHotar({ library, reader: old, hotarId });
-    const places = (await library.places.listPlaces()).filter((p) => V.includes(p.hotarId)), at = (d) => Promise.all(places.map((p) => placeLabel(library, p.id, d))), start = await library.places.captureList();
+    const places = (await library.places.listPlaces()).filter((p) => V.includes(p.hotarId)).sort((x, y) => x.hotarId.localeCompare(y.hotarId)), at = (d) => Promise.all(places.map((p) => placeLabel(library, p.id, d))), start = await library.places.captureList();
     const news = (await hotarNews({ library, reader: now })).news;
     expect(news.map((n) => n.choices)).toEqual([["whether to take back what Hotar no longer says"], ["whether to take back what Hotar no longer says"]]);
     // without your word nothing happens
