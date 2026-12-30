@@ -73,6 +73,10 @@ Hotar's ids should not change, but a provisional entry (`h:sat-…`, a village k
 - `joined` in `links.json` (`[village, the village it later joined, source]`) is for a village that Hotar still has as an entry of its own. Meridian shows it on the place and in the search, never follows it and stores nothing. The year is read only from a source named *Law n/year* or *Decree n/year*. Only entries `h:…` and `rohgis:…` are looked up, so that opening a village of today does not read Hotar's files; the villages that joined it are listed only on a button.
 - An old id that is not listed is named as gone, and the researcher chooses its new entry.
 
+## How much of Hotar Meridian needs (user, 2026-12-30)
+
+Meridian is for genealogical research and its presentation. What it takes from Hotar is what a place belonged to in the year of a fact, and a summary of the place's history; the full detail stays in Hotar, one link away. So Meridian does not check Hotar's catalogue village by village: for a new edition it is enough that the files are read, that no id is lost, and that places filled before keep what they had. Differences between Hotar's sources are Hotar's subject.
+
 ## Where Hotar writes to Meridian (2026-12-27)
 
 Hotar's session writes in Meridian's GitHub Issues, one subject per issue. It does not change Meridian's code. The label says how the issue is treated:

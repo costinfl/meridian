@@ -27,6 +27,16 @@ async function clujFromWikidata() {
 }
 const all = async (library) => { const out = []; for (const p of await library.places.listPlaces()) out.push(...await library.places.parentEdgesOf(p.id)); return out; };
 
+/**
+ * A button of the page, once it is there. Asking for it by its role looks at every element each time, about 70 ms here and
+ * more on a busy machine, and holds up the work that is waited for: 1.5 to 4 s for what the app does in 0.05 s (measured
+ * 2026-12-30, when it failed the deploy). So the wait looks at the text only, and the role is asked for once.
+ */
+const findButton = async (name) => {
+  await waitFor(() => expect([...document.querySelectorAll("button")].some((b) => { const says = b.getAttribute("aria-label") ?? b.textContent.trim(); return typeof name === "string" ? says === name : name.test(says); })).toBe(true));
+  return screen.getByRole("button", { name });
+};
+
 describe("filling a place's history from Hotar", () => {
   it("planning writes nothing; the undated parent of today is proposed to begin after the known history", async () => {
     const { library, cluj, county, edge } = await clujFromWikidata(), reader = await fakeHotar().load();
@@ -130,7 +140,7 @@ describe("Places: Fill history and look-up", () => {
     expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual(["Good · CC BY"]); expect(screen.getByText("Bad")).toBeTruthy(); expect(screen.getByText("None")).toBeTruthy();
   });
   const show = (library, hotar) => render(<PlacesSection library={library} project={createProject("T")} onProjectChange={() => {}} wikidata={{ searchPlace: async () => [] }} geonames={null} hotar={hotar} />);
-  const open = async () => { fireEvent.click(screen.getByRole("tab", { name: "Place list" })); fireEvent.click(await screen.findByRole("button", { name: /^Cluj-Napoca/ })); return screen.findByTestId("place-detail"); };
+  const open = async () => { fireEvent.click(screen.getByRole("tab", { name: "Place list" })); fireEvent.click(await findButton(/^Cluj-Napoca/)); return screen.findByTestId("place-detail"); };
 
   it("shows what is added and changed, and writes only after the button", async () => {
     const { library } = await clujFromWikidata();
@@ -199,7 +209,7 @@ describe("Places: Fill history and look-up", () => {
     expect(tryYears("1956-02-21", "1956-02-21")).toMatchObject({ parts: [], by: ["raionul Patru"] });
     show(library, hotar);
     fireEvent.click(within(await open()).getByRole("button", { name: "Fill history from Hotar…" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Add raionul Doi/ }));
+    fireEvent.click(await findButton(/^Add raionul Doi/));
     const add = () => screen.getByRole("button", { name: /^Add \d+ parents/ });
     expect(screen.getByLabelText("raionul Doi: first year").value).toBe("1952");      // the source is sure of the beginning only
     expect(add().disabled).toBe(true);
@@ -231,7 +241,7 @@ describe("Places: Fill history and look-up", () => {
     expect(resolveHotarPlan(plan, {}, { [x.edge.id]: "keep" })).toMatchObject({ add: [], split: [], blocked: [{ by: "Regatul României" }] });
     show(library, hotar);
     fireEvent.click(within(await open()).getByRole("button", { name: "Fill history from Hotar…" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Add 2 parents, change 1/ }));
+    fireEvent.click(await findButton(/^Add 2 parents, change 1/));
     await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/^From Hotar: 2 parents added, 1 changed, 0 removed/));
     const names = new Map(await Promise.all((await library.places.listPlaces()).map(async (p) => [p.id, p.hotarId])));
     const edges = (await library.places.parentEdgesOf(cluj.id)).filter((e) => e.validFrom >= "1919" && e.validFrom < "1950").sort((a, b) => a.fromDay - b.fromDay);
@@ -266,7 +276,7 @@ describe("Places: Fill history and look-up", () => {
     const edges = async () => (await Promise.all((await library.places.listPlaces()).map((p) => library.places.parentEdgesOf(p.id)))).flat().length, had = await edges();
     show(library, fakeHotar({ "cluj.json": CLUJ_DATA, "salciile.json": SALCIILE_DATA, "tablou/1931.json": more }));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
     // Sălciile has nothing new, and years on which the sources disagree: it is named apart
     const open = await screen.findByTestId("hotar-open"), [row, ...others] = screen.getAllByTestId("hotar-news-row").filter((x) => !open.contains(x));
     expect([others.length, within(open).getAllByTestId("hotar-news-row").length]).toEqual([0, 1]);
@@ -274,7 +284,7 @@ describe("Places: Fill history and look-up", () => {
     expect(screen.getByTestId("hotar-news").textContent).toMatch(/1 place has something new, of 2 checked/);
     expect(await edges()).toBe(had);
     fireEvent.click(within(row).getByRole("button", { name: "Open" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Add 2 parents, change 1/ }));
+    fireEvent.click(await findButton(/^Add 2 parents, change 1/));
     await waitFor(() => expect(screen.getByTestId("hotar-news").textContent).toMatch(/Nothing new to add: 2 places checked/));
     // what your list keeps instead is told apart
     const mine = (await library.places.parentEdgesOf(cluj.id)).filter((e) => e.validFrom >= "1919" && e.validFrom < "1950").sort((a, b) => a.fromDay - b.fromDay);
@@ -317,8 +327,8 @@ describe("Places: Fill history and look-up", () => {
     for (const id of [ids[0], ids[1], ids[3]]) await applyHotarHistory({ library: one.library, reader, plan: await planHotarHistory({ library: one.library, reader, placeId: one.at[id], hotarId: id }) });
     show(many.library, fakeHotar(after));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Update all…" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
+    fireEvent.click(await findButton("Update all…"));
     const box = screen.getByTestId("hotar-update-all");
     expect(box.textContent).toMatch(/Update 3 places: add up to 4 periods and 1 name, with their sources\.3 longer periods that came from Hotar before make room.*At 1 place the sources disagree on some years: these stay empty, for you to choose later.*1 place with something to choose stays in the list/);
     expect(await said(many)).toEqual(start);                                                    // nothing yet
@@ -341,7 +351,7 @@ describe("Places: Fill history and look-up", () => {
     await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("Undone: 3 places are as before the update."));
     expect(await said(many)).toEqual(start);
     expect(screen.queryByRole("button", { name: "Undo the update" })).toBeNull();
-    expect(await screen.findByRole("button", { name: "Update all…" })).toBeTruthy();
+    expect(await findButton("Update all…")).toBeTruthy();
     // but not over a later change: then nothing at all is taken back
     const P = many.library.places, full = () => P.captureList(), first = await full(), done = await updateFromHotar({ library: many.library, reader, ids: ids.slice(0, 2).map((id) => many.at[id]) });
     const unit = (await P.listPlaces()).find((p) => p.hotarId === "h:comuna-x"), later = await P.addName({ placeId: unit.id, name: "Al meu", language: "ro" }), mid = await full();
@@ -404,8 +414,8 @@ describe("Places: Fill history and look-up", () => {
     const vale = await add("settlement", "Vale", null), none = await add("settlement", "Nicăieri", null), start = await P.captureList();
     show(library, fakeHotar(LAWS()));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Update all…" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
+    fireEvent.click(await findButton("Update all…"));
     const box = screen.getByTestId("hotar-update-all").textContent, news = screen.getByTestId("hotar-news");
     expect(box).toMatch(/^Update 2 places, all for the first time: add up to \d+ periods/);
     expect(box).toMatch(/3 parents of today without years, as Wikidata gives them, get the years that Hotar has for them/);
@@ -453,7 +463,7 @@ describe("Places: Fill history and look-up", () => {
     // confirmed in the list: the day goes back to the state, your own stays
     show(a.library, site(right));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
     const row = await screen.findByTestId("hotar-news-row");
     expect(row.textContent).toMatch(/Hotar no longer says comuna X.*1931-07-15.*the name Gresit/);
     fireEvent.click(within(row).getByRole("button", { name: "Open" }));
@@ -552,8 +562,8 @@ describe("Places: Fill history and look-up", () => {
     expect(await library.places.captureList()).toEqual(start);
     let done;
     render(<HotarNews library={library} hotar={hotar} version={0} act={(label, fn) => { done = fn(); }} onOpen={() => {}} Name={({ id }) => <span>{places.find((p) => p.id === id)?.hotarId}</span>} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Update all…" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
+    fireEvent.click(await findButton("Update all…"));
     const box = screen.getByRole("checkbox", { name: /Also take back what Hotar no longer says, at 2 places/ });
     expect(box.checked).toBe(false);
     expect(screen.getByRole("button", { name: "Update 0 places" }).disabled).toBe(true);
@@ -566,7 +576,7 @@ describe("Places: Fill history and look-up", () => {
     for (const label of await at("1900-12-30")) expect(label).toMatch(/J, .*A, Statul$/);
     for (const label of await at("1890-06-01")) expect(label).toMatch(/A, Statul$/);
     for (const label of await at("1920-06-01")) expect(label).toMatch(/^(Lunca|Valea), Regatul$/);
-    fireEvent.click(await screen.findByRole("button", { name: "Undo the update" }));
+    fireEvent.click(await findButton("Undo the update"));
     await done;
     await waitFor(async () => expect(await library.places.captureList()).toEqual(start));
   });
@@ -583,7 +593,7 @@ describe("Places: Fill history and look-up", () => {
     const start = await library.places.captureList(), lazy = hotar(), loads = vi.fn(() => lazy.load());
     show(library, { load: loads });
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Hangu/ }));
+    fireEvent.click(await findButton(/^Hangu/));
     await screen.findByTestId("place-detail");
     expect(loads).not.toHaveBeenCalled();
     // the other way round, on a button: the villages that joined it, and the one of them in your list
@@ -595,8 +605,8 @@ describe("Places: Fill history and look-up", () => {
     expect(screen.queryByRole("button", { name: "Villages that joined it" })).toBeNull();
     expect([reader.joinedBy("h:sat-a"), reader.joinedBy("h:none")]).toEqual([[], []]);
     fireEvent.click(screen.getByRole("button", { name: /^Hangu/ }));
-    fireEvent.click(await screen.findByRole("button", { name: "Villages that joined it" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Hide" }));
+    fireEvent.click(await findButton("Villages that joined it"));
+    fireEvent.click(await findButton("Hide"));
     expect(screen.queryByTestId("hotar-joined-by")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Boboteni/ }));
     const note = await screen.findByTestId("hotar-joined");
@@ -612,7 +622,7 @@ describe("Places: Fill history and look-up", () => {
     // offline, the place opens without the note
     show(library, { load: () => Promise.reject(new Error("offline")) });
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Boboteni/ }));
+    fireEvent.click(await findButton(/^Boboteni/));
     await screen.findByTestId("place-detail");
     expect([screen.queryByTestId("hotar-joined"), screen.queryByRole("alert")]).toEqual([null, null]);
     fireEvent.click(screen.getByRole("button", { name: "Villages that joined it" }));
@@ -633,7 +643,7 @@ describe("Places: Fill history and look-up", () => {
     expect((await hotarNews({ library, reader })).news).toMatchObject([{ parents: 0, names: 0, rename: "Stejaru" }]);
     show(library, fakeHotar(files));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
     const row = await screen.findByTestId("hotar-news-row");
     expect(row.textContent).toMatch(/today's name is Stejaru/);
     fireEvent.click(within(row).getByRole("button", { name: "Open" }));
@@ -664,7 +674,7 @@ describe("Places: Fill history and look-up", () => {
     await library.places.addName({ placeId: place.id, name: "La Porci", language: "ro", alt: true });
     show(library, fakeHotar(files));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: /^Stejaru/ }));
+    fireEvent.click(await findButton(/^Stejaru/));
     const text = async (name) => (await screen.findAllByTestId("place-name")).map((r) => r.textContent).find((t) => t.startsWith(`${name}ro`));
     expect([await text("Stejaru"), await text("Porcăreț"), await text("Porcărețul"), await text("Stejăriș"), await text("La Porci")].map((t) => t.match(/ro(today|always|no years given|in [\d–]+(?: and \d+)?)/)[1]))
       .toEqual(["today", "in 1931 and 1956", "in 1898–1902", "no years given", "always"]);
@@ -693,7 +703,7 @@ describe("Places: Fill history and look-up", () => {
     expect([plan.hotarId, resolveHotarPlan(plan).add]).toEqual(["siruta:1", []]);
     show(library, hotar());
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
     await screen.findByText(/2 places followed to their new entry in Hotar/);          // the village and its commune
     expect(screen.getByTestId("hotar-news").textContent).toMatch(/2 places whose entry Hotar no longer has/);
     expect([await tie("h:sat-a"), await tie("h:sat-b"), await tie("h:sat-c")]).toEqual(["siruta:1", "h:sat-b", "h:sat-c"]);
@@ -716,10 +726,10 @@ describe("Places: Fill history and look-up", () => {
     expect(await followHotar({ library, reader })).toEqual({ followed: 0, doubled: [] });
     show(library, now());
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
     await waitFor(() => expect(screen.getByTestId("hotar-news").textContent).toMatch(/Bobești.*later merged into Iana/));
     fireEvent.click(within(screen.getByTestId("hotar-news")).getByText("Open"));
-    fireEvent.click(await screen.findByRole("button", { name: "Fill history from Hotar…" }).catch(() => screen.getByText(/part of another one/)));
+    fireEvent.click(await findButton("Fill history from Hotar…").catch(() => screen.getByText(/part of another one/)));
     expect(await screen.findByText(/part of another one, into which it was later merged/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "This one" })).toBeTruthy();
     expect((await library.places.getPlace(place.id)).hotarId).toBe("h:sat-a");
@@ -731,13 +741,13 @@ describe("Places: Fill history and look-up", () => {
     const library = createEvidenceLibrary(freshStorage()), place = await importFromHotar({ library, reader: before, hotarId: "h:sat-porcaret" });
     show(library, fakeHotar({ "wikidata/today.json": file("wikidata", [village("siruta:1", "Stejaru")], []), "tablou/1931.json": file("tablou1931", [village("siruta:1", "Porcăreț"), comuna], claim("siruta:1")) }));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
+    fireEvent.click(await findButton("Check Hotar for news"));
     await screen.findByText(/1 place whose entry Hotar no longer has/);
     await waitFor(() => expect(screen.getByTestId("hotar-news-row").textContent).toMatch(/Porcăreț/));
     fireEvent.click(within(screen.getByTestId("hotar-news-row")).getByRole("button", { name: "Open" }));
-    fireEvent.click(await screen.findByRole("button", { name: "This one" }));
+    fireEvent.click(await findButton("This one"));
     expect(screen.getByTestId("hotar-history").textContent).not.toMatch(/Hotar no longer has/);
-    fireEvent.click(await screen.findByRole("button", { name: /^Add 0 parents, add 1 name, correct the main name/ }));
+    fireEvent.click(await findButton(/^Add 0 parents, add 1 name, correct the main name/));
     await waitFor(() => expect(screen.getByTestId("places-status").textContent).toMatch(/Main name: Stejaru/));
     expect((await library.places.getPlace(place.id)).hotarId).toBe("siruta:1");
     expect((await library.places.nameAt(place.id, "2020", { language: "ro" })).name).toBe("Stejaru");
@@ -756,7 +766,7 @@ describe("Places: Fill history and look-up", () => {
     const library = createEvidenceLibrary(freshStorage());
     show(library, fakeHotar());
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Look up and import…" }));
+    fireEvent.click(await findButton("Look up and import…"));
     fireEvent.change(screen.getByLabelText("Look up place"), { target: { value: "Sălciile" } });
     fireEvent.click(screen.getByRole("button", { name: "Search" }));
     const box = screen.getByTestId("place-lookup");
