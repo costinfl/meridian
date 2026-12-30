@@ -1,0 +1,82 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://costinfl.github.io/meridian/schemas/findings-v1.json",
+  "title": "Meridian findings v1",
+  "description": "What a research agent returns for one research task: records it found, background, and the searches it made. Every finding cites a page it opened. Nothing in it is a conclusion: a person checks each finding.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "taskId", "findings", "searches"],
+  "properties": {
+    "format": { "const": "meridian-findings-1" },
+    "taskId": { "type": "string", "minLength": 1, "maxLength": 100 },
+    "findings": { "type": "array", "maxItems": 200, "items": { "$ref": "#/definitions/finding" } },
+    "background": { "type": "array", "maxItems": 100, "items": { "$ref": "#/definitions/backgroundItem" } },
+    "searches": { "type": "array", "maxItems": 500, "items": { "$ref": "#/definitions/search" } },
+    "notes": { "type": "string", "maxLength": 8000 }
+  },
+  "definitions": {
+    "goals": { "type": "array", "maxItems": 50, "items": { "type": "string", "pattern": "^G[0-9]{1,3}$" }, "description": "The goals of the task this helps with, for example [\"G1\"]." },
+    "url": { "type": "string", "pattern": "^https?://[^\\s]+$", "maxLength": 2000, "description": "The address of the page itself, not of a search." },
+    "year": { "type": "integer", "minimum": 1, "maximum": 9999 },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "url"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 500, "description": "The register, book, newspaper or site, as it names itself." },
+        "url": { "$ref": "#/definitions/url" },
+        "kind": { "enum": ["parish-register", "civil-register", "census", "newspaper-title", "newspaper-issue", "book", "archival-document", "image", "web", "other"] },
+        "archive": { "type": "string", "maxLength": 300, "description": "Who holds or publishes it." },
+        "reference": { "type": "string", "maxLength": 300, "description": "Fond, inventory, file, volume or call number." },
+        "page": { "type": "string", "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 100 }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "quote", "why", "record"],
+      "properties": {
+        "goals": { "$ref": "#/definitions/goals" },
+        "source": { "$ref": "#/definitions/source" },
+        "quote": { "type": "string", "minLength": 1, "maxLength": 6000, "description": "The exact words on the page, in their own language." },
+        "translation": { "type": "string", "maxLength": 6000 },
+        "subject": { "type": "string", "maxLength": 32, "description": "The key in record.personas of the person the task is about." },
+        "why": { "type": "string", "minLength": 1, "maxLength": 3000, "description": "Why it is the same person or family." },
+        "against": { "type": "string", "maxLength": 3000, "description": "What speaks against it, or is uncertain." },
+        "record": { "$ref": "#/definitions/record" }
+      }
+    },
+    "backgroundItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "source", "yearFrom"],
+      "properties": {
+        "goals": { "$ref": "#/definitions/goals" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "text": { "type": "string", "maxLength": 3000 },
+        "yearFrom": { "$ref": "#/definitions/year" },
+        "yearTo": { "$ref": "#/definitions/year" },
+        "place": { "type": "string", "maxLength": 300 },
+        "scope": { "enum": ["local", "national", "global"], "description": "How far it reached; local when left out." },
+        "source": { "$ref": "#/definitions/source" },
+        "quote": { "type": "string", "maxLength": 3000 }
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["where", "lookedFor", "result"],
+      "properties": {
+        "goals": { "$ref": "#/definitions/goals" },
+        "where": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "url": { "$ref": "#/definitions/url" },
+        "lookedFor": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "yearFrom": { "$ref": "#/definitions/year" },
+        "yearTo": { "$ref": "#/definitions/year" },
+        "result": { "enum": ["found", "nothing", "unclear"] },
+        "note": { "type": "string", "maxLength": 2000 }
+      }
+    }
+  }
+}

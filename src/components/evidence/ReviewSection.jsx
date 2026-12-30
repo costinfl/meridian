@@ -4,6 +4,7 @@ import { recordsToReview, orderForReview, proposerLabel } from "../../evidence/i
 import { ConfirmAll } from "./AssertionReview.jsx";
 import { HitCrop } from "./SearchSection.jsx";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
+import { isFindingCopy } from "../../conclusions/findingRecords.js";
 import LatinHint from "./LatinHint.jsx";
 import WithdrawAsk from "./WithdrawRecord.jsx";
 import ConflictsList from "./ConflictsList.jsx";
@@ -31,7 +32,7 @@ export async function nextToReview(library, exceptId = null) {
   return orderForReview(await recordsToReview(library), { skipped: reviewSkips.get() }).find((r) => r.id !== exceptId) ?? null;
 }
 
-const pageName = (r) => (isIndexCopy(r.copy) ? `Archives index · ${r.page.label || "entry"}` : `${r.copy.fileName ?? "document"} · page ${r.page.label || r.page.pageIndex + 1}`);
+const pageName = (r) => (isIndexCopy(r.copy) ? `Archives index · ${r.page.label || "entry"}` : isFindingCopy(r.copy) ? "Found by a research agent" : `${r.copy.fileName ?? "document"} · page ${r.page.label || r.page.pageIndex + 1}`);
 
 /**
  * @param {{ library, onOpen: ({ copyId, pageId, regionId }) => void, onCount?: (n) => void }} props
@@ -106,7 +107,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
   const shown = useMemo(() => (list ? orderForReview(list, { ...filter, skipped }) : []), [list, filter, skipped]);
   const options = useMemo(() => {
     const docs = new Map(), kinds = new Set(), proposers = new Set();
-    for (const r of list ?? []) { docs.set(r.copy.id, isIndexCopy(r.copy) ? `Archives index · ${r.person || r.kind}` : r.copy.fileName ?? r.copy.id); kinds.add(r.kind); r.proposers.forEach((p) => proposers.add(p)); }
+    for (const r of list ?? []) { docs.set(r.copy.id, isIndexCopy(r.copy) ? `Archives index · ${r.person || r.kind}` : isFindingCopy(r.copy) ? `Research agent · ${r.person || r.kind}` : r.copy.fileName ?? r.copy.id); kinds.add(r.kind); r.proposers.forEach((p) => proposers.add(p)); }
     return { docs: [...docs].sort((a, b) => String(a[1]).localeCompare(String(b[1]))), kinds: [...kinds].sort(), proposers: [...proposers].sort() };
   }, [list]);
   const set = (k) => (e) => setFilter((f) => ({ ...f, [k]: e.target.value }));
@@ -146,6 +147,7 @@ export default function ReviewSection({ library, onOpen, onCount = null, project
         {shown.slice(0, count).map((r) => (
           <div key={r.id} data-testid="review-card" style={card}>
             {isIndexCopy(r.copy) ? <div data-testid="index-entry-crop" style={{ width: 150, flexShrink: 0, padding: 6, border: `1px solid ${C.rule}`, borderRadius: 2, font: "400 11px Archivo, sans-serif", color: C.inkSoft }}>Archives index entry (no image here)</div>
+              : isFindingCopy(r.copy) ? <div data-testid="finding-crop" style={{ width: 150, flexShrink: 0, padding: 6, border: `1px solid ${C.rule}`, borderRadius: 2, font: "400 11px Archivo, sans-serif", color: C.inkSoft }}>Written by a research agent, not checked.{/^https?:\/\//i.test(r.copy.accessUrl ?? "") && <> <a href={r.copy.accessUrl} target="_blank" rel="noreferrer noopener" style={{ color: C.rel[2] }}>Look at the source</a></>}</div>
               : <HitCrop library={library} hit={{ pageId: r.page.id, box: r.box }} />}
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ font: "600 13px Archivo, sans-serif", color: C.ink }} title={r.dateAsWritten || undefined}>{[r.kind, r.date, r.place].filter(Boolean).join(" · ")}</div>

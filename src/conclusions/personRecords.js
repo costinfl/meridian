@@ -156,7 +156,7 @@ export function personRecordsFor(snapshot, project, personIds, { waiting = true 
   const entry = (recordId, ps, year, used) => {
     const rec = records.get(recordId);
     const { region, history } = latest(rec.regionIds?.[0]), page = region ? pages.get(region.pageId) : null;   // a corrected box: its newest version
-    return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || String(year),
+    return { recordId, kind: rec.kind, when: rec.event?.asWritten || rec.event?.earliest || (year == null ? "no date" : String(year)),
       role: [...new Set(ps.map((p) => p.role).filter(Boolean))].join(", "), names: [...new Set(ps.map((p) => p.nameAsWritten).filter(Boolean))],
       others: othersOf(recordId, ps),
       used, open: page ? { copyId: page.copyId, pageId: page.id, regionId: region.id } : null, boxCorrected: history.length > 0,

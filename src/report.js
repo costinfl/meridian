@@ -47,15 +47,16 @@ const agrees = (fact, r) => fact?.year && r.years && fact.year >= r.years[0] - 1
 /**
  * @param project  the project; `evidence`: gedcomEvidence(…) or null
  * @param options  { rootId, scope, generations, living: "living"|"omit"|"full", unverified, research, title, by, day,
- *   conflicts: openConflicts(…), disputed: say them under their facts and parents (PR #68 review, a) }
+ *   conflicts: openConflicts(…), disputed: say them under their facts and parents (PR #68 review, a);
+ *   named: living people named all the same (a research task asks for each, 2026-12-30) }
  * @returns {{ title, by, day, people, notes, images, left, withheld, conflicts, unmarked, rootWithheld }}
  *   people: [{ no, id, name, relation, life, portrait, parents, unions, facts, records, questions, searches, chart }]
  *   notes: [{ n, title, details, text }], in reading order; images: [{ image, notes: [n] }]; withheld: how many living;
  *   conflicts: how many facts and parents are not settled; a fact's and a parent's `disputes`: [{ kind, says, source, refs }];
  *   unmarked: { unverified, disputed }: years of such facts stand beside names, where there is no room to say so
  */
-export function buildReport(project, evidence, { rootId, scope = "person", generations = 4, living = "living", unverified = true, research = false, title = "", by = "", day = "", conflicts = [], disputed = true }) {
-  const alive = livingPeople(project.people).map((p) => p.id), hidden = new Set(living === "full" ? [] : alive);
+export function buildReport(project, evidence, { rootId, scope = "person", generations = 4, living = "living", unverified = true, research = false, title = "", by = "", day = "", conflicts = [], disputed = true, named = [] }) {
+  const alive = livingPeople(project.people).map((p) => p.id).filter((id) => !named.includes(id)), hidden = new Set(living === "full" ? [] : alive);
   const kept = withholdLiving({ people: project.people, families: project.families ?? [], evidence }, alive, living);
   const view = { ...project, people: kept.people, families: kept.families }, proof = kept.evidence;
   const empty = { title, by, day, people: [], notes: [], images: [], left: 0, withheld: 0, conflicts: 0, unmarked: {}, rootWithheld: hidden.has(rootId) };

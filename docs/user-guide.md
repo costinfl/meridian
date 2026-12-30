@@ -146,6 +146,28 @@ The **Research** part of a person's page keeps what you want to find out and whe
 
 Nothing is logged by itself. The log is in the project, its backups and its bundles.
 
+### A research task for an AI agent
+
+An AI agent that can search the web can look for a person while you do something else. Meridian writes the task and reads the answer; you start the agent yourself, wherever you use one. Meridian sends nothing.
+
+**1. The task.** In the **Research** part of a person's page, press **Research task for an agent…**.
+
+- Tick **what to look for**: what is missing or not settled, your open questions and places still to look, their life and times, and anything **in your own words** (one question on each line).
+- **Living people** are named only if you tick them. The others appear as *a living person, not named here*. For a task about somebody living, tick them first.
+- **Read the text before you give it away.** Notes you typed are in it as they are. Meridian points out full names of living people that are still in them, but cannot see a first name alone or a hint.
+- **Copy the task**, or **Save as a file**, and give it to the agent. Pictures are not in it.
+
+**2. The answer.** The agent gives back a file or a text. Press **Read the agent's answer…**, choose the file or paste the text, and untick what you do not want.
+
+- **Records found** become records with proposed values in **To review**. The link to the person waits in **Matches**, with the agent's reasons for and against. The person's facts change only when you use a record there, as with any other record.
+- **Background** becomes context events of yours, with their source.
+- **Searches made** go into the research log, marked *by a research agent*. No question is answered by itself.
+- **Undo the background and searches** takes those out again; a record you do not want can be withdrawn in To review. **Evidence → Documents → Found by research agents** lists them all, also those withdrawn, which can be restored there.
+
+If something does not fit the format, Meridian says what, keeps the rest, and offers **Copy a message for the agent**. Reading the same answer twice adds nothing.
+
+**The agent's words are not proof.** What it quotes is shown as *not checked*, with a link to the page. Open the page and compare before you confirm; agents can misread or invent.
+
 ## The family tree in 3D
 
 **Tree** in the toolbar opens the family of the focus person as a large tree that you can turn all the way round.

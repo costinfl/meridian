@@ -23,6 +23,7 @@ old one rather than editing history.
 | [0007](0007-public-services-called-from-the-browser.md)         | Public services (Wikidata, Transkribus) called from the browser | Accepted |
 | [0008](0008-archives-indexes-via-idx-finder.md)                 | Archives indexes read from Stare Civilă IDX Finder          | Proposed |
 | [0009](0009-place-history-via-hotar.md)                         | Place history read from Hotar                               | Accepted |
+| [0010](0010-research-by-an-outside-agent.md)                   | Research by an outside agent                                | Accepted |
 
 ## Adding a record
 

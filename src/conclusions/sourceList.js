@@ -8,6 +8,7 @@ import { citedBy, referenceOf } from "../models/sources.js";
 import { currentLinks } from "./personaLinks.js";
 import { evidenceSeedsOf } from "./evidenceSeeds.js";
 import { isIndexCopy } from "./indexRecords.js";
+import { isFindingCopy } from "./findingRecords.js";
 import { differing, wordsOfSource, wordsOfWork } from "./sourceWords.js";
 
 const map = (l) => new Map((l ?? []).map((x) => [x.id, x]));
@@ -41,11 +42,11 @@ export function sourceRows(project, snapshot = null, repositories = new Map()) {
   for (const c of snapshot?.copies ?? []) if (c.sourceId && !c.supersededByCopyId) copiesOf.set(c.sourceId, [...(copiesOf.get(c.sourceId) ?? []), c]);
   const add = (source, work) => {
     const words = source ? wordsOfSource(source) : wordsOfWork(work, repositories.get(work.repositoryId));
-    const copies = work ? copiesOf.get(work.id) ?? [] : [], docs = copies.filter((c) => !isIndexCopy(c));
+    const copies = work ? copiesOf.get(work.id) ?? [] : [], entries = copies.filter(isIndexCopy).length, docs = copies.filter((c) => !isIndexCopy(c) && !isFindingCopy(c));
     const files = docs.map((c) => ({ name: [c.fileName, c.label].filter(Boolean).join(" · "), blobKey: c.storage?.mode === "blob" ? c.storage.blobKey : null, copyId: c.id, mimeType: c.mimeType, missing: false }));
     if (source?.fileName && !files.some((f) => f.blobKey && f.blobKey === source.blobKey)) files.unshift({ name: source.fileName, blobKey: source.blobKey, copyId: null, mimeType: source.mimeType, missing: !!source.fileMissing || !source.blobKey });
     rows.push({ key: source?.id ?? work.id, source, work, words, mine: !!source || used.has(work.id), cited: source ? citedBy(project, source.id) : 0, records: work ? used.get(work.id)?.size ?? 0 : 0, files,
-      indexEntries: copies.length - docs.length, differ: source && work ? differing(words, wordsOfWork(work, repositories.get(work.repositoryId))) : [] });
+      indexEntries: entries, findings: copies.length - docs.length - entries, differ: source && work ? differing(words, wordsOfWork(work, repositories.get(work.repositoryId))) : [] });
   };
   for (const s of project?.sources ?? []) { const w = s.librarySourceId ? followJoined(works, s.librarySourceId) : null; if (w) taken.add(w.id); add(s, w); }
   for (const w of works.values()) if (!w.joinedIntoId && !taken.has(w.id)) add(null, w);

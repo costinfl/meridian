@@ -1,3 +1,4 @@
+import { isFindingCopy } from "../../conclusions/findingRecords.js";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { SOURCE_KINDS } from "../../evidence/repositories/sourceStore.js";
@@ -41,18 +42,20 @@ export function DoubtfulBadge({ library, pageId }) {
 
 /** A crop of the hit's region from the cached page image (nothing if the page was never drawn). */
 export function HitCrop({ library, hit }) {
-  const [img, setImg] = useState(null);
+  const [img, setImg] = useState(null), [found, setFound] = useState(false);   // found: words of a research agent, no picture
   useEffect(() => {
     let url = null, live = true;
     (async () => {
-      const rotation = (await library.pages.getPage(hit.pageId).catch(() => null))?.rotation ?? 0;   // the crop is turned like the page
+      const page = await library.pages.getPage(hit.pageId).catch(() => null), rotation = page?.rotation ?? 0;   // the crop is turned like the page
       for (const v of ["max2000", "max1600"]) {
         const c = await library.pageCache.get(hit.pageId, v);
         if (c && live) { url = URL.createObjectURL(new Blob([c.bytes], { type: c.mimeType })); setImg({ url, width: c.width, height: c.height, rotation }); return; }
       }
+      if (page && isFindingCopy(await library.copies.get(page.copyId)) && live) setFound(true);
     })().catch(() => {});
     return () => { live = false; if (url) URL.revokeObjectURL(url); };
   }, [library, hit.pageId]);
+  if (found) return <div data-testid="finding-crop" style={{ width: 150, boxSizing: "border-box", flexShrink: 0, padding: 6, border: `1px solid ${C.rule}`, borderRadius: 2, font: "400 11px Archivo, sans-serif", color: C.inkSoft }}>Words of a research agent, not checked.</div>;
   if (!img || !hit.box) return <div style={{ width: 150, height: 60, flexShrink: 0, background: C.paper, border: `1px solid ${C.rule}`, borderRadius: 2 }} />;
   return <PageCrop data-testid="hit-crop" aria-label="Where it was found" url={img.url} box={hit.box} pageWidth={img.width} pageHeight={img.height} width={150} rotation={img.rotation} />;
 }

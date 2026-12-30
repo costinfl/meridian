@@ -62,11 +62,12 @@ const Part = ({ title, children }) => <div style={{ marginBottom: 22 }}><h3 styl
  *   focusId: the focus person of the timeline, to say how they are related; onFocus?(id), onShowTree?(id), onDelete?(id)
  *   records, research, focus: as RecordsPart; onEditFact?({kind, item}), onAddFactOf?(): the timeline's form
  *   focus: "records", or { compare: a fact's ref } to open its comparison
+ *   agent?: { loadEvidence, loadConflicts, onDownload, onReview }, for research tasks
  *   storage?: for portraits; library?: the evidence library (associates, the names in the records)
  */
 export default function PersonPage({ project, personId, onChange, onOpenPerson, onClose, backTo = "the timeline", focusId = null, onFocus = null, onShowTree = null, onReport = null,
   onDelete = null, records = undefined, research = false, focus = null, storage = null, library = null, onEditFact = null, onNewFact = null,
-  onOpenPage = null, onUseFact, onDetach, onUndoDetach, onAddFact, onAddRelative, onLinkSame, onEditCouple = null, onAddAdoption = null }) {
+  onOpenPage = null, onUseFact, onDetach, onUndoDetach, onAddFact, onAddRelative, onLinkSame, onEditCouple = null, onAddAdoption = null, agent = null }) {
   const person = (project?.people ?? []).find((p) => p.id === personId) ?? null;
   const [error, setError] = useState("");
   const [picking, setPicking] = useState(false);
@@ -165,7 +166,7 @@ export default function PersonPage({ project, personId, onChange, onOpenPerson, 
             <Part title="Family"><FamilyPart project={project} personId={personId} apply={apply} onChange={onChange} onOpenPerson={onOpenPerson} onEditCouple={onEditCouple} onAddAdoption={onAddAdoption} ties={ties} onOpenPage={onOpenPage} /></Part>
             {records !== undefined && <Part title="Records"><RecordsPart focus={focus === "records"} records={records} person={person} research={research} onOpenPage={onOpenPage} onUseFact={onUseFact} onDetach={onDetach} onUndoDetach={onUndoDetach} onAddFact={onAddFact} onAddRelative={onAddRelative} onLinkSame={onLinkSame} /></Part>}
             {library && <Part title="Associates"><InView><Suspense fallback={<div style={small}>Reading…</div>}><AssociatesPart library={library} project={project} personId={personId} onOpenPerson={onOpenPerson} onOpen={onOpenPage} /></Suspense></InView></Part>}
-            <Part title="Research"><ResearchPart key={personId} project={project} personId={personId} onChange={onChange} /></Part>
+            <Part title="Research"><ResearchPart key={personId} project={project} personId={personId} onChange={onChange} agent={agent ? { ...agent, library, storage } : null} /></Part>
             <Part title="Sources"><SourcesPart project={project} personId={personId} storage={storage} /></Part>
           </div>
         </div>

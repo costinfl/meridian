@@ -52,6 +52,7 @@ export default function SourceDetail({ row, project, storage, evidence, busy, on
           {f.copyId && evidence && <button style={mini} onClick={() => onOpenDocument(f.copyId)}>Open in Documents</button>}
           {!f.copyId && !f.missing && evidence && <button style={mini} disabled={busy} onClick={onReadFile}>Read it in Documents</button>}
         </div>))}
+      {row.findings > 0 && <div style={small}>{plural(row.findings, "finding of a research agent", "findings of a research agent")} saved from it.</div>}
       {row.indexEntries > 0 && <div style={small}>{plural(row.indexEntries, "Archives index entry", "Archives index entries")} saved from it.</div>}
       <h3 style={title}>What rests on it</h3>
       {!facts.length && !records && !faces.length && <div style={small}>Nothing yet.</div>}

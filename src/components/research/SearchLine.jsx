@@ -13,7 +13,7 @@ export default function SearchLine({ project, search: s, personId = null, questi
   const years = yearsOf(s);
   return (
     <div style={{ font: "400 13px/1.5 Archivo, sans-serif", color: C.ink, overflowWrap: "anywhere" }}>
-      <div><strong style={{ font: "600 11.5px Archivo, sans-serif", color: resultColor[s.result] }}>{RESULT_WORDS[s.result]}</strong>{s.lookedAt && <span style={small}> · {s.lookedAt}</span>}</div>
+      <div><strong style={{ font: "600 11.5px Archivo, sans-serif", color: resultColor[s.result] }}>{RESULT_WORDS[s.result]}</strong>{s.lookedAt && <span style={small}> · {s.lookedAt}</span>}{s.origin === "research-agent" && <span style={small}> · by a research agent</span>}</div>
       {!(hideWhere && (s.lookedFor || years)) && <div><b style={{ fontWeight: 600 }}>{link ? <a href={link} target="_blank" rel="noreferrer noopener" style={{ color: C.rel[2] }}>{s.where}</a> : s.where}</b>{!hideWhere && years && `, ${years}`}</div>}
       {(s.lookedFor || (hideWhere && years)) && <div>{[s.lookedFor, hideWhere && years].filter(Boolean).join(", ")}</div>}
       {s.note && <div style={{ ...small, whiteSpace: "pre-wrap" }}>{s.note}</div>}

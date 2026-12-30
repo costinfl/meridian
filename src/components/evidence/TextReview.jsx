@@ -6,6 +6,7 @@ import { needsReview, orientationSuggestionOf, setAsideOrientation, wordConfiden
 import { currentRegionsOf, doubtfulSpans } from "../../evidence/index.js";
 import RegionOverlay from "./RegionOverlay.jsx";
 import { ANNOTATION_LABEL } from "../../extract/extractor.js";
+import { isFindingCopy } from "../../conclusions/findingRecords.js";
 import PageRecords from "./PageRecords.jsx";
 import OldLetters from "./OldLetters.jsx";
 
@@ -476,7 +477,9 @@ export default function TextReview({ library, copy, loadImage, onClose, runExtra
                 </TurnedPage>
               )}
               {image.state === "loading" && <div style={small}>Loading the page image…</div>}
-              {image.state === "none" && <div style={small}>This document has no page image (for example a DOCX).</div>}
+              {image.state === "none" && (isFindingCopy(copy)
+                ? <div data-testid="finding-page" style={small}>A research agent wrote this; nobody has checked it. Compare its words with the source before you confirm a value.{/^https?:\/\//i.test(copy.accessUrl ?? "") && <div style={{ marginTop: 6 }}><a href={copy.accessUrl} target="_blank" rel="noreferrer noopener" style={{ color: C.rel[2], overflowWrap: "anywhere" }}>{copy.accessUrl}</a></div>}<div data-testid="finding-words" style={{ ...small, color: C.ink, fontSize: 14, lineHeight: 1.6, whiteSpace: "pre-wrap", overflowWrap: "anywhere", marginTop: 12 }}>{data?.transcription?.originalText ?? text}</div></div>
+                : <div style={small}>This document has no page image (for example a DOCX).</div>)}
               {image.state.startsWith("error") && <div style={{ ...small, color: C.focus }}>The page image could not be shown ({image.state.slice(7)}).</div>}
             </div>
           </div>
