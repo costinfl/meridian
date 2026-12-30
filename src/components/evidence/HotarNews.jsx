@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
-import { followHotar, hotarNews, updateFromHotar, TAKE_BACK } from "../../gazetteer/hotarImport.js";
+import { followHotar, hotarNews, updateFromHotar, together, DISAGREE } from "../../gazetteer/hotarImport.js";
 
 // "Check Hotar for news": which places filled from Hotar have something new there, and which others Hotar knows. Only on the researcher's click, and it
 // changes nothing you see: a place whose entry has a new id in Hotar is tied to it, and each place opens with its Fill history, where the changes are seen and confirmed.
-// "Update all" does that for the places with nothing to choose, after a summary; the others stay in the list.
+// "Update all" does that for the places with nothing to choose, after a summary; the others stay in the list. Years on which the
+// sources disagree do not hold a place back: they stay empty, and the place is named under a line to unfold until they are chosen.
 const small = { font: "400 11.5px Archivo, sans-serif", color: C.inkSoft, lineHeight: 1.5 };
 const mini = { ...btnStyle(false), padding: "2px 8px", fontSize: 11 };
 const PAGE = 20;
@@ -16,7 +17,7 @@ const says = (list) => `${list.slice(0, 3).map((p) => `${when(p)} ${p.name}`).jo
 export default function HotarNews({ library, hotar, version, act, onOpen, Name }) {
   const [any, setAny] = useState(null);          // is a village tied to Hotar? null: there is none in the list, or not known yet
   const [state, setState] = useState(null);      // { progress } | { error } | { checked, news, kept }
-  const [shown, setShown] = useState(PAGE);
+  const [shown, setShown] = useState(PAGE), [openShown, setOpenShown] = useState(PAGE);
   const [asking, setAsking] = useState(false);   // the summary of Update all is open
   const [back, setBack] = useState(false);       // take back at all of them what Hotar no longer says: only when chosen in the summary
   const [filling, setFilling] = useState("");    // its progress
@@ -26,7 +27,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
   useEffect(() => { let alive = true; library.places.listPlaces().then((l) => { const mine = l.filter((p) => p.kind === "settlement" && !p.mergedInto); if (alive) setAny(mine.length ? mine.some((p) => p.hotarId) : null); }); return () => { alive = false; }; }, [library, version]);
   const check = async (ids = null) => {
     const mine = ++run.current, stopped = () => run.current !== mine;
-    if (!ids) { setShown(PAGE); setState({ progress: "Reading Hotar (about 4 MB, once)…" }); }
+    if (!ids) { setShown(PAGE); setOpenShown(PAGE); setState({ progress: "Reading Hotar (about 4 MB, once)…" }); }
     try {
       const reader = await hotar.load();
       if (stopped()) return;
@@ -37,7 +38,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
     } catch (e) { if (!stopped()) setState({ error: e.message }); }
   };
   // after a change of the list, the places named here are looked at again: one that was filled goes away
-  const named = () => [...state.news, ...state.kept, ...state.gone, ...state.unsure, ...state.doubled].map((x) => x.placeId);
+  const named = () => [...state.news, ...state.kept, ...state.open, ...state.gone, ...state.unsure, ...state.doubled].map((x) => x.placeId);
   const seen = useRef(version);
   useEffect(() => {
     if (seen.current === version) return;
@@ -46,9 +47,9 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
   }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (any === null) return null;
   const close = () => { run.current++; setAsking(false); setUndo(null); setState(null); };
-  const sure = (state?.news ?? []).filter((x) => !x.choices.length), gone = (state?.news ?? []).filter((x) => x.choices.length === 1 && x.choices[0] === TAKE_BACK);
+  const sure = (state?.news ?? []).filter((x) => together(x.choices)), gone = (state?.news ?? []).filter((x) => !together(x.choices) && together(x.choices, true));
   const ready = back ? [...sure, ...gone] : sure, total = (key) => new Set(ready.flatMap((x) => x[key])).size;
-  const fresh = ready.filter((x) => x.fresh).length;
+  const fresh = ready.filter((x) => x.fresh).length, disputed = ready.filter((x) => x.disputed.length).length;
   const updateAll = () => {
     halt.current = false; setAsking(false); setBack(false); setUndo(null); setFilling("Starting…");
     act("Updating from Hotar", async () => {
@@ -57,7 +58,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
         await check(named());                       // the list shows what is left before the update counts as done
         if (r.undo.length) setUndo({ places: r.updated.length, changes: r.undo });
         const rest = ready.length - r.updated.length - r.left;
-        return `From Hotar: ${count(r.updated.length, "place")} updated, ${count(r.added, "period")} and ${count(r.names, "name")} added${r.changed ? `, ${r.changed} changed to fit` : ""}${r.back ? `, ${r.back} taken back` : ""}.${rest ? ` Stopped: ${count(rest, "place")} not updated.` : ""}${r.left ? ` ${count(r.left, "place")} left for you to open.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
+        return `From Hotar: ${count(r.updated.length, "place")} updated, ${count(r.added, "period")} and ${count(r.names, "name")} added${r.changed ? `, ${r.changed} changed to fit` : ""}${r.back ? `, ${r.back} taken back` : ""}.${rest ? ` Stopped: ${count(rest, "place")} not updated.` : ""}${r.left ? ` ${count(r.left, "place")} left for you to open.` : ""}${r.open ? ` At ${count(r.open, "place")} the sources disagree on some years: these stay empty for you to choose.` : ""}${r.failed.length ? ` Not added (${r.failed.length}): ${r.failed.join("; ")}.` : ""}`;
       } finally { setFilling(""); }
     });
   };
@@ -91,6 +92,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
           {ready.length ? <div style={{ color: C.ink }}>Update {count(ready.length, "place")}{fresh ? `, ${fresh === ready.length ? "all" : fresh} for the first time` : ""}: add up to {count(total("adds"), "period")} and {count(ready.reduce((n, x) => n + x.names, 0), "name")}, with their sources.</div> : <div style={{ color: C.ink }}>Each place with news has something to choose. What Hotar no longer says can be taken back for all of them together:</div>}
           {total("cuts") > 0 && <div>{count(total("cuts"), "longer period")} that came from Hotar before {total("cuts") === 1 ? "makes" : "make"} room for the more exact ones. No year is lost.</div>}
           {total("dated") > 0 && <div>{count(total("dated"), "parent")} of today without years, as Wikidata gives them, {total("dated") === 1 ? "gets" : "get"} the years that Hotar has for {total("dated") === 1 ? "it" : "them"}.</div>}
+          {disputed > 0 && <div>At {count(disputed, "place")} the sources disagree on some years: these stay empty, for you to choose later. The other years are filled.</div>}
           <div>Periods and names that you added yourself with their years are not changed.{state.news.length > ready.length ? ` ${count(state.news.length - ready.length, "place")} with something to choose ${state.news.length - ready.length === 1 ? "stays" : "stay"} in the list, for you to open.` : ""}</div>
           {gone.length > 0 && (
             <div data-testid="hotar-back-all" style={{ margin: "4px 0" }}>
@@ -113,8 +115,16 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
         x.names ? count(x.names, "name") : null,
         x.rename ? `today's name is ${x.rename}` : null,
         x.back.length ? `Hotar no longer says ${x.back.slice(0, 3).map((b) => (b.from || b.to ? `${b.name} (${when(b)})` : b.name)).join(", ")}${x.back.length > 3 ? ` and ${x.back.length - 3} more` : ""}` : null,
-        x.choices.length ? `to choose: ${x.choices.join(", and ")}` : null].filter(Boolean).join("; ")))}
+        x.disputed.length ? `the sources disagree on ${says(x.disputed)}` : null,
+        x.choices.some((c) => c !== DISAGREE) ? `to choose: ${x.choices.filter((c) => c !== DISAGREE).join(", and ")}` : null].filter(Boolean).join("; ")))}
       {(state.news?.length ?? 0) > shown && <button style={mini} onClick={() => setShown(shown + PAGE)}>Show more ({state.news.length - shown})</button>}
+      {state.open?.length > 0 && (
+        <details data-testid="hotar-open" style={{ marginTop: 6 }}>
+          <summary>{count(state.open.length, "place")} with years on which the sources disagree: open to choose, or leave them empty</summary>
+          {state.open.slice(0, openShown).map((x) => row(x, says(x.disputed)))}
+          {state.open.length > openShown && <button style={mini} onClick={() => setOpenShown(openShown + PAGE)}>Show more ({state.open.length - openShown})</button>}
+        </details>
+      )}
       {state.followed > 0 && <div>{count(state.followed, "place")} followed to {state.followed === 1 ? "its" : "their"} new entry in Hotar. Nothing else about {state.followed === 1 ? "it" : "them"} was changed.</div>}
       {state.doubled?.length > 0 && (
         <details style={{ marginTop: 6 }}>
