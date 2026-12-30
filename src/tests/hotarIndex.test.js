@@ -92,6 +92,17 @@ describe("a place's history", () => {
     expect(await land("h:frontier", [maybe, { parent: "h:granita", ...days }])).toEqual([["1815", "1838-12-31", "h:granita"], ["1839-01-01", "1839-01-01", "h:granita or h:transilvania"], ["1839-01-02", "1849", "h:granita"]]);
   });
 
+  it("a village on the border: a certain Bezirk is not put in the județ of a volost that a dictionary saw (Meridian issue 106)", async () => {
+    const e = (id, level, type) => ({ id, level, type, names: [{ name: id.slice(2), lang: "ro" }] }), src = ["s"], seen = { from: "1900..1904", to: "1900..1904", src }, sure = { from: "1868", to: "1918", src };
+    const file = { sources: { s: { title: "S", licence: "CC0 1.0" } }, entities: [e("h:sulita", "village", "sat"), e("h:bezirk", "district", "Bezirk"), e("h:volost", "district", "volost"), e("h:hotin", "county", "uezd"), e("h:basarabia", "region", "gubernie"), e("h:rusia", "state", "stat")], claims: [
+      { child: "h:sulita", parent: "h:bezirk", ...sure }, { child: "h:sulita", parent: "h:rusia", ...sure }, { child: "h:sulita", parent: "h:volost", ...seen }, { child: "h:volost", parent: "h:hotin", ...seen }, { child: "h:hotin", parent: "h:basarabia", ...seen }, { child: "h:basarabia", parent: "h:rusia", ...seen }] };
+    const r = await fakeHotar({ "a.json": file }).load(), rows = r.history("h:sulita").map((x) => [x.child, x.from, x.to, x.options.map((o) => o.id).sort().join(" or ")]);
+    expect(rows).toContainEqual(["h:sulita", "1900", "1904", "h:bezirk or h:volost"]);
+    expect(rows.filter(([c]) => c === "h:bezirk")).toEqual([["h:bezirk", "1868", "1917", "h:rusia"]]);
+    expect(rows).toContainEqual(["h:volost", "1900", "1904", "h:hotin"]);
+    expect(r.where("h:volost", "1902-07-01")).toBe("județul hotin, gubernia basarabia, rusia");
+  });
+
   it("search in any language; a place is matched by its ids, a town through its municipality, else by name and position", async () => {
     const r = await fakeHotar().load();
     expect(r.search("kolozsvar").map((x) => [x.id, x.where])).toEqual([["siruta:54984", "municipiul Cluj-Napoca, județul Cluj, România"]]);

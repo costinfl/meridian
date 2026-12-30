@@ -6,8 +6,8 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Review and merge of the pull request for the land of a county and the two new states. Hotar was asked to end the possible land of its units of 1839 with the units themselves (1849-12-31). Ask what comes next.
-- **Last updated:** 2026-12-30 (land of a county, two new states)
+- **Next action:** Review and merge of the pull request for the volosts and județe of Bessarabia about 1902. Hotar was asked for the land of the Bezirke of Bukovina and of its units of 1839 (Hotar issue 13). Ask what comes next.
+- **Last updated:** 2026-12-30 (Bessarabia about 1902)
 
 ## Phase overview
 
@@ -1626,3 +1626,4 @@ Template for each phase:
 | 2026-12-29 | Taking back at many places together | see git log | PR #94 merged and deployed. Hotar's issue 95 checked. The live check "updated equals filled today" of PRs #89, #92 and #94 had compared a list with itself (two libraries on one storage, opened late); repeated with separate storages, 145 of 145 villages agree on every day (1304 tests). |
 | 2026-12-29 | Hotar's notes 97 to 101 | see git log | PR #96 merged and deployed. Checked against the live files, nothing to change but the size named while reading (about 4 MB). Found: a unit without its own land in Hotar takes that of the first village filled, so other villages of it then ask; 23 units of 1815 to 1849, reported to Hotar (1304 tests). |
 | 2026-12-30 | Hotar's notes 103 and 104 | see git log | PR #102 merged and deployed. The Principality of Bulgaria and the Russian Republic join their chips on the National lane. A county that a source finds possibly in another land than the village's is asked about instead of taking the village's (1305 tests). |
+| 2026-12-30 | Hotar's note 106 | see git log | PR #105 merged and deployed. The volosts, județe and gubernia of Bessarabia are named as in Hotar. An Austrian Bezirk is no longer put in the județ of a volost of 1900–1904: three villages of 23,470 (1306 tests). |
