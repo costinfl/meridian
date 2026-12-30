@@ -229,11 +229,12 @@ function chosenYears(p, { from, to }) {
  * @returns {{ add, change, split, remove, empty, covered, blocked, picked }} rows (add: { row, option }) and existing parents;
  *   split: [{ x, parts }] what stays of a parent that makes room; back: the same for one that Hotar no longer has;
  *   instead: parents that a longer period of `add` replaces;
+ *   disputed: [{ row, parts }] the years of `empty` for which the list has nothing either;
  *   dropped: names taken back; held: { edges, names } kept from now on;
  *   picked: { [possible.key]: { error } | { parts, by } } (by: what the list or Hotar surely has in the part left out)
  */
 export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
-  const out = { add: [], change: [], split: [], instead: [], remove: [], back: [], dropped: [], held: { edges: [], names: [] }, empty: [], covered: [], blocked: [], picked: {} }, stays = new Map();
+  const out = { add: [], change: [], split: [], instead: [], remove: [], back: [], dropped: [], held: { edges: [], names: [] }, empty: [], disputed: [], covered: [], blocked: [], picked: {} }, stays = new Map();
   const yielding = new Map(), stay = (child, span, x) => stays.set(child, [...(stays.get(child) ?? []), { ...span, edgeId: x.edge.id, parentId: x.edge.parentId, parentName: x.parentName }]);
   for (const n of plan.dropped ?? []) (nameActionOf(n, actions) === "back" ? out.dropped : out.held.names).push(n);
   for (const x of plan.existing) {
@@ -266,7 +267,12 @@ export function resolveHotarPlan(plan, choices = {}, actions = {}, picks = {}) {
     if (!used.has(row.child)) continue;
     if (yielding.has(row.child)) makeRoom(row.child);     // rows come lowest unit first: what leads here is known
     const option = row.options.find((o) => o.id === choiceOf(row, choices));
-    if (!option) { out.empty.push(row); continue; }
+    if (!option) {
+      out.empty.push(row);
+      const parts = freeParts(row, stays.get(row.child) ?? []);          // none: chosen before
+      if (parts.length) out.disputed.push({ row, parts });
+      continue;
+    }
     if (row.have) { used.add(option.id); out.covered.push(row); continue; }
     // years that become free by taking something back are filled, also when the rest of the period is there already
     const freed = row.today ? [] : out.back.filter(({ x }) => x.child === row.child).flatMap(({ x }) => x.stale).flatMap((s) => freeParts(s, freeParts(s, [row]))).flatMap((p) => freeParts(p, stays.get(row.child) ?? []));
@@ -391,8 +397,13 @@ export async function followHotar({ library, reader }) {
 
 /** The one choice that the researcher can make for many places together (`back` of updateFromHotar). */
 export const TAKE_BACK = "whether to take back what Hotar no longer says";
+/** Not in the way of the other years: these stay empty until the researcher chooses, as for a village new in the list. */
+export const DISAGREE = "the sources disagree on some years";
+/** May "Update all" fill a place with these choices left (choicesLeft)? `back`: the researcher agreed to take back. */
+export const together = (choices, back = false) => choices.every((c) => c === DISAGREE || (back && c === TAKE_BACK));
 /**
- * Why a plan is not for "Update all": what the researcher would have to choose, or [] when it only adds to what is there.
+ * What the researcher would have to choose in a plan, or [] when it only adds to what is there. `together` says which of it
+ * keeps a place out of "Update all".
  * A parent of today that Wikidata or GeoNames gave without years gets those that Hotar has for it, so that no recent year is
  * left without one. A period that Hotar gave earlier may make room for its more exact ones, as long as nothing is lost (action "yield").
  */
@@ -401,7 +412,7 @@ export function choicesLeft(plan, todo = resolveHotarPlan(plan)) {
   return [
     plan.rename && `its main name would become ${plan.rename.name}`,
     (todo.blocked.length > 0 || [...todo.change, ...todo.remove, ...plan.existing.filter((x) => x.ask && !x.stale && actionOf(x) !== "yield")].some((x) => !settled(x))) && "your list has something else for some of the years",
-    todo.empty.length > 0 && "the sources disagree on some years",
+    todo.empty.length > 0 && DISAGREE,
     (todo.back.length > 0 || todo.dropped.length > 0) && TAKE_BACK,
   ].filter(Boolean);
 }
@@ -419,24 +430,26 @@ const tiedOf = (places, reader) => new Set(places.filter((p) => p.hotarId).map((
 
 /**
  * Fill many places from Hotar, after the researcher confirmed the summary. Each is looked at again just before it is
- * written, since an earlier one may have changed the units they share; one with something to choose is left alone.
+ * written, since an earlier one may have changed the units they share; one with something to choose is left alone, but for
+ * years on which the sources disagree: those stay empty, and the others are filled (`open`: at how many places).
  * Stopping leaves the places done so far complete. `undo`: for library.places.undoChanges.
  * `back`: the researcher agreed to take back, at all of these places, what Hotar no longer says.
- * @returns {Promise<{ updated: string[], left: number, back: number, added: number, changed: number, names: number, failed: string[], undo: object[] }>}
+ * @returns {Promise<{ updated: string[], left: number, open: number, back: number, added: number, changed: number, names: number, failed: string[], undo: object[] }>}
  */
 export async function updateFromHotar({ library, reader, ids, back = false, onProgress = () => {}, stopped = () => false }) {
-  const out = { updated: [], left: 0, back: 0, added: 0, changed: 0, names: 0, failed: [], undo: [] }, before = await library.places.captureList();
+  const out = { updated: [], left: 0, open: 0, back: 0, added: 0, changed: 0, names: 0, failed: [], undo: [] }, before = await library.places.captureList();
   for (const [i, id] of ids.entries()) {
     if (stopped()) break;
     onProgress(i, ids.length); await new Promise((done) => setTimeout(done));      // the page stays usable
     const place = await library.places.getPlace(id), entry = place && !place.mergedInto ? await entryOf({ library, reader, place, tied: tiedOf(await live(library), reader) }) : null;
     if (!entry?.id) { out.left++; continue; }
     const plan = await planHotarHistory({ library, reader, placeId: id, hotarId: entry.id });
-    if (choicesLeft(plan).some((c) => !(back && c === TAKE_BACK))) { out.left++; continue; }
+    const todo = resolveHotarPlan(plan);
+    if (!together(choicesLeft(plan, todo), back)) { out.left++; continue; }
     let r;
     try { r = await applyHotarHistory({ library, reader, plan }); }
     catch (e) { out.failed.push(`${plan.name}: ${e.message}`); break; }              // such as a full disk: the next would fail too
-    out.updated.push(id); out.back += r.back; out.added += r.added; out.changed += r.changed; out.names += r.names; out.failed.push(...r.failed);
+    out.updated.push(id); out.open += todo.disputed.length > 0; out.back += r.back; out.added += r.added; out.changed += r.changed; out.names += r.names; out.failed.push(...r.failed);
   }
   out.undo = await library.places.changesSince(before);
   return out;
@@ -445,15 +458,16 @@ export async function updateFromHotar({ library, reader, ids, back = false, onPr
 /**
  * What Hotar has now that the places tied to it do not, and what it has for villages never filled from it: nothing is written. Counted as Fill history would propose it.
  * @param {{ ids?: string[], onProgress?: (done: number, of: number) => void, stopped?: () => boolean }} o  ids: only these places
- * @returns {Promise<{ checked: number, news: { back: { from, to, name }[], placeId, fresh: boolean, parents, names, rename, periods: { from, to, name }[], choices: string[], adds: string[], cuts: string[], dated: string[] }[], kept: { placeId, periods }[], gone: { placeId }[], unsure: { placeId }[], unknown: number }>}
+ * @returns {Promise<{ checked: number, news: { back: { from, to, name }[], placeId, fresh: boolean, parents, names, rename, periods: { from, to, name }[], choices: string[], adds: string[], cuts: string[], dated: string[] }[], kept: { placeId, periods }[], open: { placeId, disputed }[], gone: { placeId }[], unsure: { placeId }[], unknown: number }>}
  *   fresh: never filled before; unsure: never filled, and Hotar has it by its name only; unknown: how many Hotar does not have;
  *   gone: Hotar no longer has the entry it was tied to;
- *   choices: why it is not for "Update all" (choicesLeft); adds, cuts, dated: what it adds, which parents make room and which of today's get years, to count
+ *   choices: what is left to choose (choicesLeft); disputed: the years on which the sources disagree and your list has nothing;
+ *   open: places with such years and nothing to add; adds, cuts, dated: what it adds, which parents make room and which of today's get years, to count
  *   what several places share once;
  *   news: has something to add or to put right; kept: Hotar has something else for years that your list keeps, and nothing to add
  */
 export async function hotarNews({ library, reader, ids = null, onProgress = () => {}, stopped = () => false }) {
-  const only = ids && new Set(ids), out = { checked: 0, news: [], kept: [], gone: [], unsure: [], unknown: 0 };
+  const only = ids && new Set(ids), out = { checked: 0, news: [], kept: [], open: [], gone: [], unsure: [], unknown: 0 };
   const all = await live(library), tied = tiedOf(all, reader), places = all.filter((p) => p.kind === "settlement" && (!only || only.has(p.id)));
   for (const [i, place] of places.entries()) {
     if (stopped()) break;
@@ -463,11 +477,15 @@ export async function hotarNews({ library, reader, ids = null, onProgress = () =
     if (!entry.id) { out.checked++; out.gone.push({ placeId: place.id, into: reader.partOf(place.hotarId).map((x) => x.name) }); continue; }
     const plan = await planHotarHistory({ library, reader, placeId: place.id, hotarId: entry.id }), todo = resolveHotarPlan(plan);
     const own = (rows) => rows.filter((r) => r.row.child === plan.hotarId), said = ({ row, option }) => ({ from: row.from, to: row.to, name: (option ?? row.options[0]).name });
-    const blocked = own(todo.blocked).map(said);
+    const blocked = own(todo.blocked).map(said), units = (row) => `${row.child === plan.hotarId ? "" : `${row.childName} under `}${row.options.map((o) => o.name).join(" or ")}`;
+    const disputed = todo.disputed.flatMap(({ row, parts }) => parts.map((p) => ({ from: p.validFrom, to: p.validTo, name: units(row) })));
     out.checked++;
     const back = [...todo.back.flatMap(({ x }) => x.stale.map((s) => ({ from: s.validFrom, to: s.validTo, name: `${x.child === plan.hotarId ? "" : `${x.childName} under `}${x.parentName}` }))), ...todo.dropped.map((n) => ({ name: `the name ${n.name}` }))];
-    if (todo.add.length || plan.names.length || plan.rename || back.length) out.news.push({ back, placeId: place.id, fresh: entry.fresh, parents: todo.add.length, names: plan.names.length, rename: plan.rename?.name ?? null, periods: own(todo.add).map(said), choices: choicesLeft(plan, todo), adds: todo.add.map(({ row, option }) => `${row.child}|${row.from}|${row.to}|${option.id}`), cuts: todo.split.map((s) => s.x.edge.id), dated: [...todo.change, ...todo.remove].filter((x) => x.dates).map((x) => x.edge.id) });
-    else if (blocked.length) out.kept.push({ placeId: place.id, periods: blocked });
+    if (todo.add.length || plan.names.length || plan.rename || back.length) out.news.push({ back, disputed, placeId: place.id, fresh: entry.fresh, parents: todo.add.length, names: plan.names.length, rename: plan.rename?.name ?? null, periods: own(todo.add).map(said), choices: choicesLeft(plan, todo), adds: todo.add.map(({ row, option }) => `${row.child}|${row.from}|${row.to}|${option.id}`), cuts: todo.split.map((s) => s.x.edge.id), dated: [...todo.change, ...todo.remove].filter((x) => x.dates).map((x) => x.edge.id) });
+    else {
+      if (blocked.length) out.kept.push({ placeId: place.id, periods: blocked });
+      if (disputed.length) out.open.push({ placeId: place.id, disputed });
+    }
   }
   return out;
 }

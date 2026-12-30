@@ -18,7 +18,7 @@ export class HotarError extends Error { constructor(kind, message) { super(messa
 
 export const foldName = (s) => String(s ?? "").replace(/[âÂ]/g, "i").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
-const ARTICLED = { "județ": "județul", "oraș": "orașul", municipiu: "municipiul", "comună": "comuna", raion: "raionul", regiune: "regiunea" };
+const ARTICLED = { "județ": "județul", "oraș": "orașul", municipiu: "municipiul", "comună": "comuna", raion: "raionul", regiune: "regiunea", gubernie: "gubernia", uezd: "județul", volost: "volostea" };
 /** A unit's name as one says it: "județul Prahova", "plasa Câmpu", "Kolozs vármegye". "" for one known by its code only. */
 export function unitName(e) {
   const name = (e.names.find((n) => !e.full && n.lang === "ro") ?? e.names[0])?.name;
@@ -140,13 +140,16 @@ function reader(files, links) {
   const get = (id) => { const e = now(id); if (e) return e; const all = heirs(id); return all.length === 1 ? all[0] : null; };
   const source = (id) => { const s = data.sources[id]; return { title: s?.credit ? `${s.title} (${s.credit})` : s?.title ?? id, url: s?.url ?? null, licence: s?.licence ?? null }; };
 
-  /** The units above `id` on a day, by level rank: Map(rank → Map(unit id → { src, preferred, seen })). */
-  function above(id, day) {
+  /**
+   * The units above `id` on a day, by level rank: Map(rank → Map(unit id → { src, preferred, seen })). `apart`: units that are
+   * left out where a source only saw them within some years, with all that is reached through them.
+   */
+  function above(id, day, apart = null) {
     const found = new Map(), stack = [id], done = new Set([id]);
     while (stack.length) for (const c of up.get(stack.pop()) ?? []) {
       const d = c.days === undefined ? (c.days = daysOf(c)) : c.days;
       const e = byId.get(c.parent);
-      if (!d || !e || day < d.a || day >= d.b) continue;
+      if (!d || !e || day < d.a || day >= d.b || (apart?.includes(c.parent) && seenWithin(c))) continue;
       if (!done.has(c.parent)) { done.add(c.parent); stack.push(c.parent); }
       if (!unitName(e)) continue;                                      // a commune known by its code only: the next level is used
       const r = rank(e), level = found.get(r) ?? found.set(r, new Map()).get(r), old = level.get(e.id);
@@ -197,8 +200,9 @@ function reader(files, links) {
       add(id, nearest(mine, rank(byId.get(id))));
       for (const [r, units] of mine) for (const u of units.keys()) {
         // the only unit of its level: all that is above the place is above it, so a disagreement stays one; where the
-        // units of this level disagree already, each has its own units above it
-        add(u, units.size === 1 ? withUnsure(u, a, nearest(mine, r)) : nearest(above(u, a), r) ?? withUnsure(u, a, nearest(mine, r)));
+        // units of this level disagree already, each has its own units above it, else the village's; but not those of a unit
+        // only seen within some years (Noua Suliță, on the border: its Austrian Bezirk is not in the județ of its Russian volost)
+        add(u, units.size === 1 ? withUnsure(u, a, nearest(mine, r)) : nearest(above(u, a), r) ?? withUnsure(u, a, nearest(above(id, a, [...units.keys()].filter((x) => x !== u)), r)));
       }
     });
     const order = [...rows.keys()].sort((x, y) => (y === id) - (x === id) || rank(byId.get(x)) - rank(byId.get(y)) || rows.get(x)[0].a.localeCompare(rows.get(y)[0].a));

@@ -260,14 +260,16 @@ describe("Places: Fill history and look-up", () => {
     view2.unmount();
     const old = await before.load(), cluj = await importFromHotar({ library, reader: old, hotarId: CLUJ });
     await importFromHotar({ library, reader: old, hotarId: SALCIILE });
-    expect(await hotarNews({ library, reader: old })).toEqual({ checked: 2, news: [], kept: [], gone: [], unsure: [], unknown: 0 });
+    expect(await hotarNews({ library, reader: old })).toEqual({ checked: 2, news: [], kept: [], open: [{ placeId: expect.any(String), disputed: expect.any(Array) }], gone: [], unsure: [], unknown: 0 });
     const src = ["tablou"], more = { sources: { tablou: { title: "Tablou 1931", licence: "CC0 1.0" } }, entities: [{ id: "h:oras-cluj", level: "commune", type: "oraș", names: [{ name: "Cluj", lang: "ro" }] }, CLUJ_DATA.entities.find((e) => e.id === "h:regatul-romaniei")],
       claims: [{ child: [CLUJ], parent: "h:oras-cluj", from: "1931-07-15", to: "1931-07-16", src }, { child: "h:oras-cluj", parent: "h:regatul-romaniei", from: "1931-07-15", to: "1931-07-16", src }] };
     const edges = async () => (await Promise.all((await library.places.listPlaces()).map((p) => library.places.parentEdgesOf(p.id)))).flat().length, had = await edges();
     show(library, fakeHotar({ "cluj.json": CLUJ_DATA, "salciile.json": SALCIILE_DATA, "tablou/1931.json": more }));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
     fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
-    const row = await screen.findByTestId("hotar-news-row");
+    // Sălciile has nothing new, and years on which the sources disagree: it is named apart
+    const open = await screen.findByTestId("hotar-open"), [row, ...others] = screen.getAllByTestId("hotar-news-row").filter((x) => !open.contains(x));
+    expect([others.length, within(open).getAllByTestId("hotar-news-row").length]).toEqual([0, 1]);
     expect(row.textContent).toMatch(/1931-07-15 orașul Cluj; 1 period for the units above it/);
     expect(screen.getByTestId("hotar-news").textContent).toMatch(/1 place has something new, of 2 checked/);
     expect(await edges()).toBe(had);
@@ -287,7 +289,7 @@ describe("Places: Fill history and look-up", () => {
   const file = (source, entities, claims) => ({ sources: { [source]: { title: source, licence: "CC0 1.0" } }, entities, claims: claims.map((c) => ({ ...c, src: [source] })) });
   const comuna = { id: "h:comuna-x", level: "commune", type: "comună", names: [{ name: "X", lang: "ro" }] };
 
-  it("Update all fills the places with nothing to choose, after a summary, and leaves the others as they are", async () => {
+  it("Update all fills the places with nothing to choose, after a summary, and leaves the others as they are; years in dispute stay empty and named", async () => {
     const ids = ["siruta:1", "siruta:2", "siruta:3", "siruta:4", "siruta:5"], state = { id: "h:stat", level: "state", type: "stat", names: [{ name: "Statul", lang: "ro" }] }, y = { ...comuna, id: "h:comuna-y", names: [{ name: "Y", lang: "ro" }] };
     const under = (child, parent, from = "1900", to = "1950") => ({ child, parent, from, to, fromAttested: true, toAttested: true });
     const base = [under(ids, "h:stat")], vs = (...n) => ids.map((id, i) => village(id, n[i] ?? `Sat ${i + 1}`));
@@ -312,26 +314,31 @@ describe("Places: Fill history and look-up", () => {
     const { news } = await hotarNews({ library: many.library, reader }), byId = Object.fromEntries(news.map((n) => [n.placeId, n]));
     expect(ids.map((id) => byId[many.at[id]]?.choices)).toEqual([[], [], undefined, ["the sources disagree on some years"], ["its main name would become Nou"]]);
     // the same as confirming each of them by itself
-    for (const id of ids.slice(0, 2)) await applyHotarHistory({ library: one.library, reader, plan: await planHotarHistory({ library: one.library, reader, placeId: one.at[id], hotarId: id }) });
+    for (const id of [ids[0], ids[1], ids[3]]) await applyHotarHistory({ library: one.library, reader, plan: await planHotarHistory({ library: one.library, reader, placeId: one.at[id], hotarId: id }) });
     show(many.library, fakeHotar(after));
     fireEvent.click(screen.getByRole("tab", { name: "Place list" }));
     fireEvent.click(await screen.findByRole("button", { name: "Check Hotar for news" }));
     fireEvent.click(await screen.findByRole("button", { name: "Update all…" }));
     const box = screen.getByTestId("hotar-update-all");
-    expect(box.textContent).toMatch(/Update 2 places: add up to 3 periods and 1 name, with their sources\.2 longer periods that came from Hotar before make room.*2 places with something to choose stay in the list/);
+    expect(box.textContent).toMatch(/Update 3 places: add up to 4 periods and 1 name, with their sources\.3 longer periods that came from Hotar before make room.*At 1 place the sources disagree on some years: these stay empty, for you to choose later.*1 place with something to choose stays in the list/);
     expect(await said(many)).toEqual(start);                                                    // nothing yet
     fireEvent.click(within(box).getByRole("button", { name: "Cancel" }));
     expect(screen.queryByTestId("hotar-update-all")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Update all…" }));
-    fireEvent.click(screen.getByRole("button", { name: "Update 2 places" }));
-    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("From Hotar: 2 places updated, 3 periods and 1 name added, 2 changed to fit."));
+    fireEvent.click(screen.getByRole("button", { name: "Update 3 places" }));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("From Hotar: 3 places updated, 4 periods and 1 name added, 3 changed to fit. At 1 place the sources disagree on some years: these stay empty for you to choose."));
     expect(screen.queryByRole("button", { name: "Update all…" })).toBeNull();                  // at once: the list shows what is left
     expect(await said(many)).toEqual(await said(one));
-    await waitFor(() => expect(screen.getAllByTestId("hotar-news-row").filter((r) => /to choose/.test(r.textContent))).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByTestId("hotar-news-row").filter((r) => /to choose/.test(r.textContent))).toHaveLength(1));
+    // the one with years in dispute is filled but for these, and stays named until they are chosen
+    const [disputed] = (await hotarNews({ library: many.library, reader, ids: [many.at["siruta:4"]] })).open;
+    expect(disputed.disputed).toEqual([{ from: "1960-01-01", to: "1960-12-31", name: "comuna X or comuna Y" }]);
+    expect((await many.library.places.parentEdgesOf(many.at["siruta:4"])).some((e) => e.validFrom >= "1950")).toBe(false);
+    expect(screen.getByTestId("hotar-open").textContent).toMatch(/1 place with years on which the sources disagree.*1960-01-01 – 1960-12-31 comuna X or comuna Y/);
     expect(screen.queryByRole("button", { name: "Update all…" })).toBeNull();
     // and taken back, to the last row
     fireEvent.click(screen.getByRole("button", { name: "Undo the update" }));
-    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("Undone: 2 places are as before the update."));
+    await waitFor(() => expect(screen.getByTestId("places-status").textContent).toBe("Undone: 3 places are as before the update."));
     expect(await said(many)).toEqual(start);
     expect(screen.queryByRole("button", { name: "Undo the update" })).toBeNull();
     expect(await screen.findByRole("button", { name: "Update all…" })).toBeTruthy();
@@ -344,8 +351,13 @@ describe("Places: Fill history and look-up", () => {
     expect(await full()).toEqual(first);
     // asked for one with something to choose, it is left alone; stopped, the places done are complete and the rest untouched
     const all5 = await setup(), untouched = await said(all5), list = ids.map((id) => all5.at[id]);
-    expect(await updateFromHotar({ library: all5.library, reader, ids: [...list.slice(2), "no such place"] })).toMatchObject({ updated: [], left: 4, added: 0 });
+    expect(await updateFromHotar({ library: all5.library, reader, ids: [list[2], list[4], "no such place"] })).toMatchObject({ updated: [], left: 3, open: 0, added: 0 });
     expect(await said(all5)).toEqual(untouched);
+    // once chosen, the years are no longer named
+    expect(await updateFromHotar({ library: all5.library, reader, ids: [list[3]] })).toMatchObject({ updated: [list[3]], open: 1 });
+    const plan = await planHotarHistory({ library: all5.library, reader, placeId: list[3], hotarId: ids[3] }), [q] = resolveHotarPlan(plan).disputed;
+    await applyHotarHistory({ library: all5.library, reader, plan, choices: { [q.row.key]: "h:comuna-y" } });
+    expect((await hotarNews({ library: all5.library, reader, ids: [list[3]] })).open).toEqual([]);
     let n = 0;
     expect((await updateFromHotar({ library: all5.library, reader, ids: list, stopped: () => n++ > 0 })).updated).toEqual([list[0]]);
     expect(resolveHotarPlan(await planHotarHistory({ library: all5.library, reader, placeId: list[0], hotarId: ids[0] })).add).toEqual([]);
