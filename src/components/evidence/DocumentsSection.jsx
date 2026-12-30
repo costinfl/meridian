@@ -11,6 +11,8 @@ import TranskribusImport from "./TranskribusImport.jsx";
 import { proposalsByPage, recordsOfPage, searchKey, snapshotReader } from "../../evidence/index.js";
 import { linkProjectSourceToLibrary } from "../../conclusions/linkLegacySource.js";
 import { isIndexCopy } from "../../conclusions/indexRecords.js";
+import { savedRecordOf } from "../../conclusions/indexRecords.js";
+import { isFindingCopy } from "../../conclusions/findingRecords.js";
 
 // Documents (Phase 5): link a folder or add files, scan them into the library, read their text (embedded text
 // or OCR), and see every processing run with its failures. Heavy libraries load only when "Read" is used.
@@ -81,6 +83,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
   const [titles, setTitles] = useState({});            // copyId -> source title being typed
   const [reviewing, setReviewing] = useState(null);    // { copy, pageId?, tab? } open in the page workspace
   const [shownCount, setShownCount] = useState(LIST_PAGE);
+  const [findings, setFindings] = useState([]);         // what a research agent found: [{ copy, title, withdrawn }], listed apart
   const [indexEntries, setIndexEntries] = useState(0);  // saved Archives index entries (not documents with pages to read)
   const abortRef = useRef(null);
   const svcRef = useRef(null);
@@ -89,9 +92,10 @@ export default function DocumentsSection({ storage, library, services = defaultS
 
   const refresh = useCallback(async () => {
     const current = await library.copies.listCurrent();
-    const all = current.filter((c) => !isIndexCopy(c)).sort((a, b) => a.fileName.localeCompare(b.fileName));   // Archives index entries are listed in Archives indexes
-    setIndexEntries(current.length - all.length);
+    const all = current.filter((c) => !isIndexCopy(c) && !isFindingCopy(c)).sort((a, b) => a.fileName.localeCompare(b.fileName));   // Archives index entries are listed in Archives indexes
+    setIndexEntries(current.filter(isIndexCopy).length); 
     const src = Object.fromEntries((await library.sources.list()).map((s) => [s.id, s]));
+    setFindings(await Promise.all(current.filter(isFindingCopy).map(async (copy) => { const s = await savedRecordOf(library, copy).catch(() => null), [page] = await library.pages.listPages(copy.id); return { copy, title: [src[copy.sourceId]?.title ?? copy.fileName, page?.label && `page ${page.label}`, s?.record?.kind].filter(Boolean).join(" · "), withdrawn: !!s && !s.record }; })));
     setCopies(all); setSources(src);
     const st = await textStatusOf({ library, copyIds: all.map((c) => c.id) });
     // values waiting, read from one snapshot (large-library performance, 2026-12-19: one read, not one per record)
@@ -198,6 +202,7 @@ export default function DocumentsSection({ storage, library, services = defaultS
   const loadImage = useCallback(async (page) => {
     for (const variant of ["max2000", "max1600"]) { const hit = await library.pageCache.get(page.id, variant); if (hit) return hit; }
     const copy = await library.copies.get(page.copyId);
+    if (isFindingCopy(copy)) return null;   // words only
     const svc = await getServices();
     const folderHandle = copy.storage.mode === "folder" ? await handleFor() : null;
     const doc = await openDocument({ fileName: copy.fileName, bytes: await loadCopyBytes({ storage, copy, folderHandle }), engines: svc.engines });
@@ -357,6 +362,14 @@ export default function DocumentsSection({ storage, library, services = defaultS
           {onOpenArchives && <> <button style={mini} onClick={onOpenArchives}>Open Archives indexes</button></>}
         </div>
       )}
+
+      {findings.length > 0 && (
+        <details data-testid="findings-note" style={{ ...small, marginTop: 8 }}>
+          <summary style={{ cursor: "pointer" }}>Found by research agents ({findings.length})</summary>
+          {findings.map((x) => <div key={x.copy.id} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0" }}>
+            <span style={{ overflowWrap: "anywhere", minWidth: 0 }}>{x.title}{x.withdrawn ? " · withdrawn" : ""}</span>
+            <button style={mini} disabled={!!busy} onClick={() => setReviewing({ copy: x.copy, tab: "records" })}>Open</button></div>)}
+        </details>)}
 
       {runs.length > 0 && (
         <details style={{ marginTop: 8 }} data-testid="runs">

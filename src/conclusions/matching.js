@@ -75,7 +75,8 @@ export function noteCandidates(project, subjects = []) {
  */
 export const MANUAL_METHOD = "manual";
 export const INDEX_METHOD = "idx-index";   // saved from the Archives indexes for a person (conclusions/indexRecords.js)
-export const waitingMatches = (links) => links.filter((l) => (l.method === MATCH_METHOD || l.method === MANUAL_METHOD || l.method === INDEX_METHOD) && l.status === "candidate");
+export const AGENT_METHOD = "research-agent";   // found by a research agent for a person (conclusions/findingRecords.js)
+export const waitingMatches = (links) => links.filter((l) => [MATCH_METHOD, MANUAL_METHOD, INDEX_METHOD, AGENT_METHOD].includes(l.method) && l.status === "candidate");
 export const openGroups = (project) => (project?.matchGroups ?? []).filter((g) => g.status === "open");
 
 /* ---------- user actions (Matches review, P9.T4). Each is a decision by the researcher (decidedBy required). ---------- */

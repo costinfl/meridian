@@ -2,11 +2,11 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { C, btnStyle } from "../../theme.js";
 import { prepareRecords, recordPart } from "../../graph/projection.js";
 import { parentLinks } from "../../graph/kinship.js";
-import { personaProfiles, personDraft, YEAR_DAYS } from "../../resolve/profiles.js";
+import { personaProfiles, personDraft } from "../../resolve/profiles.js";
 import { createResolveClient, runMatching } from "../../workers/resolveClient.js";
 import { currentLinks } from "../../conclusions/personaLinks.js";
 import {
-  waitingMatches, MANUAL_METHOD, INDEX_METHOD, openGroups, matchingState, acceptMatch, rejectMatch, linkMatchTo, createPersonFromPersonas,
+  waitingMatches, MANUAL_METHOD, INDEX_METHOD, AGENT_METHOD, openGroups, matchingState, acceptMatch, rejectMatch, linkMatchTo, createPersonFromPersonas,
   linkGroupTo, dismissGroup, removeFromGroup, variantSuggestions, setMatchingWeights, unlinkMatch, acceptedLinks,
 } from "../../conclusions/matching.js";
 import { calibrationReport, MIN_DECISIONS } from "../../resolve/calibration.js";
@@ -37,8 +37,9 @@ const card = { border: `1px solid ${C.rule}`, borderRadius: 3, background: "#fff
 const SIGNAL_LABELS = { given: "given name", surname: "surname", date: "dates", sex: "sex", place: "place", occupation: "work", relatives: "relatives", fan: "people around" };
 const BANDS = [["", "any score"], ["0.9", "0.90 and up"], ["0.8", "0.80–0.90"], ["0.7", "0.70–0.80"]];
 const inBand = (s, b) => !b || (b === "0.9" ? s >= 0.9 : b === "0.8" ? s >= 0.8 && s < 0.9 : s < 0.8);
-const yearOf = (day) => Math.round(1 + (day - 1721426) / YEAR_DAYS);
-const range = (r) => (!r ? "" : yearOf(r[0]) === yearOf(r[1]) ? String(yearOf(r[0])) : `${yearOf(r[0])}–${yearOf(r[1])}`);
+const yearOf = (day) => new Date((day - 2440588) * 864e5).getUTCFullYear();   // day: a Julian day number
+/** Years of a range of days. Within one year it is the year of its middle: a year of the old calendar ends in January of ours. */
+export const range = (r) => { if (!r) return ""; const a = yearOf(r[0]), b = yearOf(r[1]); return a === b ? String(a) : r[1] - r[0] <= 367 ? String(yearOf((r[0] + r[1]) / 2)) : `${a}–${b}`; };
 const when = (iso) => (iso ? new Date(iso).toLocaleString() : "");
 
 // the graded place signal in words (Phase 9 close-out)
@@ -227,7 +228,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
   const people = useMemo(() => [...(project?.people ?? [])].sort((a, b) => displayName(a).localeCompare(displayName(b))), [project]);
   const byId = useMemo(() => Object.fromEntries((project?.people ?? []).map((p) => [p.id, p])), [project]);
   // links made by hand and put back to waiting come first (you already looked at them); they have no score
-  const byHand = (l) => l.method === MANUAL_METHOD || l.method === INDEX_METHOD;   // proposed by you: first
+  const byHand = (l) => l.method === MANUAL_METHOD || l.method === INDEX_METHOD || l.method === AGENT_METHOD;   // proposed by you: first
   const waiting = useMemo(() => (project ? waitingMatches(currentLinks(project)) : []).sort((a, b) => (byHand(b) - byHand(a)) || (b.score ?? 0) - (a.score ?? 0)), [project]);
   const shown = waiting.filter((l) => (!filter.personId || l.personId === filter.personId) && (byHand(l) ? !filter.band : inBand(l.score ?? 0, filter.band)));
 
@@ -254,7 +255,7 @@ export default function MatchesSection({ library, storage = null, project, onPro
   const groups = openGroups(project);
   const linked = useMemo(() => (project ? acceptedLinks(project) : []), [project]);
   const linkedList = linked.filter((l) => !linkedFilter || l.personId === linkedFilter);
-  const METHOD = { "entity-resolution": "from Matches", manual: "by hand", "legacy-import": "from a legacy fact", [INDEX_METHOD]: "from the Archives index" };
+  const METHOD = { "entity-resolution": "from Matches", manual: "by hand", "legacy-import": "from a legacy fact", [INDEX_METHOD]: "from the Archives index", [AGENT_METHOD]: "from a research agent" };
   const last = matchingState(project)?.lastRun;
 
   // base: the project to match (by default the one shown); prefix: what the click that started the run did
@@ -440,10 +441,12 @@ export default function MatchesSection({ library, storage = null, project, onPro
                 {byHand(l)
                   ? (l.method === INDEX_METHOD
                     ? <div data-testid="from-index" style={{ ...small, fontStyle: "italic", alignSelf: "center" }} title="You saved this Archives index entry for this person">from the Archives index →</div>
+                    : l.method === AGENT_METHOD ? <div data-testid="from-agent" style={{ ...small, fontStyle: "italic", alignSelf: "center" }} title="A research agent found this for this person">from a research agent →</div>
                     : <div data-testid="by-hand" style={{ ...small, fontStyle: "italic", alignSelf: "center" }} title="You linked this by hand, then put it back to waiting">by hand →</div>)
                   : <div style={{ font: "700 13px Archivo, sans-serif", color: C.slate, alignSelf: "center" }} aria-label={`score ${l.score}`}>{(l.score ?? 0).toFixed(2)} →</div>}
                 <PersonSide person={byId[l.personId]} byId={byId} />
               </div>
+              {l.method === AGENT_METHOD && l.rationale && <div data-testid="agent-says" style={{ ...small, marginTop: 4, overflowWrap: "anywhere" }}>{l.rationale}</div>}
               <Signals signals={l.signals} meaning={agree.get(l.id) ?? null} />
               <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
                 <button style={primary} onClick={() => accept(l)}>Accept</button>

@@ -1251,7 +1251,8 @@ export default function App() {
             onUseFact={(f, query) => useFactOf(pagePerson, f, query)}
             onDetach={(uf) => detachUsedFact(pagePerson, uf)} onUndoDetach={(uf) => undoUsedFact(pagePerson, uf)}
             onAddFact={(entry) => addFactFromRecord(pagePerson, entry)} onAddRelative={(entry, o) => addRelativeFromRecord(pagePerson, entry, o)} onLinkSame={(entry, n, to) => linkSameFromRecord(n, to)}
-            onEditCouple={(familyId, which) => openCoupleFact(pagePersonId, familyId, which)} onAddAdoption={addAdoption} />
+            onEditCouple={(familyId, which) => openCoupleFact(pagePersonId, familyId, which)} onAddAdoption={addAdoption}
+            agent={{ loadEvidence: loadGedcomEvidence, loadConflicts: loadGedcomEvidence ? loadConflicts : null, onDownload: downloadBlob, onReview: evidenceOn ? () => { setEvidenceOpen({ section: "review" }); goTo("evidence"); } : null }} />
         </Suspense>
       )}
       {onTimeline && <>

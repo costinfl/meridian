@@ -4,6 +4,8 @@
  * so an edit replaces what was there (the evidence library stays append-only, I1).
  *   question: { id, text, personIds, status: "open"|"answered", answer, answeredAt, createdAt }
  *   search:   { id, questionId, personIds, where, sourceId, lookedFor, yearFrom, yearTo, result, lookedAt, note, origin, createdAt }
+ *   task:     { id, personId, goals: [{ key, text, questionId }], createdAt, readAt } in `tasks`, made when a research task
+ *             for an agent leaves the app (researchTask.js); a search the agent reports has origin "research-agent"
  * One search can serve several people and stands once. Days are the researcher's own ("2026-12-26"). A conclusion may
  * name searches it rests on (proofNotes `searchIds`); one no longer in the log is passed over, and counts again when an
  * Undo brings it back. All pure; each write is a USER ACTION, and nothing here decides a result or an answer (I6).
@@ -87,13 +89,21 @@ export function restoreEntry(project, key, id, before) {
   return next;
 }
 
+/* ---------- tasks for a research agent ---------- */
+
+export const AGENT_ORIGIN = "research-agent";
+export const tasksOf = (project) => project?.research?.tasks ?? [];
+/** A task that left the app, or the same one with other goals. */
+export const saveTask = (project, task) => put(project, "tasks", [...tasksOf(project).filter((t) => t.id !== task.id), { readAt: null, ...task }]);
+
 /** A person deleted: they leave their entries; an entry about nobody else goes, and a question's searches stay. */
 export function researchWithout(project, personId) {
   if (!project.research) return project;
   const { questions, searches } = researchOf(project);
   const left = (list) => list.map((x) => (x.personIds.includes(personId) ? { ...x, personIds: x.personIds.filter((id) => id !== personId), gone: x.personIds.length === 1 } : x)).filter((x) => !x.gone).map(({ gone, ...x }) => x);
   const kept = left(questions), has = new Set(kept.map((q) => q.id));
-  return { ...project, research: { ...project.research, questions: kept, searches: left(searches).map((s) => (s.questionId && !has.has(s.questionId) ? { ...s, questionId: null } : s)) } };
+  return { ...project, research: { ...project.research, questions: kept, searches: left(searches).map((s) => (s.questionId && !has.has(s.questionId) ? { ...s, questionId: null } : s)),
+    ...(project.research.tasks ? { tasks: project.research.tasks.filter((t) => t.personId !== personId) } : {}) } };
 }
 
 /** What a person's page shows: their questions, each with all its searches, and their other searches. */
