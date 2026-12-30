@@ -156,16 +156,31 @@ function reader(files, links) {
   }
   const nearest = (found, r) => { const k = [...found.keys()].filter((x) => x > r).sort((a, b) => a - b)[0]; return k === undefined ? null : found.get(k); };
 
+  const unsureOf = (c) => (c.unsure ??= unsureDaysOf(c));
+  /** The units found above a village for its unit `u`, with those of the same level that a source gives `u` itself as possible; as found when a source is sure of one. */
+  function withUnsure(u, day, found) {
+    const own = up.get(u) ?? [], sure = (c) => { const d = c.days === undefined ? (c.days = daysOf(c)) : c.days; return !!d && day >= d.a && day < d.b; };
+    const level = found && rank(byId.get([...found.keys()][0]));
+    const more = found ? own.filter((c) => rank(byId.get(c.parent)) === level && !found.has(c.parent) && unsureOf(c).some((w) => day >= w.a && day < w.b)) : [];
+    if (!more.length || own.some((c) => found.has(c.parent) && sure(c))) return found;
+    const out = new Map(found);
+    for (const c of more) out.set(c.parent, { src: [...new Set([...(out.get(c.parent)?.src ?? []), ...c.src])], preferred: false, seen: false });
+    return out;
+  }
+
   /**
    * What a place belonged to: [{ child, from, to, today, options: [{ id, src, preferred }] }], for the place itself first
    * and then for each unit above it. More than one option: the sources disagree. `today`: seen today only, no beginning.
-   * Where the sources give a village its county and its state, but not the county its state, the village's is used.
+   * Where the sources give a village its county and its state, but not the county its state, the village's is used. When a
+   * source gives the county another one as possible at the time, both are options: a village of the military frontier does
+   * not put its whole county there (Hotar issue 12).
    */
   function history(id) {
     const cuts = new Set(), yearly = new Set(), seen = new Set([id]), stack = [id];
     while (stack.length) for (const c of up.get(stack.pop()) ?? []) {
       const d = c.days === undefined ? (c.days = daysOf(c)) : c.days;
       if (d) { cuts.add(d.a); cuts.add(d.b); if (inYears(c.from)) yearly.add(d.a); if (inYears(c.to)) yearly.add(d.b); }
+      if (c.child !== id) for (const w of unsureOf(c)) { cuts.add(w.a); cuts.add(w.b); }
       if (!seen.has(c.parent)) { seen.add(c.parent); stack.push(c.parent); }
     }
     const days = [...cuts].sort(), rows = new Map();
@@ -183,7 +198,7 @@ function reader(files, links) {
       for (const [r, units] of mine) for (const u of units.keys()) {
         // the only unit of its level: all that is above the place is above it, so a disagreement stays one; where the
         // units of this level disagree already, each has its own units above it
-        add(u, units.size === 1 ? nearest(mine, r) : nearest(above(u, a), r) ?? nearest(mine, r));
+        add(u, units.size === 1 ? withUnsure(u, a, nearest(mine, r)) : nearest(above(u, a), r) ?? withUnsure(u, a, nearest(mine, r)));
       }
     });
     const order = [...rows.keys()].sort((x, y) => (y === id) - (x === id) || rank(byId.get(x)) - rank(byId.get(y)) || rows.get(x)[0].a.localeCompare(rows.get(y)[0].a));

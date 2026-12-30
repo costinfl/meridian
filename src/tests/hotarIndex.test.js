@@ -79,6 +79,19 @@ describe("a place's history", () => {
     expect(rows).toEqual(expect.arrayContaining([["h:varmegye-kolozs", "1815-09-06", "1849-12-31", "h:transilvania"], ["h:varmegye-kolozs", "1876-06-19", "1918-11-15", "h:regatul-ungariei"], ["h:regatul-ungariei", "1867-05-29", "1918-10-30", "h:austro-ungaria"]]));
   });
 
+  it("a county that a source gives another land as possible does not take that of a village of the military frontier (Hotar issue 12)", async () => {
+    const e = (id, level) => ({ id, level, type: level, names: [{ name: id.slice(2), lang: "ro" }] }), src = ["s"], days = { from: "1815", to: "1850", src };
+    const file = (own) => ({ sources: { s: { title: "S", licence: "CC0 1.0" } }, entities: [e("h:frontier", "village"), e("h:inner", "village"), e("h:county", "county"), e("h:transilvania", "region"), e("h:granita", "region")], claims: [
+      { child: ["h:frontier", "h:inner"], parent: "h:county", ...days }, { child: "h:frontier", parent: "h:granita", ...days }, { child: "h:inner", parent: "h:transilvania", ...days }, ...own.map((c) => ({ child: "h:county", src, ...c }))] });
+    const land = async (id, own) => (await fakeHotar({ "a.json": file(own) }).load()).history(id).filter((x) => x.child === "h:county").map((x) => [x.from, x.to, x.options.map((o) => o.id).join(" or ")]);
+    const maybe = { parent: "h:transilvania", from: "1815-01-01..1839-01-01", to: "1839-01-02..1849-12-31" };
+    expect(await land("h:frontier", [])).toEqual([["1815", "1849", "h:granita"]]);
+    expect(await land("h:frontier", [maybe])).toEqual([["1815", "1849", "h:granita or h:transilvania"]]);
+    expect(await land("h:inner", [maybe])).toEqual([["1815", "1849", "h:transilvania"]]);
+    // a source that is sure of the village's land for the county too leaves only the day on which both are sure
+    expect(await land("h:frontier", [maybe, { parent: "h:granita", ...days }])).toEqual([["1815", "1838-12-31", "h:granita"], ["1839-01-01", "1839-01-01", "h:granita or h:transilvania"], ["1839-01-02", "1849", "h:granita"]]);
+  });
+
   it("search in any language; a place is matched by its ids, a town through its municipality, else by name and position", async () => {
     const r = await fakeHotar().load();
     expect(r.search("kolozsvar").map((x) => [x.id, x.where])).toEqual([["siruta:54984", "municipiul Cluj-Napoca, județul Cluj, România"]]);

@@ -129,6 +129,9 @@ describe("Country at the time (B2)", () => {
   it("lines of succession make one chip", () => {
     expect(new Set(REGION_STATES.wallachia.map((s) => lineOf(s).key))).toEqual(new Set(["romania"]));
     expect(lineOf({ qid: "Q28513" })).toEqual({ key: "austria-hungary", label: "Austria-Hungary" });
+    // Hotar's states of 1775 to 1917: the Principality of Bulgaria and the Russian Republic join their lines
+    expect(["Q815731", "Q147909"].map((qid) => lineOf({ qid }).key)).toEqual(["bulgaria", "bulgaria"]);
+    expect(["Q34266", "Q139319", "Q15180"].map((qid) => lineOf({ qid }).key)).toEqual(["russia", "russia", "russia"]);
     expect(lineOf({ qid: "Q183", label: "Germany" })).toEqual({ key: "q:Q183", label: "Germany" });
   });
 });
