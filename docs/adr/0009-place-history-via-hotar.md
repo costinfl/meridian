@@ -38,7 +38,7 @@ ADR-0007 still hold: no server of ours, and nothing is sent but the file paths.
 
 ### As built
 
-- The context lanes do not fetch Hotar by themselves (about 2 MB). They read the states from the place list, that is from
+- The context lanes do not fetch Hotar by themselves (about 4 MB). They read the states from the place list, that is from
   what Fill history wrote and the researcher confirmed; Wikidata and the table fill only the other years. A region's table
   that contradicts those states is not used: a village of today's Suceava county that was in Romania in 1900 gets
   Moldavia's.
@@ -67,6 +67,7 @@ Hotar's ids should not change, but a provisional entry (`h:sat-…`, a village k
 - Following writes the new id only, when the researcher checks for news or fills the history. Two places of the list that lead to one entry are named and left as they are; merging is the researcher's.
 - What Hotar takes back is offered for removal, never removed by itself (*Update all* does it for many places together, only when the researcher ticks it, with a list of what goes): a parent or name whose source is Hotar, and which neither the place's entry nor the entry it was filled from has any more, surely or as possible. When that entry is unknown (an id that leads to several), nothing is claimed. `kept` marks what the researcher decided to keep. The date of a list of today that moves on takes nothing back.
 - **Certain and possible as in Hotar's `resolve.js`.** An unsure beginning up to a day (`1940-09-13..1941-01-31`) is certain on that day. The same range as beginning and end is only possible. One exception, on purpose: a range of whole years on both sides (`1898..1902`, the dictionary) is a source that saw the unit in those years, and counts for all of them. A test compares both rules day by day.
+- **The land of a county.** Where no source surely gives a unit its land, the village's is used. When a source gives the unit another one as *possible* at the time, both are offered and the researcher chooses: 17 counties, seats and districts of Transylvania in 1815–1849, where villages of the military frontier would else put the whole county there (Hotar issue 12).
 - **Updated equals filled today.** A parent from Hotar that Hotar now has for longer is replaced by the longer period, also when the list has that parent twice because Hotar joined two entries. The state makes room for a commune when it stays above it all the time, by whatever counties. A beginning given as a year that Hotar now dates within that year is more exact, not taken back, and is replaced without a question. What stays of a period after a part is taken back makes room for more exact periods in the same way. Parents of the researcher's own, and those marked `kept`, are never replaced.
 - `joined` in `links.json` (`[village, the village it later joined, source]`) is for a village that Hotar still has as an entry of its own. Meridian shows it on the place and in the search, never follows it and stores nothing. The year is read only from a source named *Law n/year* or *Decree n/year*. Only entries `h:…` and `rohgis:…` are looked up, so that opening a village of today does not read Hotar's files; the villages that joined it are listed only on a button.
 - An old id that is not listed is named as gone, and the researcher chooses its new entry.
