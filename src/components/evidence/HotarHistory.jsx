@@ -59,7 +59,7 @@ export function JoinedNote({ library, place, name, hotar, onOpen }) {
   if (to) return <Joined to={to} />;
   if (!hotar || !id || place.kind !== "settlement") return null;
   const list = async () => {
-    setState("Reading Hotar (about 2 MB, once)…");
+    setState("Reading Hotar (about 4 MB, once)…");
     try {
       const r = await hotar.load(), places = await library.places.listPlaces();
       const mine = new Map(places.filter((p) => p.hotarId && !p.mergedInto && p.id !== place.id).map((p) => [r.get(p.hotarId)?.id, p.id]));
@@ -125,7 +125,7 @@ export default function HotarHistory({ library, place, names, hotar, when = null
         <span style={{ flex: 1 }} />
         <button style={mini} onClick={onClose}>Cancel</button>
       </div>
-      {error ? <div role="alert">{error} Nothing was changed.</div> : !match ? <div>Reading Hotar (about 2 MB, once)…</div> : null}
+      {error ? <div role="alert">{error} Nothing was changed.</div> : !match ? <div>Reading Hotar (about 4 MB, once)…</div> : null}
       {one && one.id !== place.hotarId && reader.joined(one.id) && <Joined to={reader.joined(one.id)} />}
       {match && !picked && (found.length ? (
         <div>

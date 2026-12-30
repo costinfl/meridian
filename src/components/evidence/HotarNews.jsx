@@ -26,7 +26,7 @@ export default function HotarNews({ library, hotar, version, act, onOpen, Name }
   useEffect(() => { let alive = true; library.places.listPlaces().then((l) => { const mine = l.filter((p) => p.kind === "settlement" && !p.mergedInto); if (alive) setAny(mine.length ? mine.some((p) => p.hotarId) : null); }); return () => { alive = false; }; }, [library, version]);
   const check = async (ids = null) => {
     const mine = ++run.current, stopped = () => run.current !== mine;
-    if (!ids) { setShown(PAGE); setState({ progress: "Reading Hotar (about 2 MB, once)…" }); }
+    if (!ids) { setShown(PAGE); setState({ progress: "Reading Hotar (about 4 MB, once)…" }); }
     try {
       const reader = await hotar.load();
       if (stopped()) return;

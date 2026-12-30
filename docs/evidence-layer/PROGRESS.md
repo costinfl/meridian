@@ -6,7 +6,7 @@ The agent keeps this file up to date after every task. The reviewer approves pha
 
 - **Current phase:** 9 — Entity resolution
 - **Phase status:** approved  <!-- not started | in progress | awaiting review | approved -->
-- **Next action:** Review and merge of the pull request for taking back at many places together. Ask what comes next.
+- **Next action:** Review and merge of the pull request for the size of Hotar's data. Hotar was asked to give its units of 1815 to 1849 their own land. Ask what comes next.
 - **Last updated:** 2026-12-29 (taking back at many places together)
 
 ## Phase overview
@@ -1624,3 +1624,4 @@ Template for each phase:
 | 2026-12-29 | Certain and possible as in Hotar | see git log | PR #89 merged and deployed. Hotar's issues 90 and 91 checked (1302 tests). |
 | 2026-12-29 | More exact beginnings from Hotar | see git log | PR #92 merged and deployed. Hotar's issue 93 checked, its issues 7 and 8 fixed there; the shared fixture is its new file (1303 tests). |
 | 2026-12-29 | Taking back at many places together | see git log | PR #94 merged and deployed. Hotar's issue 95 checked. The live check "updated equals filled today" of PRs #89, #92 and #94 had compared a list with itself (two libraries on one storage, opened late); repeated with separate storages, 145 of 145 villages agree on every day (1304 tests). |
+| 2026-12-29 | Hotar's notes 97 to 101 | see git log | PR #96 merged and deployed. Checked against the live files, nothing to change but the size named while reading (about 4 MB). Found: a unit without its own land in Hotar takes that of the first village filled, so other villages of it then ask; 23 units of 1815 to 1849, reported to Hotar (1304 tests). |
